@@ -1,0 +1,22 @@
+{
+  "name": "companion-agent",
+  "version": "1.0.0",
+  "description": "A Node.js Express project scaffold with LangChain integration.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@langchain/core": "^0.3.50",
+    "@langchain/openai": "^0.5.8",
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "langchain": "^0.3.24",
+    "openai": "^4.96.2",
+    "puppeteer": "^24.7.2"
+  }
+}
