@@ -5,7 +5,8 @@ const puppeteer = require('puppeteer');
  * @param {string} query - The search keyword(s) for books.
  * @returns {Promise<Array>} - List of books with title, author, and link.
  */
-async function suggestCategory(query) {
+async function getNicheData(niche) {
+  const query = niche; // for backward compatibility with scraping logic
   const browser = await puppeteer.launch({ headless: true });
   const page = await browser.newPage();
   const searchUrl = `https://www.amazon.com/s?k=${encodeURIComponent(query)}&i=stripbooks`;
@@ -76,4 +77,4 @@ async function suggestCategory(query) {
 
 
 
-module.exports = { suggestCategory };
+module.exports = { getNicheData };

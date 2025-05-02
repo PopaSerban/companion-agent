@@ -1,17 +1,17 @@
-const { suggestCategory } = require('../services/suggestCategoryService');
+const { getNicheData } = require('../services/suggestCategoryService');
 
-// Controller for the /api/suggest-category endpoint
-async function suggestCategoryController(req, res) {
-  const { query } = req.body;
-  if (!query) {
-    return res.status(400).json({ error: 'Query is required.' });
-  }
+// Controller for /agent/get-niche-data
+async function getNicheDataController(req, res) {
   try {
-    const books = await suggestCategory(query);
+    const niche = req.body.niche || req.body.query;
+    if (!niche || typeof niche !== 'string') {
+      return res.status(400).json({ error: 'Missing or invalid niche parameter' });
+    }
+    const books = await getNicheData(niche);
     res.json({ books });
   } catch (error) {
-    res.status(500).json({ error: error.message || 'Failed to fetch category suggestions.' });
+    res.status(500).json({ error: error.message || 'Failed to get niche data.' });
   }
 }
 
-module.exports = { suggestCategoryController };
+module.exports = { getNicheDataController };
