@@ -67,7 +67,20 @@ async function getNicheData(niche) {
           reviews = altReviews.innerText.replace(/[^\d]/g, '');
         }
       }
-      return { title, price, reviews, link };
+      // Parse price as float, remove $ and commas
+      let priceNum = 0;
+      if (typeof price === 'string') {
+        const priceMatch = price.replace(/[^\d.,]/g, '').replace(',', '.');
+        priceNum = parseFloat(priceMatch);
+        if (isNaN(priceNum)) priceNum = 0;
+      }
+      // Parse reviews as int
+      let reviewsNum = 0;
+      if (typeof reviews === 'string') {
+        reviewsNum = parseInt(reviews.replace(/[^\d]/g, ''));
+        if (isNaN(reviewsNum)) reviewsNum = 0;
+      }
+      return { title, price: priceNum, review_count: reviewsNum, link };
     });
   });
 

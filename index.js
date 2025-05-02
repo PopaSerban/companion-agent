@@ -8,9 +8,11 @@ app.use(express.json());
 const generateBookImageRoute = require('./routes/generateBookImageRoute');
 const decideOnCategoriesRoute = require('./routes/decideOnCategoriesRoute');
 const getNicheDataRoute = require('./routes/getNicheDataRoute');
+const suggestNicheAgentRoute = require('./routes/suggestNicheAgentRoute');
 app.use('/api', generateBookImageRoute);
 app.use('/agent', decideOnCategoriesRoute);
 app.use('/agent', getNicheDataRoute);
+app.use('/agent', suggestNicheAgentRoute);
 
 app.get('/', (req, res) => {
   res.send('Hello from Companion Agent!');
