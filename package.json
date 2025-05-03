@@ -12,7 +12,8 @@
   "license": "ISC",
   "dependencies": {
     "@langchain/core": "^0.3.50",
-    "@langchain/openai": "^0.5.8",
+    "@langchain/openai": "^0.5.10",
+    "chromadb": "^2.3.0",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
     "langchain": "^0.3.24",
