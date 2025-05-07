@@ -10,7 +10,7 @@ if (process.env.NODE_ENV !== 'production') {
 // Service to generate a book image using OpenAI's image API
 const { COLORING_BOOK_PREPROMPT } = require('../utils/coloringBookPreprompt');
 
-async function generateBookImage(prompt) {
+async function generateBookImage(prompt, folderPath = null, index = null) {
   const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY,
   });
@@ -26,14 +26,14 @@ async function generateBookImage(prompt) {
       size: "1024x1536",
       model
     });
-    console.log('OpenAI image API raw response:', JSON.stringify(response, null, 2));
+
     // Accommodate both response types: b64_json or url
     const image_base64 = response.data?.[0]?.b64_json;
     const imageUrl = response.data?.[0]?.url;
-    // Ensure the generated-images folder exists
-    const imagesDir = path.join(__dirname, '../generated-images');
+    // Ensure the target folder exists
+    const imagesDir = folderPath || path.join(__dirname, '../generated-images');
     await fs.mkdir(imagesDir, { recursive: true });
-    const fileName = `image_${Date.now()}.png`;
+    const fileName = index !== null ? `image_${index}.png` : `image_${Date.now()}.png`;
     const filePath = path.join(imagesDir, fileName);
     if (image_base64) {
       await fs.writeFile(filePath, Buffer.from(image_base64, 'base64'));

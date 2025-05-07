@@ -6,10 +6,12 @@ app.use(express.json());
 
 // Register the generate-book-image route
 const generateBookImageRoute = require('./routes/generateBookImageRoute');
+const generateBatchImagesRoute = require('./routes/generateBatchImagesRoute');
 const decideOnCategoriesRoute = require('./routes/decideOnCategoriesRoute');
 const getNicheDataRoute = require('./routes/getNicheDataRoute');
 const suggestNicheAgentRoute = require('./routes/suggestNicheAgentRoute');
 app.use('/api', generateBookImageRoute);
+app.use('/api', generateBatchImagesRoute);
 app.use('/agent', decideOnCategoriesRoute);
 app.use('/agent', getNicheDataRoute);
 app.use('/agent', suggestNicheAgentRoute);
