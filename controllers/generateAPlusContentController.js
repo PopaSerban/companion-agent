@@ -12,28 +12,8 @@ const fs = require('fs/promises');
  * @returns {Object} Normalized request data
  * @throws {Error} If validation fails
  */
-function validateAPlusContentRequest(body) {
-  const { productDescription, niche, folderName } = body;
-  
-  if (!productDescription || typeof productDescription !== 'string') {
-    throw new Error('Product description is required and must be a string');
-  }
+const { aPlusContentSchema } = require('../utils/validation');
 
-  if (!niche || typeof niche !== 'string') {
-    throw new Error('Target niche is required and must be a string');
-  }
-
-  // Default folder name if not provided or valid
-  const normalizedFolderName = folderName && typeof folderName === 'string'
-    ? folderName.replace(/[^a-zA-Z0-9-_]/g, '_').toLowerCase()
-    : 'default';
-
-  return {
-    productDescription: productDescription.trim(),
-    niche: niche.trim(),
-    folderName: normalizedFolderName
-  };
-}
 
 /**
  * Controller function for A+ content image generation endpoint
@@ -47,14 +27,18 @@ async function generateAPlusContentController(req, res) {
     const { productDescription, niche, folderName } = req.body;
     console.log('[A+ Content] Received fields:', { productDescription, niche, folderName });
 
-    // Validate the request body
-    let validatedData;
-    try {
-      validatedData = validateAPlusContentRequest(req.body);
-    } catch (validationError) {
-      console.error('[A+ Content] Validation error:', validationError.message);
-      return res.status(400).json({ error: validationError.message });
+    // Validate the request body using Zod schema
+    const parseResult = aPlusContentSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      // Forward Zod error to error handler
+      return next(parseResult.error);
     }
+    const validatedData = parseResult.data;
+
+    // Normalize folderName
+    validatedData.folderName = validatedData.folderName && typeof validatedData.folderName === 'string'
+      ? validatedData.folderName.replace(/[^a-zA-Z0-9-_]/g, '_').toLowerCase()
+      : 'default';
 
     // Generate A+ content image
     console.log(`[A+ Content] Processing request: ${validatedData.productDescription} in ${validatedData.niche}`);
@@ -69,10 +53,7 @@ async function generateAPlusContentController(req, res) {
       niche: validatedData.niche
     });
   } catch (error) {
-    console.error('[A+ Content] Controller error:', error);
-    return res.status(500).json({ 
-      error: error.message || 'An error occurred during A+ content image generation'
-    });
+    next(error);
   }
 }
 

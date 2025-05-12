@@ -4,6 +4,23 @@ const port = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Secure HTTP headers
+const helmet = require('helmet');
+app.use(helmet());
+
+// Rate limiting
+const rateLimit = require('express-rate-limit');
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per windowMs
+  standardHeaders: true, // Return rate limit info in the RateLimit-* headers
+  legacyHeaders: false, // Disable the X-RateLimit-* headers
+  message: {
+    error: 'Too many requests, please try again later.'
+  }
+});
+app.use(apiLimiter);
+
 // Register routes
 const generateBookImageRoute = require('./routes/generateBookImageRoute');
 const generateBatchImagesRoute = require('./routes/generateBatchImagesRoute');
@@ -23,6 +40,10 @@ app.use('/agent', suggestNicheAgentRoute);
 app.get('/', (req, res) => {
   res.send('Hello from Companion Agent!');
 });
+
+// Error-handling middleware (must be last)
+const errorHandler = require('./middleware/errorHandler');
+app.use(errorHandler);
 
 app.listen(port, () => {
   console.log(`Server running at http://localhost:${port}`);

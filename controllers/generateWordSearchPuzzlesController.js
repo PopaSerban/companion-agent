@@ -6,16 +6,20 @@ const { generateWordSearchPuzzles } = require('../services/generateWordSearchPuz
  * Body: { description: string, puzzles: number, wordsPerPuzzle: number }
  * Returns: { puzzles: Array<{ words: string[] }> }
  */
+const { wordSearchSchema } = require('../utils/validation');
+
 async function generateWordSearchPuzzlesController(req, res) {
-  const { description, puzzles = 50, wordsPerPuzzle = 20 } = req.body || {};
-  if (!description || typeof description !== 'string' || !description.trim()) {
-    return res.status(400).json({ error: 'No description given.' });
+  // Validate input using Zod schema
+  const parseResult = wordSearchSchema.safeParse(req.body);
+  if (!parseResult.success) {
+    return next(parseResult.error);
   }
+  const { description, puzzles = 50, wordsPerPuzzle = 20 } = parseResult.data;
   try {
     const result = await generateWordSearchPuzzles(description, puzzles, wordsPerPuzzle);
     res.json(result);
   } catch (error) {
-    res.status(500).json({ error: error.message || 'Failed to generate word search puzzles.' });
+    next(error);
   }
 }
 

@@ -79,17 +79,8 @@ async function generateImageDescriptions(description, count = 60) {
 }
 
 
-/**
- * Validate and normalize batch image generation request input.
- */
-function validateBatchRequest(body) {
-  const { description, folder, count } = body;
-  if (!description) throw new Error('Description is required.');
-  if (!folder) throw new Error('Folder is required.');
-  let num = parseInt(count, 10);
-  if (isNaN(num) || num < 1 || num > 100) num = 60;
-  return { description, folder, num };
-}
+const { batchImagesSchema } = require('../utils/validation');
+
 
 /**
  * Normalize a folder name and get absolute path.
@@ -132,13 +123,13 @@ async function generateAndSaveImage(desc, folderPath, index) {
 // Controller for /generate-batch-images
 async function generateBatchImagesController(req, res) {
   try {
-    // Input validation & normalization
-    let description, folder, num;
-    try {
-      ({ description, folder, num } = validateBatchRequest(req.body));
-    } catch (err) {
-      return res.status(400).json({ error: err.message });
+    // Input validation & normalization using Zod schema
+    const parseResult = batchImagesSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return next(parseResult.error);
     }
+    const { description, folder, count } = parseResult.data;
+    const num = count !== undefined ? count : 60;
     const { folderName, folderPath } = getNormalizedFolderPath(folder);
     await fs.mkdir(folderPath, { recursive: true });
     const descriptions = await generateImageDescriptions(description, num);
@@ -163,8 +154,8 @@ async function generateBatchImagesController(req, res) {
     });
     res.json({ folder: folderName, images: results });
 
-  } catch (error) {
-    res.status(500).json({ error: error.message || 'Failed to generate batch images.' });
+  } catch (err) {
+    next(err);
   }
 }
 

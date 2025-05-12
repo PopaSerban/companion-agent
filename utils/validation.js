@@ -1,0 +1,46 @@
+// utils/validation.js
+// Centralized input validation schemas using Zod
+
+const { z } = require('zod');
+
+// Schema for A+ content generation
+const aPlusContentSchema = z.object({
+  productDescription: z.string().min(1, 'Product description is required'),
+  niche: z.string().min(1, 'Target niche is required'),
+  folderName: z.string().optional()
+});
+
+// Schema for batch image generation
+const batchImagesSchema = z.object({
+  description: z.string().min(1, 'Description is required'),
+  folder: z.string().min(1, 'Folder is required'),
+  count: z.number().int().min(1).max(100).optional()
+});
+
+// Schema for word search puzzle generation
+const wordSearchSchema = z.object({
+  description: z.string().min(1, 'Description is required'),
+  puzzles: z.number().int().min(1).max(200).optional(),
+  wordsPerPuzzle: z.number().int().min(1).max(50).optional()
+});
+
+// Schema for getNicheData and suggestCategory controllers
+const getNicheDataSchema = z.object({
+  niche: z.string().min(1).optional(),
+  query: z.string().min(1).optional()
+}).refine(data => data.niche || data.query, {
+  message: 'Missing or invalid niche parameter',
+});
+
+// Schema for generateBookImage controller
+const generateBookImageSchema = z.object({
+  prompt: z.string().min(1, 'Prompt is required.')
+});
+
+module.exports = {
+  aPlusContentSchema,
+  batchImagesSchema,
+  wordSearchSchema,
+  getNicheDataSchema,
+  generateBookImageSchema
+};

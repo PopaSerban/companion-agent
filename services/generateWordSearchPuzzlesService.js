@@ -3,6 +3,7 @@ const { OpenAI } = require('openai');
 const { ChatOpenAI } = require('@langchain/openai');
 const { z } = require('zod');
 const { getWordSearchPrompt } = require('../utils/wordSearchPrompt');
+const { OPENAI_API_KEY, OPENAI_MODEL } = require('../config');
 
 // Strict schema validation for word search words
 // - Ensures words are only letters (a-z), no numbers, spaces, hyphens, or special chars
@@ -57,11 +58,11 @@ async function generateWordSearchPuzzles(description, puzzles = 50, wordsPerPuzz
 
   // Initialize clients and constants
   const llm = new ChatOpenAI({
-    openAIApiKey: process.env.OPENAI_API_KEY,
-    modelName: process.env.OPENAI_MODEL || 'gpt-3.5-turbo', // Fast model for simple generation
+    openAIApiKey: OPENAI_API_KEY,
+    modelName: OPENAI_MODEL,
     temperature: 1.0 // High temperature for creativity and uniqueness
   });
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
 
   const desiredCount = puzzles * wordsPerPuzzle;
   const targetWordCount = Math.min(desiredCount * 1.5, desiredCount + 500); // Increased buffer (1.5x) for deduplication

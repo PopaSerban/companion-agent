@@ -6,11 +6,13 @@ const prompt = ChatPromptTemplate.fromTemplate(
   `Suggest 10 promising, diverse, and specific Amazon KDP book niches or categories that someone could research for new book projects. List only the niche/category names as a numbered list.`
 );
 
+const { OPENAI_API_KEY, OPENAI_MODEL } = require('../config');
+
 async function decideOnCategories() {
   const llm = new ChatOpenAI({
-    openAIApiKey: process.env.OPENAI_API_KEY,
+    openAIApiKey: OPENAI_API_KEY,
     temperature: 0.7,
-    modelName: process.env.OPENAI_MODEL || "gpt-3.5-turbo"
+    modelName: OPENAI_MODEL
   });
 
   const chain = prompt.pipe(llm);

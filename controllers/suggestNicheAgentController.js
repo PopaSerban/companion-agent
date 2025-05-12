@@ -1,12 +1,20 @@
 const { suggestNicheAgent } = require('../agents/suggestNicheAgent');
 
 // Controller for /agent/suggest-niche
-async function suggestNicheAgentController(req, res) {
+const { z } = require('zod');
+
+const suggestNicheAgentSchema = z.object({}).passthrough(); // Accept any object
+
+async function suggestNicheAgentController(req, res, next) {
+  const parseResult = suggestNicheAgentSchema.safeParse(req.body);
+  if (!parseResult.success) {
+    return next(parseResult.error);
+  }
   try {
-    const result = await suggestNicheAgent(req.body || {});
+    const result = await suggestNicheAgent(parseResult.data);
     res.json(result);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    next(error);
   }
 }
 
