@@ -7,11 +7,7 @@ const path = require('path');
 const sharp = require('sharp');
 const { resizeToSquare } = require('../utils/imageProcessing');
 const { A_PLUS_CONTENT_PREPROMPT } = require('../utils/aPlusContentPrompt');
-
-// Load environment variables from .env in non-production environments
-if (process.env.NODE_ENV !== 'production') {
-  require('dotenv').config();
-}
+const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
 
 /**
  * Generates an A+ content marketing image for a product using OpenAI's DALL-E
@@ -34,7 +30,7 @@ async function generateAPlusContentImage(options) {
 
   // Initialize OpenAI client
   const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey: config.OPENAI_API_KEY,
   });
 
   // Prepare directory for saving images
@@ -51,7 +47,7 @@ async function generateAPlusContentImage(options) {
 
     // Send prompt-only request to OpenAI image generation API
     const axios = require('axios');
-    const model = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1';
+    const model = OPENAI_IMAGE_MODEL || 'gpt-image-1';
     let response;
     try {
       response = await axios.post(
@@ -64,7 +60,7 @@ async function generateAPlusContentImage(options) {
         },
         {
           headers: {
-            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            'Authorization': `Bearer ${OPENAI_API_KEY}`,
             'Content-Type': 'application/json'
           }
         }
