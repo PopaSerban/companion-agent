@@ -22,59 +22,78 @@ Always use the tools provided. Do not make up data.
 
 
 async function suggestNicheAgent(userPreferences = {}) {
+  console.log('[SuggestNicheAgent] Starting agent with userPreferences:', JSON.stringify(userPreferences));
+
   // 1. Get niche ideas
+  console.log('[SuggestNicheAgent] Requesting niche ideas...');
   const nicheListRaw = await decideOnCategoriesTool.func();
   let niches;
   try {
     niches = JSON.parse(nicheListRaw);
+    console.log('[SuggestNicheAgent] Received niches:', niches);
   } catch (e) {
+    console.error('[SuggestNicheAgent] Failed to parse niche list:', nicheListRaw);
     throw new Error("Could not parse niche list: " + nicheListRaw);
   }
   if (!Array.isArray(niches) || niches.length === 0) {
+    console.error('[SuggestNicheAgent] No niches generated. Output:', nicheListRaw);
     throw new Error("No niches generated. Output: " + JSON.stringify(nicheListRaw));
   }
 
   // 2. Get book data for each niche
   const nicheData = [];
   for (const niche of niches) {
+    console.log(`[SuggestNicheAgent] Fetching book data for niche: "${niche}"`);
     let booksRaw;
     try {
       booksRaw = await getNicheDataTool.func(niche);
     } catch (e) {
+      console.error(`[SuggestNicheAgent] Error fetching books for niche "${niche}":`, e);
       booksRaw = "[]";
     }
     let books;
     try {
       books = JSON.parse(booksRaw);
+      console.log(`[SuggestNicheAgent] Books for "${niche}":`, books);
     } catch (e) {
+      console.error(`[SuggestNicheAgent] Failed to parse books for niche "${niche}":`, booksRaw);
       books = [];
     }
     nicheData.push({ niche, books });
   }
   // Debug: log all aggregated data
-  console.log('Aggregated nicheData:', JSON.stringify(nicheData, null, 2));
+  console.log('[SuggestNicheAgent] Aggregated nicheData:', JSON.stringify(nicheData, null, 2));
 
   // 3. Ask the LLM to analyze and pick the best, enforcing your schema
+  // Use up-to-date LangChainJS parameter names and message-based prompt
   const llm = new ChatOpenAI({
-    openAIApiKey: process.env.OPENAI_API_KEY,
+    apiKey: process.env.OPENAI_API_KEY,
     temperature: 0.7,
-    modelName: process.env.OPENAI_MODEL || 'gpt-3.5-turbo'
+    model: process.env.OPENAI_MODEL || 'gpt-3.5-turbo'
   });
 
-  const analysisPrompt = `
-${SYSTEM_PROMPT}
-Here are the candidate niches and their book data:
-${JSON.stringify(nicheData)}
+  // Message-based prompt for clarity and extensibility
+  const analysisMessages = [
+    {
+      role: "system",
+      content: SYSTEM_PROMPT
+    },
+    {
+      role: "user",
+      content: `Here are the candidate niches and their book data:\n${JSON.stringify(nicheData)}\n\nReturn ONLY a valid JSON object matching this schema: { niche: string, top_3_books: [{review_count, score, link, price}], reasoning: string }`
+    }
+  ];
 
-Return ONLY a valid JSON object matching this schema: { niche: string, top_3_books: [{review_count, score, link, price}], reasoning: string }
-`;
-
-  const response = await llm.invoke(analysisPrompt);
+  console.log('[SuggestNicheAgent] Sending analysis prompt to LLM...');
+  const response = await llm.invoke(analysisMessages);
   const responseText = response.content || response.text || response;
+  console.log('[SuggestNicheAgent] LLM raw response:', responseText);
   let parsed;
   try {
     parsed = NicheAnalysisSchema.parse(JSON.parse(responseText));
+    console.log('[SuggestNicheAgent] Parsed structured analysis:', parsed);
   } catch (err) {
+    console.error('[SuggestNicheAgent] LLM did not return valid structured output:', err.message, '\nOutput:', responseText);
     throw new Error("LLM did not return valid structured output: " + err.message + "\nOutput: " + responseText);
   }
   return parsed;
