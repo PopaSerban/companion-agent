@@ -3,7 +3,7 @@ const { getNicheData } = require('../services/suggestCategoryService');
 // Controller for /agent/get-niche-data
 const { getNicheDataSchema } = require('../utils/validation');
 
-async function getNicheDataController(req, res) {
+async function getNicheDataController(req, res, next) {
   const parseResult = getNicheDataSchema.safeParse(req.body);
   if (!parseResult.success) {
     return next(parseResult.error);

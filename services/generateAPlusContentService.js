@@ -30,7 +30,7 @@ async function generateAPlusContentImage(options) {
 
   // Initialize OpenAI client
   const openai = new OpenAI({
-    apiKey: config.OPENAI_API_KEY,
+    apiKey: OPENAI_API_KEY,
   });
 
   // Prepare directory for saving images

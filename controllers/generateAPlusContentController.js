@@ -21,7 +21,7 @@ const { aPlusContentSchema } = require('../utils/validation');
  * @param {Object} req - Express request object
  * @param {Object} res - Express response object
  */
-async function generateAPlusContentController(req, res) {
+async function generateAPlusContentController(req, res, next) {
   try {
     // Expect raw JSON body
     const { productDescription, niche, folderName } = req.body;

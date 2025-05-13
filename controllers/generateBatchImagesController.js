@@ -121,7 +121,7 @@ async function generateAndSaveImage(desc, folderPath, index) {
 }
 
 // Controller for /generate-batch-images
-async function generateBatchImagesController(req, res) {
+async function generateBatchImagesController(req, res, next) {
   try {
     // Input validation & normalization using Zod schema
     const parseResult = batchImagesSchema.safeParse(req.body);

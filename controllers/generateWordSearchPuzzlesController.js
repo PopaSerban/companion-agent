@@ -8,7 +8,7 @@ const { generateWordSearchPuzzles } = require('../services/generateWordSearchPuz
  */
 const { wordSearchSchema } = require('../utils/validation');
 
-async function generateWordSearchPuzzlesController(req, res) {
+async function generateWordSearchPuzzlesController(req, res, next) {
   // Validate input using Zod schema
   const parseResult = wordSearchSchema.safeParse(req.body);
   if (!parseResult.success) {
