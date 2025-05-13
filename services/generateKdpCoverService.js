@@ -9,7 +9,13 @@ const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../config'
  * @param {string} niche
  * @returns {Promise<{ coverImages: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array }>} 
  */
-async function generateKdpCover(description, niche) {
+/**
+ * Main service for KDP cover agent
+ * @param {Object} opts - { title, description, text, objects, niche }
+ * @returns {Promise<{ savedFilePaths: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array }>}
+ */
+async function generateKdpCover(opts) {
+  const { title, description, author, text, objects, niche } = opts;
   // 1. Scrape Amazon KDP
   console.log(`[KDP AGENT] Starting cover generation for niche: ${niche}`);
   let books = [];
@@ -53,7 +59,6 @@ async function generateKdpCover(description, niche) {
       const safeTitle = (book.title || '').slice(0, 200);
       const safeImage = (book.image || '').slice(0, 300);
       let prompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}, Image: ${safeImage}`;
-      // Removed prompt response log as requested
       let desc;
       try {
         desc = await llm.invoke(prompt);
@@ -97,13 +102,45 @@ async function generateKdpCover(description, niche) {
   console.log('[KDP AGENT] Generating final prompt for image model...');
   const { getKdpBookBoltCoverContext } = require('../utils/kdpBookBoltContext');
   const coverPromptLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
-  // Compose the prompt as a plain string
-  const coverPromptString = `${getKdpBookBoltCoverContext()}
-You are a world-class book cover designer. Create a detailed, professional prompt for an Amazon KDP book cover (front and back) for the niche '${niche}', based on the following:
+
+  // Compose prompt dynamically
+  let customPromptParts = [];
+  if (title) customPromptParts.push(`Book Title: ${title}`);
+  if (description) customPromptParts.push(`Book Description: ${description}`);
+  if (author) customPromptParts.push(`Author: ${author}`);
+  if (text) customPromptParts.push(`Text to include: ${text}`);
+  if (objects && Array.isArray(objects) && objects.length > 0) {
+    customPromptParts.push(`Include the following elements: ${objects.join(', ')}`);
+  }
+
+  let coverPromptString;
+  const bestCoversDescription = top3 && top3.length
+    ? top3.map((b, i) => `(${i+1}) ${b.description || b.title || ''}`).join('\n')
+    : '';
+
+  const competitionInstruction = "Analyze the descriptions of the top 3 best-selling covers below. Then, create a prompt for a new cover that is more visually appealing and marketable than the competition. Clearly specify what to do differently or better to stand out.";
+
+  if (customPromptParts.length > 0) {
+    coverPromptString = `${getKdpBookBoltCoverContext()}
+You are a world-class book cover designer. ${competitionInstruction}
+Niche: '${niche}'.
+${customPromptParts.join('\n')}
+market analysis='${reasoning}'
+Top 3 cover descriptions:\n${bestCoversDescription}
+Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, front/back).`;
+  } else {
+    coverPromptString = `${getKdpBookBoltCoverContext()}
+You are a world-class book cover designer. ${competitionInstruction}
+Niche: '${niche}', based on the following:
 description='${description}'
 market analysis='${reasoning}'
-best covers=${JSON.stringify(top3)}
+Top 3 cover descriptions:\n${bestCoversDescription}
 Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, front/back).`;
+  }
+
+  // Log the final prompt for image generation
+  console.log('[KDP AGENT] Final image generation prompt:', coverPromptString);
+
   let coverPrompt;
   try {
     const coverPromptResult = await coverPromptLlm.invoke(coverPromptString);
@@ -147,7 +184,7 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
         const filePath = path.join(dir, filename);
         await fs.writeFile(filePath, Buffer.from(imgObj.b64_json, 'base64'));
         savedPath = filePath;
-        console.log(`[KDP AGENT] Base64 image saved: ${savedPath}`);
+
       } else if (typeof imgObj === 'object' && imgObj.url) {
         // Handle image URL
         const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.jpg`;

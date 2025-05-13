@@ -3,7 +3,11 @@ const { generateKdpCover } = require('../services/generateKdpCoverService');
 const z = require('zod');
 
 const KdpCoverInputSchema = z.object({
-  description: z.string().min(10),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  author: z.string().optional(),
+  text: z.string().optional(),
+  objects: z.array(z.string()).optional(),
   niche: z.string().min(2)
 });
 
@@ -12,7 +16,8 @@ async function generateKdpCoverAgent(input) {
   if (!parse.success) {
     throw new Error('Invalid input: ' + JSON.stringify(parse.error.issues));
   }
-  return await generateKdpCover(parse.data.description, parse.data.niche);
+  // Pass all fields to generateKdpCover
+  return await generateKdpCover(parse.data);
 }
 
 module.exports = { generateKdpCoverAgent };

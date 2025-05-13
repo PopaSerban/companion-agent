@@ -10,7 +10,6 @@ async function generateImage({ prompt, model = OPENAI_IMAGE_MODEL, count = 2, re
       size: resolution, // '1024x1536' is portrait, suitable for book covers
       model,
     });
-    console.log('[IMAGE GEN] OpenAI image API response:', JSON.stringify(response, null, 2));
     if (!response || !response.data || !Array.isArray(response.data)) {
       console.error('[IMAGE GEN] No data in OpenAI image API response:', response);
       return [];
