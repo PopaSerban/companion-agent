@@ -1,0 +1,176 @@
+// Service for KDP cover agent: scrapes, analyzes, and generates cover prompt/images
+const { scrapeKdpTopBooks } = require('../puppeteer/kdpCoverScraper');
+const { ChatOpenAI } = require('@langchain/openai');
+const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../config');
+
+/**
+ * Main service for KDP cover agent
+ * @param {string} description
+ * @param {string} niche
+ * @returns {Promise<{ coverImages: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array }>} 
+ */
+async function generateKdpCover(description, niche) {
+  // 1. Scrape Amazon KDP
+  console.log(`[KDP AGENT] Starting cover generation for niche: ${niche}`);
+  let books = [];
+  console.log('[KDP AGENT] Scraping top books from Amazon...');
+  const scrapeResult = await scrapeKdpTopBooks(niche);
+  if (scrapeResult.botDetected || scrapeResult.errorPage) {
+    console.error('[KDP AGENT] Amazon returned a bot detection or error page.');
+    return {
+      status: 'scrape_error',
+      botDetected: scrapeResult.botDetected,
+      errorPage: scrapeResult.errorPage,
+      pageTitle: scrapeResult.pageTitle,
+      htmlSnippet: scrapeResult.htmlSnippet,
+      attemptedUrl: scrapeResult.attemptedUrl,
+      message: scrapeResult.botDetected
+        ? 'Amazon is blocking automated access (bot detected / CAPTCHA).'
+        : 'Amazon returned an error page or no results.'
+    };
+  }
+  books = Array.isArray(scrapeResult.books) ? scrapeResult.books : [];
+  if (books.length === 0) {
+    console.warn(`[KDP AGENT] No books found for niche: ${niche}.`);
+    return {
+      status: 'no_books',
+      books: [],
+      attemptedUrl: scrapeResult.attemptedUrl,
+      pageTitle: scrapeResult.pageTitle,
+      htmlSnippet: scrapeResult.htmlSnippet,
+      message: `No books found for niche: ${niche}. Try a broader or different keyword.`
+    };
+  }
+  console.log(`[KDP AGENT] Retrieved ${books.length} books for niche: ${niche}`);
+
+  // 2. Generate image descriptions for each cover
+  console.log('[KDP AGENT] Generating cover descriptions...');
+  const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.5 });
+  const bookCoverDescriptions = [];
+  for (const book of books) {
+    try {
+      // Truncate title and image URL for prompt safety
+      const safeTitle = (book.title || '').slice(0, 200);
+      const safeImage = (book.image || '').slice(0, 300);
+      let prompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}, Image: ${safeImage}`;
+      // Removed prompt response log as requested
+      let desc;
+      try {
+        desc = await llm.invoke(prompt);
+      } catch (err) {
+        console.error(`[KDP AGENT] OpenAI error for book: ${safeTitle} (retrying with shorter prompt)`, err);
+        // Retry with shorter prompt (title only)
+        const shortPrompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}`;
+        try {
+          desc = await llm.invoke(shortPrompt);
+        } catch (err2) {
+          console.error(`[KDP AGENT] OpenAI failed again for book: ${safeTitle} (skipping)`, err2);
+          bookCoverDescriptions.push({ ...book, description: null });
+          continue;
+        }
+      }
+      bookCoverDescriptions.push({ ...book, description: desc.content || desc.text || desc });
+      console.log(`[KDP AGENT] Description generated for book: ${safeTitle}`);
+    } catch (err) {
+      console.error(`[KDP AGENT] Error generating description for book: ${(book.title || '').slice(0, 100)}`, err);
+      bookCoverDescriptions.push({ ...book, description: null });
+    }
+  }
+
+  // 3. Analyze and select best covers
+  console.log('[KDP AGENT] Selecting best covers and generating market analysis...');
+  const marketingLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
+  const analysisPrompt = `Given the following book covers and their reviews/stars for the niche '${niche}', select the top 3 covers and explain why they are effective for this market.\n${JSON.stringify(bookCoverDescriptions)}\nRespond as JSON: { top3: [cover1, cover2, cover3], reasoning: string }`;
+  let top3 = [], reasoning = '';
+  try {
+    const analysis = await marketingLlm.invoke(analysisPrompt);
+    const parsed = JSON.parse(analysis.content || analysis.text || analysis);
+    top3 = parsed.top3;
+    reasoning = parsed.reasoning;
+    console.log('[KDP AGENT] Market analysis and top 3 covers selected.');
+  } catch (e) {
+    console.error('[KDP AGENT] Error analyzing/choosing best covers:', e);
+    reasoning = 'Analysis failed.';
+  }
+
+  // 4. Generate final cover prompt for image model, injecting KDP/Book Bolt context as system message
+  console.log('[KDP AGENT] Generating final prompt for image model...');
+  const { getKdpBookBoltCoverContext } = require('../utils/kdpBookBoltContext');
+  const coverPromptLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
+  // Compose the prompt as a plain string
+  const coverPromptString = `${getKdpBookBoltCoverContext()}
+You are a world-class book cover designer. Create a detailed, professional prompt for an Amazon KDP book cover (front and back) for the niche '${niche}', based on the following:
+description='${description}'
+market analysis='${reasoning}'
+best covers=${JSON.stringify(top3)}
+Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, front/back).`;
+  let coverPrompt;
+  try {
+    const coverPromptResult = await coverPromptLlm.invoke(coverPromptString);
+    coverPrompt = coverPromptResult.content || coverPromptResult.text || coverPromptResult;
+    console.log('[KDP AGENT] Final prompt for image model generated.');
+  } catch (err) {
+    console.error('[KDP AGENT] Error generating final cover prompt:', err);
+    coverPrompt = '';
+  }
+
+  // 5. Generate cover images (front and back) using image model
+  console.log('[KDP AGENT] Generating cover images...');
+  const { generateImage } = require('../utils/imageGen');
+  let coverImages = [];
+  try {
+    coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MODEL, count: 2, resolution: '1024x1536', aspect: '6:9' });
+    // Removed image generate result log as requested
+    if (!coverImages || coverImages.length === 0) {
+      console.error('[KDP AGENT] No images returned from generateImage');
+    }
+  } catch (err) {
+    console.error('[KDP AGENT] Error generating cover images:', err);
+    coverImages = [];
+  }
+
+  // 6. Download and save each image (URL or base64) to generated-images/cover-photos
+  console.log('[KDP AGENT] Saving images to disk...');
+  const { saveImageFromUrl } = require('../utils/saveImageFromUrl');
+  const fs = require('fs/promises');
+  const path = require('path');
+  const savedFilePaths = [];
+  for (let i = 0; i < coverImages.length; i++) {
+    const imgObj = coverImages[i];
+    let savedPath = null;
+    try {
+      if (typeof imgObj === 'object' && imgObj.b64_json) {
+        // Handle base64 image
+        const dir = path.join(__dirname, '../generated-images/cover-photos');
+        await fs.mkdir(dir, { recursive: true });
+        const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.png`;
+        const filePath = path.join(dir, filename);
+        await fs.writeFile(filePath, Buffer.from(imgObj.b64_json, 'base64'));
+        savedPath = filePath;
+        console.log(`[KDP AGENT] Base64 image saved: ${savedPath}`);
+      } else if (typeof imgObj === 'object' && imgObj.url) {
+        // Handle image URL
+        const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.jpg`;
+        savedPath = await saveImageFromUrl(imgObj.url, filename, 'generated-images/cover-photos');
+        console.log(`[KDP AGENT] Image URL saved: ${savedPath}`);
+      } else if (typeof imgObj === 'string' && imgObj.startsWith('http')) {
+        // Legacy: string URL
+        const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.jpg`;
+        savedPath = await saveImageFromUrl(imgObj, filename, 'generated-images/cover-photos');
+        console.log(`[KDP AGENT] Image string URL saved: ${savedPath}`);
+      } else {
+        console.warn(`[KDP AGENT] Unrecognized image format for index ${i}:`, imgObj);
+      }
+    } catch (err) {
+      console.error(`[KDP AGENT] Error saving image index ${i}:`, err);
+    }
+    savedFilePaths.push(savedPath);
+  }
+  console.log('[KDP AGENT] All steps complete. Returning result.');
+  // Only log the saved file paths, not the raw image/base64 data
+  console.log('[KDP AGENT] Saved file paths:', savedFilePaths);
+
+  return { savedFilePaths, coverPrompt, marketAnalysis: reasoning, topBooks: top3 };
+}
+
+module.exports = { generateKdpCover };
