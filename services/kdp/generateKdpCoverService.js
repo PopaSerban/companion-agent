@@ -1,7 +1,7 @@
 // Service for KDP cover agent: scrapes, analyzes, and generates cover prompt/images
-const { scrapeKdpTopBooks } = require('../puppeteer/kdpCoverScraper');
+const { scrapeKdpTopBooks } = require('../../puppeteer/kdpCoverScraper');
 const { ChatOpenAI } = require('@langchain/openai');
-const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../config');
+const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../../config');
 
 /**
  * Main service for KDP cover agent
@@ -100,7 +100,7 @@ async function generateKdpCover(opts) {
 
   // 4. Generate final cover prompt for image model, injecting KDP/Book Bolt context as system message
   console.log('[KDP AGENT] Generating final prompt for image model...');
-  const { getKdpBookBoltCoverContext } = require('../utils/kdpBookBoltContext');
+  const { getKdpBookBoltCoverContext } = require('../../utils/kdp/kdpBookBoltContext');
   const coverPromptLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
 
   // Compose prompt dynamically
@@ -153,7 +153,7 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
 
   // 5. Generate cover images (front and back) using image model
   console.log('[KDP AGENT] Generating cover images...');
-  const { generateImage } = require('../utils/imageGen');
+  const { generateImage } = require('../../utils/kdp/imageGen');
   let coverImages = [];
   try {
     coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MODEL, count: 2, resolution: '1024x1536', aspect: '6:9' });
@@ -168,7 +168,7 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
 
   // 6. Download and save each image (URL or base64) to generated-images/cover-photos
   console.log('[KDP AGENT] Saving images to disk...');
-  const { saveImageFromUrl } = require('../utils/saveImageFromUrl');
+  const { saveImageFromUrl } = require('../../utils/kdp/saveImageFromUrl');
   const fs = require('fs/promises');
   const path = require('path');
   const savedFilePaths = [];

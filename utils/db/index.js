@@ -10,10 +10,7 @@ let db;
 
 async function connectToDatabase() {
   if (db) return db;
-  client = new MongoClient(MONGODB_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true
-  });
+  client = new MongoClient(MONGODB_URI);
   await client.connect();
   db = client.db(MONGODB_DB);
   return db;

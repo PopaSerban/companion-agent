@@ -1,5 +1,5 @@
 // Agent orchestrator for KDP cover generation
-const { generateKdpCover } = require('../services/generateKdpCoverService');
+const { generateKdpCover } = require('../services/kdp/generateKdpCoverService');
 const z = require('zod');
 
 const KdpCoverInputSchema = z.object({
