@@ -1,14 +1,11 @@
-// Auth routes: /signup endpoint
-const express = require('express');
+// controllers/auth/authController.js
 const bcrypt = require('bcrypt');
-const { connectToDatabase } = require('../utils/db');
-const { getUserCollection, buildUser, USER_ROLES } = require('../models/User');
-const { signUserToken } = require('../utils/jwt');
-
-const router = express.Router();
+const { connectToDatabase } = require('../../utils/db');
+const { getUserCollection, buildUser, USER_ROLES } = require('../../models/User');
+const { signUserToken } = require('../../utils/jwt');
 
 // POST /signup
-router.post('/signup', async (req, res) => {
+async function signup(req, res, next) {
   try {
     const { email, password, name, surname, dateOfBirth, role } = req.body;
     if (!email || !password || !name || !surname || !dateOfBirth || !role) {
@@ -26,17 +23,15 @@ router.post('/signup', async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 10);
     const user = buildUser({ email, passwordHash, name, surname, dateOfBirth, role });
     await users.insertOne(user);
-    // Do not return passwordHash
     const { passwordHash: _, ...userSafe } = user;
     res.status(201).json({ user: userSafe });
   } catch (err) {
-    console.error('Signup error:', err);
-    res.status(500).json({ error: 'Internal server error.' });
+    next(err);
   }
-});
+}
 
 // POST /login
-router.post('/login', async (req, res) => {
+async function login(req, res, next) {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
@@ -52,15 +47,12 @@ router.post('/login', async (req, res) => {
     if (!valid) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
-    // Do not return passwordHash
     const { passwordHash, ...userSafe } = user;
-    // Issue JWT
     const token = signUserToken({ ...userSafe, _id: user._id });
     res.json({ id: user._id, role: user.role, token });
   } catch (err) {
-    console.error('Login error:', err);
-    res.status(500).json({ error: 'Internal server error.' });
+    next(err);
   }
-});
+}
 
-module.exports = router;
+module.exports = { signup, login };
