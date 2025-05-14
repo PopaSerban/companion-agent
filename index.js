@@ -4,6 +4,10 @@ const port = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Main API router for all /api endpoints (including /api/generate-kdp-cover)
+const apiRouter = require('./routes');
+app.use('/api', apiRouter);
+
 // Secure HTTP headers
 const helmet = require('helmet');
 app.use(helmet());
