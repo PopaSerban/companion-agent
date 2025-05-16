@@ -21,64 +21,56 @@ async function generateKdpCover(opts) {
   let books = [];
   console.log('[KDP AGENT] Scraping top books from Amazon...');
   const scrapeResult = await scrapeKdpTopBooks(niche);
+  let scrapeWarning = undefined;
   if (scrapeResult.botDetected || scrapeResult.errorPage) {
-    console.error('[KDP AGENT] Amazon returned a bot detection or error page.');
-    return {
-      status: 'scrape_error',
-      botDetected: scrapeResult.botDetected,
-      errorPage: scrapeResult.errorPage,
-      pageTitle: scrapeResult.pageTitle,
-      htmlSnippet: scrapeResult.htmlSnippet,
-      attemptedUrl: scrapeResult.attemptedUrl,
-      message: scrapeResult.botDetected
-        ? 'Amazon is blocking automated access (bot detected / CAPTCHA).'
-        : 'Amazon returned an error page or no results.'
-    };
+    console.error('[KDP AGENT] Amazon returned a bot detection or error page. Proceeding with image generation using only user-provided data.');
+    scrapeWarning = scrapeResult.botDetected
+      ? 'Amazon is blocking automated access (bot detected / CAPTCHA). Proceeded without scraped data.'
+      : 'Amazon returned an error page or no results. Proceeded without scraped data.';
+    books = [];
+  } else {
+    books = Array.isArray(scrapeResult.books) ? scrapeResult.books : [];
   }
-  books = Array.isArray(scrapeResult.books) ? scrapeResult.books : [];
+  let noBooksWarning = undefined;
   if (books.length === 0) {
-    console.warn(`[KDP AGENT] No books found for niche: ${niche}.`);
-    return {
-      status: 'no_books',
-      books: [],
-      attemptedUrl: scrapeResult.attemptedUrl,
-      pageTitle: scrapeResult.pageTitle,
-      htmlSnippet: scrapeResult.htmlSnippet,
-      message: `No books found for niche: ${niche}. Try a broader or different keyword.`
-    };
+    console.warn(`[KDP AGENT] No books found for niche: ${niche}. Proceeding with image generation using only user-provided data.`);
+    noBooksWarning = `No books found for niche: ${niche}. Proceeded with image generation using only user-provided data.`;
+  } else {
+    console.log(`[KDP AGENT] Retrieved ${books.length} books for niche: ${niche}`);
   }
-  console.log(`[KDP AGENT] Retrieved ${books.length} books for niche: ${niche}`);
 
   // 2. Generate image descriptions for each cover
   console.log('[KDP AGENT] Generating cover descriptions...');
   const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.5 });
-  const bookCoverDescriptions = [];
-  for (const book of books) {
-    try {
-      // Truncate title and image URL for prompt safety
-      const safeTitle = (book.title || '').slice(0, 200);
-      const safeImage = (book.image || '').slice(0, 300);
-      let prompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}, Image: ${safeImage}`;
-      let desc;
+  let bookCoverDescriptions = [];
+  if (books.length > 0) {
+    for (const book of books) {
       try {
-        desc = await llm.invoke(prompt);
-      } catch (err) {
-        console.error(`[KDP AGENT] OpenAI error for book: ${safeTitle} (retrying with shorter prompt)`, err);
-        // Retry with shorter prompt (title only)
-        const shortPrompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}`;
+        // Truncate title and image URL for prompt safety
+        const safeTitle = (book.title || '').slice(0, 200);
+        const safeImage = (book.image || '').slice(0, 300);
+        let prompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}, Image: ${safeImage}`;
+        let desc;
         try {
-          desc = await llm.invoke(shortPrompt);
-        } catch (err2) {
-          console.error(`[KDP AGENT] OpenAI failed again for book: ${safeTitle} (skipping)`, err2);
-          bookCoverDescriptions.push({ ...book, description: null });
-          continue;
+          desc = await llm.invoke(prompt);
+        } catch (err) {
+          console.error(`[KDP AGENT] OpenAI error for book: ${safeTitle} (retrying with shorter prompt)`, err);
+          // Retry with shorter prompt (title only)
+          const shortPrompt = `Describe the visual style, mood, and main elements of this Amazon KDP book cover for the niche "${niche}": Title: ${safeTitle}`;
+          try {
+            desc = await llm.invoke(shortPrompt);
+          } catch (err2) {
+            console.error(`[KDP AGENT] OpenAI failed again for book: ${safeTitle} (skipping)`, err2);
+            bookCoverDescriptions.push({ ...book, description: null });
+            continue;
+          }
         }
+        bookCoverDescriptions.push({ ...book, description: desc.content || desc.text || desc });
+        console.log(`[KDP AGENT] Description generated for book: ${safeTitle}`);
+      } catch (err) {
+        console.error(`[KDP AGENT] Error generating description for book: ${(book.title || '').slice(0, 100)}`, err);
+        bookCoverDescriptions.push({ ...book, description: null });
       }
-      bookCoverDescriptions.push({ ...book, description: desc.content || desc.text || desc });
-      console.log(`[KDP AGENT] Description generated for book: ${safeTitle}`);
-    } catch (err) {
-      console.error(`[KDP AGENT] Error generating description for book: ${(book.title || '').slice(0, 100)}`, err);
-      bookCoverDescriptions.push({ ...book, description: null });
     }
   }
 
@@ -87,15 +79,19 @@ async function generateKdpCover(opts) {
   const marketingLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
   const analysisPrompt = `Given the following book covers and their reviews/stars for the niche '${niche}', select the top 3 covers and explain why they are effective for this market.\n${JSON.stringify(bookCoverDescriptions)}\nRespond as JSON: { top3: [cover1, cover2, cover3], reasoning: string }`;
   let top3 = [], reasoning = '';
-  try {
-    const analysis = await marketingLlm.invoke(analysisPrompt);
-    const parsed = JSON.parse(analysis.content || analysis.text || analysis);
-    top3 = parsed.top3;
-    reasoning = parsed.reasoning;
-    console.log('[KDP AGENT] Market analysis and top 3 covers selected.');
-  } catch (e) {
-    console.error('[KDP AGENT] Error analyzing/choosing best covers:', e);
-    reasoning = 'Analysis failed.';
+  if (books.length > 0) {
+    try {
+      const analysis = await marketingLlm.invoke(analysisPrompt);
+      const parsed = JSON.parse(analysis.content || analysis.text || analysis);
+      top3 = parsed.top3;
+      reasoning = parsed.reasoning;
+      console.log('[KDP AGENT] Market analysis and top 3 covers selected.');
+    } catch (e) {
+      console.error('[KDP AGENT] Error analyzing/choosing best covers:', e);
+      reasoning = 'Analysis failed.';
+    }
+  } else {
+    reasoning = 'No Amazon data available. Used only user-provided information.';
   }
 
   // 4. Generate final cover prompt for image model, injecting KDP/Book Bolt context as system message
@@ -127,7 +123,7 @@ Niche: '${niche}'.
 ${customPromptParts.join('\n')}
 market analysis='${reasoning}'
 Top 3 cover descriptions:\n${bestCoversDescription}
-Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, front/back).`;
+Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, FULL RECTANGULAR WRAPAROUND COVER: LEFT HALF is the BACK cover, RIGHT HALF is the FRONT cover. The design must be continuous and cohesive, with the spine in the center. Do not add any text or elements in the spine area except for a subtle divider. The left side should look like the back of a book, and the right side should look like the front. ***IMPORTANT: Reserve a blank area of 2 inches x 1.2 inches in the lower right corner of the BACK (left) side for the barcode. Do not place any important elements in this area.*** This is for a single rectangular image that can be folded into a book cover).`;
   } else {
     coverPromptString = `${getKdpBookBoltCoverContext()}
 You are a world-class book cover designer. ${competitionInstruction}
@@ -135,7 +131,7 @@ Niche: '${niche}', based on the following:
 description='${description}'
 market analysis='${reasoning}'
 Top 3 cover descriptions:\n${bestCoversDescription}
-Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, front/back).`;
+Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, FULL RECTANGULAR WRAPAROUND COVER: LEFT HALF is the BACK cover, RIGHT HALF is the FRONT cover. The design must be continuous and cohesive, with the spine in the center. Do not add any text or elements in the spine area except for a subtle divider. The left side should look like the back of a book, and the right side should look like the front. ***IMPORTANT: Reserve a blank area of 2 inches x 1.2 inches in the lower right corner of the BACK (left) side for the barcode. Do not place any important elements in this area.*** This is for a single rectangular image that can be folded into a book cover).`;
   }
 
   // Log the final prompt for image generation
@@ -156,7 +152,8 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   const { generateImage } = require('../../utils/kdp/imageGen');
   let coverImages = [];
   try {
-    coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MODEL, count: 2, resolution: '1024x1536', aspect: '6:9' });
+    // Generate a single rectangular image for the full wraparound cover (back+front)
+coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MODEL, count: 1, resolution: '1536x1024', aspect: '12:9' });
     // Removed image generate result log as requested
     if (!coverImages || coverImages.length === 0) {
       console.error('[KDP AGENT] No images returned from generateImage');
@@ -207,7 +204,14 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   // Only log the saved file paths, not the raw image/base64 data
   console.log('[KDP AGENT] Saved file paths:', savedFilePaths);
 
-  return { savedFilePaths, coverPrompt, marketAnalysis: reasoning, topBooks: top3 };
+  const result = { savedFilePaths, coverPrompt, marketAnalysis: reasoning, topBooks: top3 };
+  if (typeof scrapeWarning === 'string') {
+    result.scrapeWarning = scrapeWarning;
+  }
+  if (typeof noBooksWarning === 'string') {
+    result.noBooksWarning = noBooksWarning;
+  }
+  return result;
 }
 
 module.exports = { generateKdpCover };

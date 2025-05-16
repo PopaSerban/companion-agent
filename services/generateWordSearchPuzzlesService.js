@@ -3,7 +3,11 @@ const { OpenAI } = require('openai');
 const { ChatOpenAI } = require('@langchain/openai');
 const { z } = require('zod');
 const { getWordSearchPrompt } = require('../utils/wordSearchPrompt');
-const { OPENAI_API_KEY, OPENAI_MODEL } = require('../config');
+const { OPENAI_API_KEY } = require('../config');
+const { filterDictionaryWords } = require('../utils/dictionaryFilter');
+
+// Use GPT-4-0613 as default for word search generation
+const OPENAI_MODEL = 'gpt-4-0613';
 
 // Strict schema validation for word search words
 // - Ensures words are only letters (a-z), no numbers, spaces, hyphens, or special chars
@@ -81,7 +85,7 @@ async function generateWordSearchPuzzles(description, puzzles = 50, wordsPerPuzz
     // Get system prompt from the utility
     const systemPrompt = getWordSearchPrompt(description, puzzles, wordsPerPuzzle);
     
-    // Simple, direct prompt requesting JSON format with explicit instructions
+    // Stronger, explicit prompt to forbid invented words
     let userPrompt = `Generate ${batchSize} single-word terms related to: "${description}"
 
 RULES:
@@ -90,6 +94,7 @@ RULES:
 - Words must be relevant to the theme
 - DO NOT combine words (e.g. no "sexytalk" - keep "sexy" and "talk" separate)
 - Each word should be a distinct concept
+- DO NOT invent or make up any words. If you are unsure if a word is real, SKIP IT.
 - VERY IMPORTANT: Format your response as a JSON array like this EXACTLY: ["word1", "word2", "word3", ...]
 - INCLUDE AT LEAST 200 WORDS in your response
 - DO NOT include any explanations, markdown formatting, or text outside the JSON array`;
@@ -219,22 +224,40 @@ RULES:
     }
   }
   
-  // PHASE 2: Semantic deduplication with embeddings
+  // PHASE 2: Dictionary filtering before semantic deduplication
   const candidateWords = Array.from(uniqueWords);
-  console.log(`[WordSearch] Phase 2: Semantic deduplication of ${candidateWords.length} words...`);
-  
-  // Skip semantic deduplication if we barely have enough words
-  if (candidateWords.length <= desiredCount * 1.05) {
-    console.log(`[WordSearch] Skipping semantic deduplication - word count (${candidateWords.length}) too close to target (${desiredCount})`);
-    
-    // Always truncate to exactly the desired count
-    const finalWords = candidateWords.slice(0, Math.min(candidateWords.length, desiredCount));
-    console.log(`[WordSearch] Finished. Returning ${finalWords.length} unique words (truncated to ${desiredCount} max).`);
-    
+  console.log(`[WordSearch] Phase 2: Dictionary filtering of ${candidateWords.length} words...`);
+  const dictionaryFiltered = await filterDictionaryWords(candidateWords);
+  const filteredOut = candidateWords.length - dictionaryFiltered.length;
+  if (filteredOut > 0) {
+    console.warn(`[WordSearch] Filtered out ${filteredOut} non-dictionary words before deduplication.`);
+  }
+  if (dictionaryFiltered.length < desiredCount * 0.8) {
+    const warning = `Too few valid words after filtering (${dictionaryFiltered.length}/${desiredCount}). Only returning valid words.`;
     return {
-      words: finalWords
+      words: dictionaryFiltered.slice(0, Math.min(dictionaryFiltered.length, desiredCount)),
+      warning
     };
   }
+  // Skip semantic deduplication if we barely have enough words
+  if (dictionaryFiltered.length <= desiredCount * 1.05) {
+    console.log(`[WordSearch] Skipping semantic deduplication - word count (${dictionaryFiltered.length}) too close to target (${desiredCount})`);
+    // Always truncate to exactly the desired count
+    const finalWords = dictionaryFiltered.slice(0, Math.min(dictionaryFiltered.length, desiredCount));
+    let warning = undefined;
+    if (filteredOut > 0) {
+      warning = `Filtered out ${filteredOut} non-dictionary words. Returned only valid words.`;
+    }
+    if (finalWords.length < desiredCount) {
+      warning = (warning ? warning + ' ' : '') + `Only generated ${finalWords.length} of ${desiredCount} requested words after filtering.`;
+    }
+    return {
+      words: finalWords,
+      warning
+    };
+  }
+  // Use filtered words for semantic deduplication
+  const candidateWordsFiltered = dictionaryFiltered;
   
   // Get embeddings for semantic comparison
   const embeddings = await getEmbeddings(candidateWords, openai);

@@ -1,5 +1,5 @@
 const { OpenAI } = require('openai');
-const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
+const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../../config');
 
 async function generateImage({ prompt, model = OPENAI_IMAGE_MODEL, count = 2, resolution = '1024x1536', aspect }) {
   const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
