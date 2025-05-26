@@ -1,17 +1,18 @@
 const { OpenAI } = require('openai');
 const fs = require('fs/promises');
 const path = require('path');
-const { COLORING_BOOK_PREPROMPT } = require('../utils/coloringBookPreprompt');
+const { getColoringBookPreprompt } = require('../utils/coloringBookPreprompt');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
 
-async function generateBookImage(prompt, folderPath = null, index = null) {
+async function generateBookImage(prompt, folderPath = null, index = null, category = 0) {
   const openai = new OpenAI({
     apiKey: OPENAI_API_KEY,
   });
 
   const model = OPENAI_IMAGE_MODEL || 'dall-e-3';
   // Combine preprompt with user prompt for best results
-  const fullPrompt = `${COLORING_BOOK_PREPROMPT}\n${prompt}`;
+  const preprompt = getColoringBookPreprompt(category);
+  const fullPrompt = `${preprompt}\n${prompt}`;
 
   try {
     const response = await openai.images.generate({

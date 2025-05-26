@@ -76,16 +76,19 @@ async function generateKdpCover(opts) {
 
   // 3. Analyze and select best covers
   console.log('[KDP AGENT] Selecting best covers and generating market analysis...');
-  const marketingLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
-  const analysisPrompt = `Given the following book covers and their reviews/stars for the niche '${niche}', select the top 3 covers and explain why they are effective for this market.\n${JSON.stringify(bookCoverDescriptions)}\nRespond as JSON: { top3: [cover1, cover2, cover3], reasoning: string }`;
-  let top3 = [], reasoning = '';
-  if (books.length > 0) {
+  let reasoning = '';
+  let top5 = [];
+  if (bookCoverDescriptions.length > 0) {
     try {
-      const analysis = await marketingLlm.invoke(analysisPrompt);
-      const parsed = JSON.parse(analysis.content || analysis.text || analysis);
-      top3 = parsed.top3;
-      reasoning = parsed.reasoning;
-      console.log('[KDP AGENT] Market analysis and top 3 covers selected.');
+      // Use LLM to analyze and select the best covers
+      const analysisPrompt = `You are a publishing market analyst. Review the following Amazon KDP book covers for the niche "${niche}". For each, consider the title, visual style, and description. Select the 5 most visually appealing and marketable covers for this niche. For each, explain why you selected it. Then, summarize the key visual trends and what could be improved for a new cover to stand out.\n\n${bookCoverDescriptions.map((b, i) => `#${i+1}\nTitle: ${b.title}\nDescription: ${b.description || 'N/A'}\nImage: ${b.image || 'N/A'}`).join('\n\n')}`;
+      const analysisLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.2 });
+      const analysisResult = await analysisLlm.invoke(analysisPrompt);
+      reasoning = analysisResult.content || analysisResult.text || analysisResult;
+      // Try to extract top 5 covers (by index)
+      const indices = [...reasoning.matchAll(/#(\d+)/g)].map(m => parseInt(m[1], 10) - 1).filter(i => i >= 0 && i < bookCoverDescriptions.length);
+      top5 = indices.slice(0, 5).map(i => bookCoverDescriptions[i]);
+      console.log('[KDP AGENT] Market analysis and top 5 covers selected.');
     } catch (e) {
       console.error('[KDP AGENT] Error analyzing/choosing best covers:', e);
       reasoning = 'Analysis failed.';
@@ -110,8 +113,8 @@ async function generateKdpCover(opts) {
   }
 
   let coverPromptString;
-  const bestCoversDescription = top3 && top3.length
-    ? top3.map((b, i) => `(${i+1}) ${b.description || b.title || ''}`).join('\n')
+  const bestCoversDescription = top5 && top5.length
+    ? top5.map((b, i) => `(${i+1}) ${b.description || b.title || ''}`).join('\n')
     : '';
 
   const competitionInstruction = "Analyze the descriptions of the top 3 best-selling covers below. Then, create a prompt for a new cover that is more visually appealing and marketable than the competition. Clearly specify what to do differently or better to stand out.";
@@ -122,7 +125,7 @@ You are a world-class book cover designer. ${competitionInstruction}
 Niche: '${niche}'.
 ${customPromptParts.join('\n')}
 market analysis='${reasoning}'
-Top 3 cover descriptions:\n${bestCoversDescription}
+Top 5 cover descriptions:\n${bestCoversDescription}
 Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, FULL RECTANGULAR WRAPAROUND COVER: LEFT HALF is the BACK cover, RIGHT HALF is the FRONT cover. The design must be continuous and cohesive, with the spine in the center. Do not add any text or elements in the spine area except for a subtle divider. The left side should look like the back of a book, and the right side should look like the front. ***IMPORTANT: Reserve a blank area of 2 inches x 1.2 inches in the lower right corner of the BACK (left) side for the barcode. Do not place any important elements in this area.*** This is for a single rectangular image that can be folded into a book cover).`;
   } else {
     coverPromptString = `${getKdpBookBoltCoverContext()}
@@ -130,7 +133,7 @@ You are a world-class book cover designer. ${competitionInstruction}
 Niche: '${niche}', based on the following:
 description='${description}'
 market analysis='${reasoning}'
-Top 3 cover descriptions:\n${bestCoversDescription}
+Top 5 cover descriptions:\n${bestCoversDescription}
 Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt dimensions (300 DPI, PDF/JPG, CMYK, safe zone, trim size 6x9 in, spine for 120 pages, FULL RECTANGULAR WRAPAROUND COVER: LEFT HALF is the BACK cover, RIGHT HALF is the FRONT cover. The design must be continuous and cohesive, with the spine in the center. Do not add any text or elements in the spine area except for a subtle divider. The left side should look like the back of a book, and the right side should look like the front. ***IMPORTANT: Reserve a blank area of 2 inches x 1.2 inches in the lower right corner of the BACK (left) side for the barcode. Do not place any important elements in this area.*** This is for a single rectangular image that can be folded into a book cover).`;
   }
 
@@ -204,7 +207,7 @@ coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MOD
   // Only log the saved file paths, not the raw image/base64 data
   console.log('[KDP AGENT] Saved file paths:', savedFilePaths);
 
-  const result = { savedFilePaths, coverPrompt, marketAnalysis: reasoning, topBooks: top3 };
+  const result = { savedFilePaths, coverPrompt, marketAnalysis: reasoning, topBooks: top5 };
   if (typeof scrapeWarning === 'string') {
     result.scrapeWarning = scrapeWarning;
   }

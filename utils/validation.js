@@ -14,14 +14,18 @@ const aPlusContentSchema = z.object({
 const batchImagesSchema = z.object({
   description: z.string().min(1, 'Description is required'),
   folder: z.string().min(1, 'Folder is required'),
-  count: z.number().int().min(1).max(100).optional()
+  count: z.number().int().min(1).max(100).optional(),
+  category: z.number().int().refine((val) => [0, 1, 2].includes(val), {
+    message: 'Category must be 0 (kids), 1 (mature kids), or 2 (adults).'
+  })
 });
 
 // Schema for word search puzzle generation
 const wordSearchSchema = z.object({
   description: z.string().min(1, 'Description is required'),
   puzzles: z.number().int().min(1).max(200).optional(),
-  wordsPerPuzzle: z.number().int().min(1).max(50).optional()
+  wordsPerPuzzle: z.number().int().min(1).max(50).optional(),
+  nsfw: z.boolean().optional().default(false)
 });
 
 // Schema for getNicheData and suggestCategory controllers

@@ -14,9 +14,9 @@ async function generateWordSearchPuzzlesController(req, res, next) {
   if (!parseResult.success) {
     return next(parseResult.error);
   }
-  const { description, puzzles = 50, wordsPerPuzzle = 20 } = parseResult.data;
+  const { description, puzzles = 50, wordsPerPuzzle = 20, nsfw = false } = parseResult.data;
   try {
-    const result = await generateWordSearchPuzzles(description, puzzles, wordsPerPuzzle);
+    const result = await generateWordSearchPuzzles(description, puzzles, wordsPerPuzzle, nsfw);
     res.json(result);
   } catch (error) {
     next(error);

@@ -54,7 +54,7 @@ async function scrapeKdpTopBooks(niche) {
     console.log('[KDP SCRAPER] Main slot loaded. Scraping...');
     books = await page.evaluate(() => {
       const items = Array.from(document.querySelectorAll('div.s-main-slot div[data-component-type="s-search-result"]'));
-      return items.slice(0, 10).map(item => {
+      return items.slice(0, 20).map(item => {
         // Title (robust: try multiple selectors)
         let title = '';
         const titleSelectors = [
