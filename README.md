@@ -18,6 +18,37 @@ Empower anyone to publish smarter, faster, and at scale on Amazon KDP—leveragi
 - **Word Search & Puzzle Creation**: Unique puzzle and activity book generation with customizable themes (including adult content support).
 - **Role-Based User Management**: Secure authentication, granular access control, and scalable multi-user support.
 - **Extensible Microservices**: Clean MVC architecture for rapid feature development and integration.
+- **Advanced Security**: Multi-layered protection against prompt injection attacks with both pattern matching and AI verification.
+- **Flexible Configuration**: Fine-tune security settings to balance safety and usability.
+
+## 🛡️ Prompt Injection Protection
+
+Our application includes a robust prompt injection protection system that uses a hybrid approach:
+
+1. **Pattern Matching**: Fast, efficient detection of known injection patterns
+2. **AI Verification**: Optional AI-based analysis for sophisticated attacks
+3. **Configurable Thresholds**: Adjust sensitivity based on your needs
+
+### Configuration Options
+
+Set these environment variables to customize the protection:
+
+```env
+# Enable/disable the protection (default: true)
+ENABLE_PROTECTION=true
+
+# Enable AI verification (requires OPENAI_API_KEY)
+ENABLE_AI_VERIFICATION=true
+
+# Confidence threshold for AI verification (0-1, higher = more strict)
+AI_VERIFICATION_THRESHOLD=0.7
+
+# AI model to use for verification
+AI_VERIFICATION_MODEL=gpt-3.5-turbo
+
+# Maximum text length to send for AI verification
+AI_MAX_TEXT_LENGTH=1000
+```
 
 ---
 
