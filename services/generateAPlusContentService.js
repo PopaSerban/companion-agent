@@ -8,6 +8,7 @@ const sharp = require('sharp');
 const { resizeToSquare } = require('../utils/imageProcessing');
 const { A_PLUS_CONTENT_PREPROMPT } = require('../utils/aPlusContentPrompt');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
+const PATHS = require('../config/paths');
 
 /**
  * Generates an A+ content marketing image for a product using OpenAI's DALL-E
@@ -34,9 +35,8 @@ async function generateAPlusContentImage(options) {
   });
 
   // Prepare directory for saving images
-  const baseDir = path.join(__dirname, '../generated-images/a-plus-content');
   const subfolder = options.folderName && typeof options.folderName === 'string' ? options.folderName : 'default';
-  const targetDir = path.join(baseDir, subfolder);
+  const targetDir = path.join(PATHS.A_PLUS_CONTENT, subfolder);
   await fs.mkdir(targetDir, { recursive: true });
 
   try {

@@ -12,6 +12,8 @@ const { ImageDescriptionsSchema } = require('../agents/imageDescriptionSchema');
 const { getBatchDescriptionGenerationSystemPrompt } = require('../utils/batchDescriptionGenerationPreprompt');
 const { upscaleForKDP } = require('../utils/imageProcessing');
 const { batchImagesSchema } = require('../utils/validation');
+const batchImageUploadService = require('../services/imagekit/batchImageUploadService');
+const PATHS = require('../config/paths');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -19,6 +21,9 @@ const MAX_RETRY_ATTEMPTS = 2;
 const DEFAULT_IMAGE_COUNT = 60;
 const VALID_CATEGORIES = [0, 1, 2];
 const GENERATED_IMAGES_DIR = path.join(__dirname, '../generated-images');
+const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
+const SAVE_LOCALLY = process.env.SAVE_LOCALLY !== 'false';
+
 
 // Custom Errors
 class ImageGenerationError extends Error {
@@ -129,41 +134,63 @@ async function parseLLMOutput(rawText, parser) {
 /**
  * Normalize a folder name and get absolute path.
  * @param {string} folder - The folder name to normalize.
- * @returns {{folderName: string, folderPath: string}} Normalized folder info.
+ * @returns {Promise<{folderName: string, folderPath: string}>} Normalized folder info.
  */
-function getNormalizedFolderPath(folder) {
+async function getNormalizedFolderPath(folder) {
   const folderName = folder
     .replace(/[^\w\s-]/g, '') // Remove special chars
     .trim()
     .replace(/\s+/g, '_') // Replace spaces with underscores
     .toLowerCase();
     
-  const folderPath = path.join(GENERATED_IMAGES_DIR, folderName);
+  const folderPath = path.join(PATHS.IMAGES, 'batch', folderName);
+  
+  try {
+    // Ensure the directory exists
+    await fs.mkdir(path.dirname(folderPath), { recursive: true });
+  } catch (error) {
+    console.error('Error creating directory:', error);
+    throw error;
+  }
+  
   return { folderName, folderPath };
 }
 
 /**
  * Generate and save a single coloring book image, then upscale it for KDP.
  * Implements retry logic for robustness.
+ * Always saves locally, upscales, and then uploads only the upscaled image to ImageKit.
  *
  * @param {string} desc - Image description.
  * @param {string} folderPath - Path to save the image.
  * @param {number} index - Image index.
  * @param {number} [category=0] - Image category.
+ * @param {string} [imageKitFolder=null] - ImageKit folder name.
  * @returns {Promise<Object>} Image generation result.
  * @throws {ImageGenerationError} If image generation fails after retries.
  */
-async function generateAndSaveImage(desc, folderPath, index, category = 0) {
+async function generateAndSaveImage(desc, folderPath, index, category = 0, imageKitFolder = null) {
   const fileName = `image_${index + 1}.png`;
   let lastError;
   
   for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
     try {
-      // Generate the base image
-      const { filePath } = await generateBookImage(desc, folderPath, index + 1, category);
+      // Always generate and save the base image locally, regardless of SAVE_LOCALLY setting
+      const imageResult = await generateBookImage(desc, folderPath, index + 1, category, {
+        useImageKit: false, // Don't upload the original image to ImageKit
+        saveLocally: true   // Always save locally
+      });
+      
+      // Initialize result object
+      const result = {
+        desc,
+        file: fileName,
+        filePath: imageResult.filePath,
+        imagekit: null
+      };
       
       // Upscale the generated image for KDP
-      const inputBuffer = await fs.readFile(filePath);
+      const inputBuffer = await fs.readFile(imageResult.filePath);
       const upscaledBuffer = await upscaleForKDP(inputBuffer, { 
         removeWhite: true, 
         whiteThreshold: 160 
@@ -172,14 +199,29 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0) {
       const upscaledFileName = `upscaled_${fileName}`;
       const upscaledFilePath = path.join(folderPath, upscaledFileName);
       await fs.writeFile(upscaledFilePath, upscaledBuffer);
+      
+      result.upscaled = upscaledFileName;
+      result.upscaledPath = upscaledFilePath;
+      
+      // If using ImageKit, upload ONLY the upscaled version
+      if (USE_IMAGEKIT && imageKitFolder) {
+        const upscaledUploadResult = await batchImageUploadService.saveAndUploadImage(
+          upscaledBuffer,
+          imageKitFolder,
+          upscaledFileName,
+          false // Don't need to save locally again
+        );
+        
+        result.imagekit = {
+          upscaled: {
+            url: upscaledUploadResult.url,
+            thumbnailUrl: upscaledUploadResult.thumbnailUrl,
+            fileId: upscaledUploadResult.fileId
+          }
+        };
+      }
 
-      return {
-        desc,
-        file: fileName,
-        filePath,
-        upscaled: upscaledFileName,
-        upscaledPath: upscaledFilePath
-      };
+      return result;
       
     } catch (error) {
       lastError = error;
@@ -200,7 +242,7 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0) {
  * Process a batch of image descriptions in parallel with concurrency control.
  * @private
  */
-async function processImageBatch(descriptions, folderPath, category) {
+async function processImageBatch(descriptions, folderPath, category, imageKitFolder = null) {
   // Use dynamic import for ESM compatibility
   const { default: pLimit } = await import('p-limit');
   const limit = pLimit(MAX_CONCURRENT_GENERATIONS);
@@ -210,8 +252,16 @@ async function processImageBatch(descriptions, folderPath, category) {
       const requestId = `img-${i + 1}`;
       try {
         console.log(`[${requestId}] Processing: "${desc}"`);
-        const result = await generateAndSaveImage(desc, folderPath, i, category);
-        console.log(`[${requestId}] Generated: ${result.filePath}`);
+        const result = await generateAndSaveImage(desc, folderPath, i, category, imageKitFolder);
+        
+        // Log appropriate messages for the workflow
+        console.log(`[${requestId}] Generated locally: ${result.filePath}`);
+        console.log(`[${requestId}] Upscaled locally: ${result.upscaledPath}`);
+        
+        if (result.imagekit && result.imagekit.upscaled) {
+          console.log(`[${requestId}] Uploaded upscaled image to ImageKit: ${result.imagekit.upscaled.url}`);
+        }
+        
         return result;
       } catch (error) {
         console.error(`[${requestId}] Error:`, error.message);
@@ -259,15 +309,27 @@ async function generateBatchImagesController(req, res, next) {
     });
 
     // Create output directory
-    const { folderName, folderPath } = getNormalizedFolderPath(folder);
+    const { folderName, folderPath } = await getNormalizedFolderPath(folder);
     await fs.mkdir(folderPath, { recursive: true });
+    
+    // Create ImageKit folder if enabled
+    let imageKitFolder = null;
+    if (USE_IMAGEKIT) {
+      imageKitFolder = folderName;
+      const imagekitService = require('../services/imagekit/imagekitService');
+      const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
+      if (!folderExists) {
+        await imagekitService.createFolder(imageKitFolder);
+        console.log(`Created ImageKit folder: ${imageKitFolder}`);
+      }
+    }
     
     // Generate descriptions
     const descriptions = await generateImageDescriptions(description, imageCount, categoryId);
     console.log(`[${requestId}] Generated ${descriptions.length} descriptions`);
     
     // Process images in parallel with concurrency control
-    const results = await processImageBatch(descriptions, folderPath, categoryId);
+    const results = await processImageBatch(descriptions, folderPath, categoryId, imageKitFolder);
     
     // Calculate success/failure stats
     const successful = results.filter(r => !r.error).length;
@@ -290,6 +352,10 @@ async function generateBatchImagesController(req, res, next) {
       failed,
       total: results.length,
       duration: `${duration}s`,
+      storage: {
+        local: SAVE_LOCALLY ? { folderPath, folderName } : null,
+        imageKit: USE_IMAGEKIT ? { folderName: imageKitFolder } : null
+      },
       images: results,
       timestamp: new Date().toISOString()
     });

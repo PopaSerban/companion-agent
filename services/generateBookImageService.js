@@ -3,7 +3,16 @@ const fs = require('fs/promises');
 const path = require('path');
 const { getColoringBookPreprompt } = require('../utils/coloringBookPreprompt');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
+const PATHS = require('../config/paths');
 
+/**
+ * Generate a book image using OpenAI's image generation API and save locally
+ * @param {string} prompt - The image description
+ * @param {string} folderPath - Local folder path to save the image
+ * @param {number} index - Image index
+ * @param {number} category - Image category (0=kids, 1=mature kids, 2=adults)
+ * @returns {Promise<Object>} - Generation result with file path
+ */
 async function generateBookImage(prompt, folderPath = null, index = null, category = 0) {
   const openai = new OpenAI({
     apiKey: OPENAI_API_KEY,
@@ -25,19 +34,34 @@ async function generateBookImage(prompt, folderPath = null, index = null, catego
     // Accommodate both response types: b64_json or url
     const image_base64 = response.data?.[0]?.b64_json;
     const imageUrl = response.data?.[0]?.url;
-    // Ensure the target folder exists
-    const imagesDir = folderPath || path.join(__dirname, '../generated-images');
-    await fs.mkdir(imagesDir, { recursive: true });
+    
+    // Prepare file name
     const fileName = index !== null ? `image_${index}.png` : `image_${Date.now()}.png`;
+    const imagesDir = folderPath || PATHS.IMAGES;
     const filePath = path.join(imagesDir, fileName);
-    if (image_base64) {
-      await fs.writeFile(filePath, Buffer.from(image_base64, 'base64'));
-      return { filePath };
-    } else if (imageUrl) {
-      const axios = require('axios');
-      const imgResponse = await axios.get(imageUrl, { responseType: 'arraybuffer' });
-      await fs.writeFile(filePath, imgResponse.data);
-      return { filePath };
+    
+    // Handle image data based on what OpenAI returned
+    if (image_base64 || imageUrl) {
+      let imageData;
+      
+      if (image_base64) {
+        imageData = image_base64;
+      } else if (imageUrl) {
+        const axios = require('axios');
+        const imgResponse = await axios.get(imageUrl, { responseType: 'arraybuffer' });
+        imageData = imgResponse.data;
+      }
+      
+      // Always save locally
+      await fs.mkdir(imagesDir, { recursive: true });
+      
+      if (image_base64) {
+        await fs.writeFile(filePath, Buffer.from(image_base64, 'base64'));
+      } else {
+        await fs.writeFile(filePath, imageData);
+      }
+      
+      return { filePath, fileName };
     } else {
       throw new Error('No image data or URL returned from OpenAI. Full response: ' + JSON.stringify(response));
     }
@@ -48,6 +72,5 @@ async function generateBookImage(prompt, folderPath = null, index = null, catego
     throw new Error(error.response?.data?.error?.message || error.message || 'Failed to generate image');
   }
 }
-
 
 module.exports = { generateBookImage };

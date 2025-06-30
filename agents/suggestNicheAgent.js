@@ -13,10 +13,16 @@ You are a KDP Niche Analysis Agent. Your job is to:
 3. Analyze the results and recommend ONLY ONE best niche for a new KDP publisher.
 4. Your response MUST be a valid JSON object with the following properties:
    - niche: the chosen niche name (string)
-   - top_3_books: an array of the top 3 books in the niche, each as an object with properties: review_count (number), score (number), link (string), and price (number)
+   - top_3_books: an array of the top 3 books in the niche, each as an object with properties: 
+     - review_count (number)
+     - score (number, required, must be a number between 0 and 5, or null if not available)
+     - link (string, URL to the book)
+     - price (number)
    - reasoning: a detailed explanation of why this is a good niche for a new publisher, referencing the data above
 5. The format must be EXACTLY as specified. Do NOT return markdown, text, or any other format—only the JSON object.
 6. In your reasoning, explicitly reference the review counts, scores, prices, and competition level, and explain why this niche is a good opportunity for a new publisher.
+7. IMPORTANT: The 'score' field must be a number between 0 and 5, or null if not available. It cannot be undefined or missing.
+
 Always use the tools provided. Do not make up data.
 `;
 
@@ -80,7 +86,7 @@ async function suggestNicheAgent(userPreferences = {}) {
     },
     {
       role: "user",
-      content: `Here are the candidate niches and their book data:\n${JSON.stringify(nicheData)}\n\nReturn ONLY a valid JSON object matching this schema: { niche: string, top_3_books: [{review_count, score, link, price}], reasoning: string }`
+      content: `Here are the candidate niches and their book data:\n${JSON.stringify(nicheData)}\n\nReturn ONLY a valid JSON object with the following structure:\n{\n  niche: string,\n  top_3_books: [{\n    review_count: number,\n    score: number (0-5) or null if not available,\n    link: string (URL),\n    price: number\n  }],\n  reasoning: string\n}\n\nIMPORTANT: The 'score' field must be a number between 0 and 5, or null. It cannot be undefined or missing.`
     }
   ];
 
