@@ -2,6 +2,7 @@
 const { scrapeKdpTopBooks } = require('../../puppeteer/kdpCoverScraper');
 const { ChatOpenAI } = require('@langchain/openai');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../../config');
+const PATHS = require('../../config/paths');
 
 /**
  * Main service for KDP cover agent
@@ -156,7 +157,7 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   let coverImages = [];
   try {
     // Generate a single rectangular image for the full wraparound cover (back+front)
-coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MODEL, count: 1, resolution: '1536x1024', aspect: '12:9' });
+    coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MODEL, count: 1, resolution: '1536x1024', aspect: '12:9' });
     // Removed image generate result log as requested
     if (!coverImages || coverImages.length === 0) {
       console.error('[KDP AGENT] No images returned from generateImage');
@@ -178,7 +179,7 @@ coverImages = await generateImage({ prompt: coverPrompt, model: OPENAI_IMAGE_MOD
     try {
       if (typeof imgObj === 'object' && imgObj.b64_json) {
         // Handle base64 image
-        const dir = path.join(__dirname, '../generated-images/cover-photos');
+        const dir = PATHS.COVER_PHOTOS;
         await fs.mkdir(dir, { recursive: true });
         const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.png`;
         const filePath = path.join(dir, filename);

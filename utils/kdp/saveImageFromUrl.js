@@ -1,17 +1,19 @@
-// Utility to download and save an image from a URL to generated-images/book-covers
+// Utility to download and save an image from a URL to the centralized images directory
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const http = require('http');
+const PATHS = require('../../config/paths');
 
 /**
  * Downloads and saves an image from a URL to the specified directory
- * @param {string} imageUrl - The image URL (http/https)
+ * @param {string} imageUrl - The URL of the image to download
  * @param {string} filename - The filename to save as (e.g. mycover.jpg)
+ * @param {string} [targetDir] - Optional target directory (defaults to PATHS.BOOK_COVERS)
  * @returns {Promise<string>} - Full path to saved file
  */
-async function saveImageFromUrl(imageUrl, filename) {
-  const dir = path.join(__dirname, '../generated-images/book-covers');
+async function saveImageFromUrl(imageUrl, filename, targetDir = PATHS.BOOK_COVERS) {
+  const dir = targetDir;
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }

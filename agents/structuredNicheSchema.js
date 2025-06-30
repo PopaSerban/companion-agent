@@ -3,7 +3,7 @@ const { z } = require('zod');
 
 const BookSchema = z.object({
   review_count: z.number(),
-  score: z.number(),
+  score: z.number().nullable().optional(),
   link: z.string().url(),
   price: z.number()
 });
