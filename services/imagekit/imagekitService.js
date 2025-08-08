@@ -3,9 +3,9 @@
  * Handles image upload operations to ImageKit cloud storage
  */
 
-const ImageKit = require('imagekit');
-const fs = require('fs');
-const path = require('path');
+import ImageKit from 'imagekit';
+import { readFileSync, readdirSync, statSync } from 'fs';
+import { extname, join } from 'path';
 
 // Initialize ImageKit with credentials from environment variables
 const imagekit = new ImageKit({
@@ -62,8 +62,8 @@ async function createFolder(folderName) {
  */
 async function uploadFile(filePath, fileName, folderPath) {
   try {
-    const fileBuffer = fs.readFileSync(filePath);
-    const fileExtension = path.extname(filePath).substring(1);
+    const fileBuffer = readFileSync(filePath);
+    const fileExtension = extname(filePath).substring(1);
     
     const uploadResponse = await imagekit.upload({
       file: fileBuffer,
@@ -95,15 +95,15 @@ async function uploadDirectory(directoryPath, folderName) {
     }
     
     // Get all files in the directory
-    const files = fs.readdirSync(directoryPath);
+    const files = readdirSync(directoryPath);
     const uploadPromises = [];
     
     // Upload each file
     for (const file of files) {
-      const filePath = path.join(directoryPath, file);
+      const filePath = join(directoryPath, file);
       
       // Skip directories
-      if (fs.statSync(filePath).isDirectory()) {
+      if (statSync(filePath).isDirectory()) {
         continue;
       }
       
@@ -136,7 +136,7 @@ async function getFilesInFolder(folderName) {
   }
 }
 
-module.exports = {
+export default {
   checkFolderExists,
   createFolder,
   uploadFile,

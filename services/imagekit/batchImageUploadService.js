@@ -5,7 +5,7 @@
 
 const fs = require('fs').promises;
 const path = require('path');
-const imagekitService = require('./imagekitService');
+const imagekitService = require('./imagekitService').default;
 
 /**
  * Upload an image buffer directly to ImageKit

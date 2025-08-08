@@ -316,7 +316,7 @@ async function generateBatchImagesController(req, res, next) {
     let imageKitFolder = null;
     if (USE_IMAGEKIT) {
       imageKitFolder = folderName;
-      const imagekitService = require('../services/imagekit/imagekitService');
+      const imagekitService = require('../services/imagekit/imagekitService').default;
       const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
       if (!folderExists) {
         await imagekitService.createFolder(imageKitFolder);
