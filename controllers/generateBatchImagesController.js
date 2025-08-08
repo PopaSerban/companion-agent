@@ -14,6 +14,9 @@ const { upscaleForKDP } = require('../utils/imageProcessing');
 const { batchImagesSchema } = require('../utils/validation');
 const batchImageUploadService = require('../services/imagekit/batchImageUploadService');
 const PATHS = require('../config/paths');
+const { connectToDatabase } = require('../services/mongoDb/mongoClient');
+const { ensureIndexes, buildGenerationDoc, insertGeneration, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
+const { verifyToken } = require('../utils/jwt');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -289,8 +292,20 @@ async function processImageBatch(descriptions, folderPath, category, imageKitFol
 async function generateBatchImagesController(req, res, next) {
   const startTime = Date.now();
   let requestId = req.id || `req-${Math.random().toString(36).slice(2, 11)}`;
+  let userId = null;
   
   try {
+    // Try to extract userId from Bearer token if provided (optional)
+    try {
+      const authHeader = req.headers && req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.slice(7);
+        const payload = verifyToken(token);
+        userId = payload && (payload.sub || payload._id || payload.id) || null;
+      }
+    } catch (_) {
+      // Non-fatal: persistence will omit userId if token invalid/absent
+    }
     // Input validation & normalization
     const parseResult = batchImagesSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -349,6 +364,46 @@ async function generateBatchImagesController(req, res, next) {
       folder: folderName,
       duration: `${duration}s`
     });
+    
+    // Persist minimal generation document for user history (non-blocking best-effort)
+    try {
+      const db = await connectToDatabase();
+      await ensureIndexes(db);
+      // Pair descriptions with successful ImageKit URLs by index
+      const pairs = results
+        .map((r, i) => ({ url: r && r.imagekit && r.imagekit.upscaled && r.imagekit.upscaled.url, desc: descriptions[i] }))
+        .filter(p => !!p.url);
+      const imageUrls = pairs.map(p => p.url);
+      const usedDescriptions = pairs.map(p => p.desc);
+      const generationDoc = buildGenerationDoc({
+        userId,
+        folderName,
+        folderPath: (USE_IMAGEKIT && imageKitFolder) ? imageKitFolder : folderName,
+        descriptions: usedDescriptions,
+        imageUrls
+      });
+      console.log(`[${requestId}] DB persist attempt`, {
+        userId: generationDoc.userId,
+        folderName: generationDoc.folderName,
+        folderPath: generationDoc.folderPath,
+        descCount: generationDoc.descriptions.length,
+        imageUrlCount: generationDoc.imageUrls.length
+      });
+      // Use upsert to avoid duplicate key errors on (userId, folderPath)
+      const upsertRes = await upsertGenerationByUserAndFolder(db, generationDoc);
+      console.log(`[${requestId}] Persisted generation document`, {
+        matched: upsertRes.matchedCount,
+        modified: upsertRes.modifiedCount,
+        upsertedId: upsertRes.upsertedId || null
+      });
+    } catch (dbErr) {
+      console.warn(`[${requestId}] Skipped DB persistence`, {
+        message: dbErr && dbErr.message,
+        code: dbErr && dbErr.code,
+        name: dbErr && dbErr.name,
+        stack: process.env.NODE_ENV === 'development' ? dbErr.stack : undefined
+      });
+    }
     
     // Respond with results
     res.json({
