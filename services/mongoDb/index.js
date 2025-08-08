@@ -3,8 +3,10 @@
 
 const client = require('./mongoClient');
 const generations = require('./generationsService');
+const subscriptions = require('./subscriptionsService');
 
 module.exports = {
   ...client,
-  ...generations
+  ...generations,
+  ...subscriptions
 };
