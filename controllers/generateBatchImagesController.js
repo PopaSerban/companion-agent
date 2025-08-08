@@ -19,8 +19,6 @@ const PATHS = require('../config/paths');
 const MAX_CONCURRENT_GENERATIONS = 4;
 const MAX_RETRY_ATTEMPTS = 2;
 const DEFAULT_IMAGE_COUNT = 60;
-const VALID_CATEGORIES = [0, 1, 2];
-const GENERATED_IMAGES_DIR = path.join(__dirname, '../generated-images');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 const SAVE_LOCALLY = process.env.SAVE_LOCALLY !== 'false';
 
@@ -105,29 +103,41 @@ async function generateImageDescriptions(description, count = DEFAULT_IMAGE_COUN
  * @private
  */
 async function parseLLMOutput(rawText, parser) {
+  let result;
   // 1. Try structured parser
   try {
-    return await parser.parse(rawText);
+    result = await parser.parse(rawText);
   } catch (err) {
     // 2. Try direct JSON parse
     try {
-      const parsed = JSON.parse(rawText);
-      return Array.isArray(parsed) ? parsed : [parsed];
+      const parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
+      result = Array.isArray(parsed) ? parsed : [parsed];
     } catch {
       // 3. Try extracting first JSON array in text
-      const arrayMatch = rawText.match(/\[([\s\S]*?)\]/);
+      const text = typeof rawText === 'string' ? rawText : String(rawText);
+      const arrayMatch = text.match(/\[([\s\S]*?)\]/);
       if (arrayMatch) {
         try {
-          return JSON.parse(arrayMatch[0]);
-        } catch {}
+          result = JSON.parse(arrayMatch[0]);
+        } catch {
+          result = null;
+        }
       }
       // 4. Fallback to splitting by newline and filtering
-      return rawText
-        .split('\n')
-        .map(line => line.trim())
-        .filter(line => line.length > 0);
+      if (!result) {
+        result = text
+          .split('\n')
+          .map(line => line.trim())
+          .filter(line => line.length > 0);
+      }
     }
   }
+
+  // Normalize to string[]
+  return (Array.isArray(result) ? result : [result])
+    .map(item => (typeof item === 'string' ? item : JSON.stringify(item)))
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
 }
 
 
@@ -176,10 +186,7 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0, image
   for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
     try {
       // Always generate and save the base image locally, regardless of SAVE_LOCALLY setting
-      const imageResult = await generateBookImage(desc, folderPath, index + 1, category, {
-        useImageKit: false, // Don't upload the original image to ImageKit
-        saveLocally: true   // Always save locally
-      });
+      const imageResult = await generateBookImage(desc, folderPath, index + 1, category);
       
       // Initialize result object
       const result = {
@@ -208,8 +215,7 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0, image
         const upscaledUploadResult = await batchImageUploadService.saveAndUploadImage(
           upscaledBuffer,
           imageKitFolder,
-          upscaledFileName,
-          false // Don't need to save locally again
+          upscaledFileName
         );
         
         result.imagekit = {
@@ -282,7 +288,7 @@ async function processImageBatch(descriptions, folderPath, category, imageKitFol
  */
 async function generateBatchImagesController(req, res, next) {
   const startTime = Date.now();
-  let requestId = req.id || `req-${Math.random().toString(36).substr(2, 9)}`;
+  let requestId = req.id || `req-${Math.random().toString(36).slice(2, 11)}`;
   
   try {
     // Input validation & normalization
@@ -297,7 +303,7 @@ async function generateBatchImagesController(req, res, next) {
 
     const { description, folder, count, category } = parseResult.data;
     const imageCount = count || DEFAULT_IMAGE_COUNT;
-    const categoryId = VALID_CATEGORIES.includes(category) ? category : 0;
+    const categoryId = Number.isInteger(category) ? category : 0;
     
     // Log request
     console.log(`[${requestId}] Starting batch generation`, {

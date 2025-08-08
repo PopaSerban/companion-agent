@@ -3,8 +3,6 @@
  * Handles uploading upscaled images to ImageKit cloud storage
  */
 
-const fs = require('fs').promises;
-const path = require('path');
 const imagekitService = require('./imagekitService').default;
 
 /**
@@ -56,7 +54,6 @@ async function uploadImageBuffer(imageBuffer, fileName, folderName) {
  * @param {Buffer} imageBuffer - Image data as buffer
  * @param {string} folderName - Name of the folder in ImageKit
  * @param {string} fileName - Name to give the file
- * @param {boolean} saveLocally - Not used, kept for backward compatibility
  * @returns {Promise<object>} - Upload result with ImageKit URL
  */
 async function saveAndUploadImage(imageBuffer, folderName, fileName) {
