@@ -3,7 +3,7 @@
  * Handles uploading upscaled images to ImageKit cloud storage
  */
 
-const imagekitService = require('./imagekitService').default;
+const imagekitService = require('./imagekitService');
 
 /**
  * Upload an image buffer directly to ImageKit

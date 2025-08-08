@@ -367,7 +367,7 @@ async function generateBatchImagesController(req, res, next) {
     });
     
   } catch (error) {
-    const errorId = `err-${Math.random().toString(36).substr(2, 6)}`;
+    const errorId = `err-${Math.random().toString(36).slice(2, 8)}`;
     console.error(`[${requestId}] [${errorId}] Batch generation failed:`, error);
     
     // Enhanced error response
