@@ -3,9 +3,9 @@
  * Handles image upload operations to ImageKit cloud storage
  */
 
-import ImageKit from 'imagekit';
-import { readFileSync, readdirSync, statSync } from 'fs';
-import { extname, join } from 'path';
+const ImageKit = require('imagekit');
+const { readFileSync, readdirSync, statSync } = require('fs');
+const { extname, join } = require('path');
 
 // Initialize ImageKit with credentials from environment variables
 const imagekit = new ImageKit({
@@ -136,7 +136,7 @@ async function getFilesInFolder(folderName) {
   }
 }
 
-export default {
+module.exports = {
   checkFolderExists,
   createFolder,
   uploadFile,
