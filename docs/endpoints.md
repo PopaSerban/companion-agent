@@ -1,0 +1,270 @@
+# Companion Agent API Endpoints
+
+Base URL: http://localhost:3000
+
+All endpoints accept and return JSON unless noted. Include the header:
+- Content-Type: application/json
+- Authorization: Bearer <token> (only if your server requires auth for that route)
+
+---
+
+## Auth
+
+### POST /api/auth/login
+- Purpose: Authenticate a user.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "email": "user@example.com",
+  "password": "YourStrongPassword1!"
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "password": "YourStrongPassword1!"
+  }'
+```
+
+### POST /api/auth/signup
+- Purpose: Register a new user.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "email": "newuser@example.com",
+  "password": "ChooseAStrongPassword1!",
+  "name": "New",
+  "surname": "User",
+  "dateOfBirth": "1990-01-01",
+  "role": "basic"
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/auth/signup" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "newuser@example.com",
+    "password": "ChooseAStrongPassword1!",
+    "name": "New",
+    "surname": "User",
+    "dateOfBirth": "1990-01-01",
+    "role": "basic"
+  }'
+```
+
+### GET (subscriptions)
+- Purpose: List subscriptions.
+- Note: The collection does not specify a URL for this request. If this endpoint exists, confirm the path (e.g., /api/auth/subscriptions or similar) in the server routes and call it accordingly.
+
+---
+
+## Generation
+
+### POST /api/generate-book-image
+- Purpose: Generate a single book image from a prompt.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "prompt": "create me an image of a ninja standing on a vertical wood block on a night prowling. simple lines. suitable for kids 3-6 years old"
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/generate-book-image" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "create me an image of a ninja standing on a vertical wood block on a night prowling. simple lines. suitable for kids 3-6 years old"
+  }'
+```
+
+### POST /api/generate-batch-images
+- Purpose: Generate multiple images in a batch.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "description": "wizards, magical creatures in different situations, witches, fairytales. no princesses",
+  "folder": "princess_word_search",
+  "count": 14
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/generate-batch-images" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "description": "wizards, magical creatures in different situations, witches, fairytales. no princesses",
+    "folder": "princess_word_search",
+    "count": 14
+  }'
+```
+
+### POST /api/generate-word-search-puzzles
+- Purpose: Generate multiple word-search puzzles.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "description": "adult-themed word search; use slang as appropriate; no duplicates or invented words",
+  "puzzles": 70,
+  "wordsPerPuzzle": 15,
+  "nsfw": true
+}
+```
+- Notes:
+  - Set "nsfw" to true for adult themes; false or omit for standard themes.
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/generate-word-search-puzzles" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "description": "adult-themed word search; use slang as appropriate; no duplicates or invented words",
+    "puzzles": 70,
+    "wordsPerPuzzle": 15,
+    "nsfw": true
+  }'
+```
+
+### POST /api/generate-a-plus-content
+- Purpose: Generate A+ (enhanced) marketing content/assets.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "productDescription": "a word puzzle coloring book for little kids; top-down view of an open book on a table",
+  "niche": "princess niche coloring book for kids/girls",
+  "folderName": "princess-coloring-a-content"
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/generate-a-plus-content" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productDescription": "a word puzzle coloring book for little kids; top-down view of an open book on a table",
+    "niche": "princess niche coloring book for kids/girls",
+    "folderName": "princess-coloring-a-content"
+  }'
+```
+
+### POST /api/generate-kdp-cover
+- Purpose: Generate a KDP cover concept.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "niche": "naughty word search",
+  "description": "word search puzzle for adults with naughty words.",
+  "author": "Fanny Finder",
+  "title": "Princess Word Puzzle",
+  "text": "Color Your Dreams!",
+  "objects": [
+    "funny character; implies something dirty; give it some character"
+  ]
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/generate-kdp-cover" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "niche": "naughty word search",
+    "description": "word search puzzle for adults with naughty words.",
+    "author": "Fanny Finder",
+    "title": "Princess Word Puzzle",
+    "text": "Color Your Dreams!",
+    "objects": [
+      "funny character; implies something dirty; give it some character"
+    ]
+  }'
+```
+
+### POST /api/suggest-category
+- Purpose: Suggest a category for a given query.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "query": "coloring book"
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/suggest-category" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "coloring book"
+  }'
+```
+
+---
+
+## Agent
+
+### POST /agent/decide-on-categories
+- Purpose: Agent decides on recommended categories.
+- Headers: (as needed)
+- Body: none
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/agent/decide-on-categories"
+```
+
+### POST /agent/suggest-niche
+- Purpose: Agent suggests niche ideas.
+- Headers:
+  - Content-Type: application/json (if sending a body)
+- Body: {}
+```json
+{}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/agent/suggest-niche" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+### POST /agent/chroma-debug/query
+- Purpose: Debug/search embeddings or vector store.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "query": "word search book",
+  "limit": 5
+}
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/agent/chroma-debug/query" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "word search book",
+    "limit": 5
+  }'
+```
+
+---
+
+## Notes
+- All examples use http://localhost:3000. Adjust base URL/port for your environment.
+- If your server enforces authentication, include: `Authorization: Bearer <token>` using the token obtained from the login endpoint.
+- The Postman collection did not include response samples; consult server logs or code for exact response shapes.
+- The "subscriptions" request in the collection is missing a URL; verify the exact route in your server configuration before calling.
