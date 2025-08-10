@@ -380,7 +380,8 @@ async function generateBatchImagesController(req, res, next) {
         folderName,
         folderPath: (USE_IMAGEKIT && imageKitFolder) ? imageKitFolder : folderName,
         descriptions: usedDescriptions,
-        imageUrls
+        imageUrls,
+        generationType: 'bookImages'
       });
       console.log(`[${requestId}] DB persist attempt`, {
         userId: generationDoc.userId,
