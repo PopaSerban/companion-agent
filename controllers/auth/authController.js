@@ -2,7 +2,8 @@
 const bcrypt = require('bcrypt');
 const { connectToDatabase } = require('../../utils/db');
 const { getUserCollection, buildUser, USER_ROLES } = require('../../models/User');
-const { signUserToken } = require('../../utils/jwt');
+const { issueUserToken } = require('../../utils/jwt');
+const { createSession } = require('../../services/mongoDb/sessionsService');
 
 // POST /signup
 async function signup(req, res, next) {
@@ -24,7 +25,10 @@ async function signup(req, res, next) {
     const user = buildUser({ email, passwordHash, name, surname, dateOfBirth, role });
     await users.insertOne(user);
     const { passwordHash: _, ...userSafe } = user;
-    res.status(201).json({ user: userSafe });
+    // Issue token and create session (sliding inactivity handled by middleware)
+    const { token, jti } = issueUserToken({ ...userSafe, _id: user._id });
+    await createSession({ userId: user._id, jti });
+    res.status(201).json({ id: user._id, role: user.role, token });
   } catch (err) {
     next(err);
   }
@@ -48,7 +52,8 @@ async function login(req, res, next) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
     const { passwordHash, ...userSafe } = user;
-    const token = signUserToken({ ...userSafe, _id: user._id });
+    const { token, jti } = issueUserToken({ ...userSafe, _id: user._id });
+    await createSession({ userId: user._id, jti });
     res.json({ id: user._id, role: user.role, token });
   } catch (err) {
     next(err);

@@ -5,9 +5,9 @@ const port = process.env.PORT || 3000;
 
 app.use(express.json());
 
-// Main API router for all /api endpoints (including /api/generate-kdp-cover)
-const apiRouter = require('./routes');
-app.use('/api', apiRouter);
+// Public auth routes (signup/login) under /api/auth
+const authRoute = require('./routes/auth/authRoute');
+app.use('/api/auth', authRoute);
 
 // Secure HTTP headers
 const helmet = require('helmet');
@@ -26,7 +26,13 @@ const apiLimiter = rateLimit({
 });
 app.use(apiLimiter);
 
-// Register routes
+// Auth middleware protects all non-auth routes
+const authMiddleware = require('./middleware/auth');
+app.use('/api', authMiddleware);
+app.use('/agent', authMiddleware);
+
+// Register protected routes
+const generateKdpCoverRoute = require('./routes/kdp/generateKdpCoverRoute');
 const generateBookImageRoute = require('./routes/generateBookImageRoute');
 const generateBatchImagesRoute = require('./routes/generateBatchImagesRoute');
 const generateWordSearchPuzzlesRoute = require('./routes/generateWordSearchPuzzlesRoute');
@@ -34,6 +40,7 @@ const generateAPlusContentRoute = require('./routes/generateAPlusContentRoute');
 const decideOnCategoriesRoute = require('./routes/decideOnCategoriesRoute');
 const getNicheDataRoute = require('./routes/getNicheDataRoute');
 const suggestNicheAgentRoute = require('./routes/suggestNicheAgentRoute');
+app.use('/api', generateKdpCoverRoute);
 app.use('/api', generateBookImageRoute);
 app.use('/api', generateBatchImagesRoute);
 app.use('/api', generateWordSearchPuzzlesRoute);
