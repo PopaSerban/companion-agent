@@ -48,22 +48,29 @@ async function insertGeneration(db, generationDoc) {
   return col.insertOne(generationDoc);
 }
 
-// Upsert by (userId, folderPath) so repeated runs for same folder/user overwrite instead of failing
+// Upsert by (userId, folderPath) and APPEND new entries instead of overwriting
+// - Appends to descriptions and imageUrls arrays
+// - Sets/updates folder metadata and timestamps
 async function upsertGenerationByUserAndFolder(db, generationDoc) {
   const col = getGenerationsCollection(db);
   const filter = {
     userId: asObjectIdOrString(generationDoc.userId),
     folderPath: generationDoc.folderPath || ''
   };
+  const newDescriptions = normalizeStringArray(generationDoc.descriptions);
+  const newImageUrls = normalizeStringArray(generationDoc.imageUrls);
   const update = {
     $set: {
       userId: asObjectIdOrString(generationDoc.userId),
       folderName: generationDoc.folderName || '',
       folderPath: generationDoc.folderPath || '',
-      descriptions: normalizeStringArray(generationDoc.descriptions),
-      imageUrls: normalizeStringArray(generationDoc.imageUrls)
+      updatedAt: new Date()
     },
-    $setOnInsert: { createdAt: generationDoc.createdAt || new Date() }
+    $setOnInsert: { createdAt: generationDoc.createdAt || new Date(), descriptions: [], imageUrls: [] },
+    $addToSet: {
+      ...(newDescriptions.length ? { descriptions: { $each: newDescriptions } } : {}),
+      ...(newImageUrls.length ? { imageUrls: { $each: newImageUrls } } : {})
+    }
   };
   return col.updateOne(filter, update, { upsert: true });
 }
