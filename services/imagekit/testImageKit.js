@@ -9,13 +9,14 @@
 require('dotenv').config();
 const path = require('path');
 const imagekitService = require('./imagekitService');
+const PATHS = require('../../config/paths');
 
 // Test folder name (as requested, we'll use "serban" as the test folder)
 const TEST_FOLDER_NAME = 'serban';
 
-// Path to a directory containing images to upload
-// Replace this with an actual path to a directory with images
-const TEST_IMAGES_DIR = path.join(__dirname, '../../services/generated-images');
+// Path to a directory containing images to upload (uses cache-based paths)
+// Replace this with an actual path to a directory with images if needed
+const TEST_IMAGES_DIR = PATHS.COVER_PHOTOS;
 
 async function runTest() {
   try {

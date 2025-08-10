@@ -4,8 +4,8 @@ const fs = require('fs');
 // Root directory for all generated content
 const ROOT_DIR = path.join(__dirname, '..');
 
-// Main directories
-const GENERATED_DIR = path.join(ROOT_DIR, 'generated');
+// Main directories (store generated assets in a git-ignored cache)
+const GENERATED_DIR = path.join(ROOT_DIR, '.cache', 'generated');
 const IMAGES_DIR = path.join(GENERATED_DIR, 'images');
 
 // Subdirectories
