@@ -2,13 +2,21 @@
 
 Base URL: http://localhost:3000
 
-All endpoints accept and return JSON unless noted. Include the header:
+All endpoints accept and return JSON unless noted.
+
+Global headers:
 - Content-Type: application/json
-- Authorization: Bearer <token> (only if your server requires auth for that route)
+- Authorization: Bearer <token> (required for all non-auth routes)
 
 ---
 
 ## Auth
+
+Authentication
+
+- Public: `/api/auth/signup`, `/api/auth/login`
+- Protected: all other `/api/*` and all `/agent/*` require `Authorization: Bearer <token>`
+- Inactivity timeout: tokens expire after 15 minutes of inactivity (sliding window)
 
 ### POST /api/auth/login
 - Purpose: Authenticate a user.
@@ -29,6 +37,28 @@ curl -X POST "http://localhost:3000/api/auth/login" \
     "email": "user@example.com",
     "password": "YourStrongPassword1!"
   }'
+```
+
+- Response: `201 Created`
+```json
+{
+  "id": "<userId>",
+  "role": "basic",
+  "token": "<jwtBearerToken>"
+}
+```
+
+### POST /api/auth/logout
+- Purpose: Revoke the current session (requires Bearer token)
+- Headers:
+  - Content-Type: application/json
+  - Authorization: Bearer <token>
+- Body: none
+- Response: `204 No Content`
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/auth/logout" \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ### POST /api/auth/signup
