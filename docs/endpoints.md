@@ -300,7 +300,7 @@ curl -X POST "http://localhost:3000/agent/chroma-debug/query" \
 - The "subscriptions" request in the collection is missing a URL; verify the exact route in your server configuration before calling.
 
 ### Image Storage & Persistence
-- By default images are saved locally (see `generated-images/`).
+- By default images are saved locally (see `.cache/`).
 - If `USE_IMAGEKIT=true` and ImageKit credentials are configured, images are uploaded to ImageKit with `useUniqueFileName=true`.
 - MongoDB persistence stores generation history documents with:
   - `userId` (if Bearer token provided)

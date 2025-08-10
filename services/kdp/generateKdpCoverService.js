@@ -190,12 +190,12 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
       } else if (typeof imgObj === 'object' && imgObj.url) {
         // Handle image URL
         const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.jpg`;
-        savedPath = await saveImageFromUrl(imgObj.url, filename, 'generated-images/cover-photos');
+        savedPath = await saveImageFromUrl(imgObj.url, filename, PATHS.COVER_PHOTOS);
         console.log(`[KDP AGENT] Image URL saved: ${savedPath}`);
       } else if (typeof imgObj === 'string' && imgObj.startsWith('http')) {
         // Legacy: string URL
         const filename = `${niche.replace(/\s+/g, '_')}_${Date.now()}_${i+1}.jpg`;
-        savedPath = await saveImageFromUrl(imgObj, filename, 'generated-images/cover-photos');
+        savedPath = await saveImageFromUrl(imgObj, filename, PATHS.COVER_PHOTOS);
         console.log(`[KDP AGENT] Image string URL saved: ${savedPath}`);
       } else {
         console.warn(`[KDP AGENT] Unrecognized image format for index ${i}:`, imgObj);
@@ -220,8 +220,8 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
         await imagekitService.createFolder(imageKitFolder);
         console.log(`[KDP AGENT] Created ImageKit folder: ${imageKitFolder}`);
       }
-      const uploadPromises = savedFilePaths
-        .filter(Boolean)
+      const localPaths = savedFilePaths.filter(Boolean);
+      const uploadPromises = localPaths
         .map(filePath => {
           const fileName = path.basename(filePath);
           return imagekitService.uploadFile(filePath, fileName, imageKitFolder);
@@ -231,6 +231,22 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
         .map(u => (u && (u.url || u.filePath || u.thumbnailUrl)))
         .filter(Boolean);
       console.log('[KDP AGENT] Uploaded cover images to ImageKit:', imageKitUrls.length);
+
+      // After successful uploads, delete local files to keep repo clean
+      try {
+        await Promise.all(
+          uploads.map((u, idx) => {
+            const p = localPaths[idx];
+            if (u && p) {
+              return fs.unlink(p).catch(() => {});
+            }
+            return Promise.resolve();
+          })
+        );
+        console.log('[KDP AGENT] Deleted local cover files after ImageKit upload');
+      } catch (cleanupErr) {
+        console.warn('[KDP AGENT] Failed to delete some local cover files:', cleanupErr.message);
+      }
     } catch (e) {
       console.warn('[KDP AGENT] ImageKit upload failed; continuing with local paths.', e.message);
     }
