@@ -25,7 +25,7 @@ function normalizeStringArray(arr) {
     .filter(Boolean);
 }
 
-function buildGenerationDoc({ userId, folderName, folderPath, descriptions, imageUrls }) {
+function buildGenerationDoc({ userId, folderName, folderPath, descriptions, imageUrls, generationType }) {
   const doc = {
     userId: asObjectIdOrString(userId),
     folderName: folderName || '',
@@ -34,6 +34,9 @@ function buildGenerationDoc({ userId, folderName, folderPath, descriptions, imag
     imageUrls: normalizeStringArray(imageUrls),
     createdAt: new Date()
   };
+  if (generationType) {
+    doc.generationType = String(generationType);
+  }
   return doc;
 }
 
@@ -64,9 +67,15 @@ async function upsertGenerationByUserAndFolder(db, generationDoc) {
       userId: asObjectIdOrString(generationDoc.userId),
       folderName: generationDoc.folderName || '',
       folderPath: generationDoc.folderPath || '',
+      ...(generationDoc.generationType ? { generationType: String(generationDoc.generationType) } : {}),
       updatedAt: new Date()
     },
-    $setOnInsert: { createdAt: generationDoc.createdAt || new Date(), descriptions: [], imageUrls: [] },
+    $setOnInsert: { 
+      createdAt: generationDoc.createdAt || new Date(), 
+      descriptions: [], 
+      imageUrls: [],
+      ...(generationDoc.generationType ? { generationType: String(generationDoc.generationType) } : {})
+    },
     $addToSet: {
       ...(newDescriptions.length ? { descriptions: { $each: newDescriptions } } : {}),
       ...(newImageUrls.length ? { imageUrls: { $each: newImageUrls } } : {})
