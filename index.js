@@ -5,6 +5,22 @@ const port = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Dev CORS disable (for local frontend testing)
+if (process.env.DISABLE_CORS === 'true') {
+  app.use((req, res, next) => {
+    const origin = req.headers.origin || '*';
+    res.header('Access-Control-Allow-Origin', origin);
+    res.header('Vary', 'Origin');
+    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+}
+
 // Public auth routes (signup/login) under /api/auth
 const authRoute = require('./routes/auth/authRoute');
 app.use('/api/auth', authRoute);
