@@ -3,6 +3,7 @@ const { scrapeKdpTopBooks } = require('../../puppeteer/kdpCoverScraper');
 const { ChatOpenAI } = require('@langchain/openai');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../../config');
 const PATHS = require('../../config/paths');
+const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 /**
  * Main service for KDP cover agent
@@ -207,8 +208,38 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   console.log('[KDP AGENT] All steps complete. Returning result.');
   // Only log the saved file paths, not the raw image/base64 data
   console.log('[KDP AGENT] Saved file paths:', savedFilePaths);
+  
+  // Optionally upload to ImageKit and collect secure URLs
+  let imageKitUrls = [];
+  if (USE_IMAGEKIT) {
+    try {
+      const imagekitService = require('../imagekit/imagekitService');
+      const imageKitFolder = 'cover-photos';
+      const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
+      if (!folderExists) {
+        await imagekitService.createFolder(imageKitFolder);
+        console.log(`[KDP AGENT] Created ImageKit folder: ${imageKitFolder}`);
+      }
+      const uploadPromises = savedFilePaths
+        .filter(Boolean)
+        .map(filePath => {
+          const fileName = path.basename(filePath);
+          return imagekitService.uploadFile(filePath, fileName, imageKitFolder);
+        });
+      const uploads = await Promise.all(uploadPromises);
+      imageKitUrls = uploads
+        .map(u => (u && (u.url || u.filePath || u.thumbnailUrl)))
+        .filter(Boolean);
+      console.log('[KDP AGENT] Uploaded cover images to ImageKit:', imageKitUrls.length);
+    } catch (e) {
+      console.warn('[KDP AGENT] ImageKit upload failed; continuing with local paths.', e.message);
+    }
+  }
 
   const result = { savedFilePaths, coverPrompt, marketAnalysis: reasoning, topBooks: top5 };
+  if (imageKitUrls && imageKitUrls.length) {
+    result.imageKitUrls = imageKitUrls;
+  }
   if (typeof scrapeWarning === 'string') {
     result.scrapeWarning = scrapeWarning;
   }

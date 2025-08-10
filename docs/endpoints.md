@@ -298,3 +298,21 @@ curl -X POST "http://localhost:3000/agent/chroma-debug/query" \
 - If your server enforces authentication, include: `Authorization: Bearer <token>` using the token obtained from the login endpoint.
 - The Postman collection did not include response samples; consult server logs or code for exact response shapes.
 - The "subscriptions" request in the collection is missing a URL; verify the exact route in your server configuration before calling.
+
+### Image Storage & Persistence
+- By default images are saved locally (see `generated-images/`).
+- If `USE_IMAGEKIT=true` and ImageKit credentials are configured, images are uploaded to ImageKit with `useUniqueFileName=true`.
+- MongoDB persistence stores generation history documents with:
+  - `userId` (if Bearer token provided)
+  - `folderPath` (ImageKit folder name when uploading, otherwise normalized local folder name)
+  - `descriptions` (appended)
+  - `imageUrls` (appended; ImageKit URLs when uploading, local file paths otherwise)
+  - `generationType` distinguishing features, e.g. `"bookImages"` for batch images and `"cover"` for KDP covers.
+
+Env vars for ImageKit uploads:
+```
+USE_IMAGEKIT=true
+IMAGEKIT_PUBLIC_KEY=...
+IMAGEKIT_PRIVATE_KEY=...
+IMAGEKIT_URL_ENDPOINT=...
+```

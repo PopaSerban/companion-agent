@@ -29,7 +29,9 @@ async function generateKdpCoverController(req, res, next) {
 
       const folderName = 'cover-photos';
       const folderPath = 'cover-photos'; // consistent with batch using folder name as key
-      const imageUrls = Array.isArray(result.savedFilePaths) ? result.savedFilePaths : [];
+      // Prefer ImageKit URLs when available
+      const imageKitUrls = Array.isArray(result.imageKitUrls) ? result.imageKitUrls : [];
+      const imageUrls = (imageKitUrls.length ? imageKitUrls : (Array.isArray(result.savedFilePaths) ? result.savedFilePaths : []));
       const descriptions = result.coverPrompt ? [String(result.coverPrompt)] : [];
 
       const generationDoc = buildGenerationDoc({
