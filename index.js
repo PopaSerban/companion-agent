@@ -23,7 +23,9 @@ if (process.env.DISABLE_CORS === 'true') {
 
 // Public auth routes (signup/login) under /api/auth
 const authRoute = require('./routes/auth/authRoute');
+const recoverRoute = require('./routes/auth/recoverRoute');
 app.use('/api/auth', authRoute);
+app.use('/api/auth', recoverRoute);
 
 // Secure HTTP headers
 const helmet = require('helmet');

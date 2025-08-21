@@ -39,6 +39,57 @@ curl -X POST "http://localhost:3000/api/auth/login" \
   }'
 ```
 
+### Password Recovery
+
+#### POST /api/auth/recover/request
+- Purpose: Request a password reset link. Responds 200 regardless of account existence.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{ "email": "user@example.com" }
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/auth/recover/request" \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "user@example.com" }'
+```
+
+#### GET /api/auth/recover/validate
+- Purpose: Optional UI pre-check to validate a token before showing reset form.
+- Query:
+  - `token=RAW_TOKEN`
+- Example cURL:
+```bash
+curl -X GET "http://localhost:3000/api/auth/recover/validate?token=RAW_TOKEN"
+```
+
+#### POST /api/auth/recover/confirm
+- Purpose: Confirm password reset with token and new password.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "token": "RAW_TOKEN",
+  "newPassword": "NewStrongerPassword2!"
+}
+```
+- Response: `200 OK`
+```json
+{ "message": "Password has been reset successfully." }
+```
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/auth/recover/confirm" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "token": "RAW_TOKEN",
+    "newPassword": "NewStrongerPassword2!"
+  }'
+```
+
 ### POST /api/auth/change-password
 - Purpose: Change a user's password using their email, old password, and new password.
 - Headers:
