@@ -33,7 +33,10 @@ function isKeyAllowed(key) {
 
 async function getMe(req, res, next) {
   try {
-    const userId = req.user?.id;
+    const userId = (req.session && req.session.userId) || req.user?.id;
+    try {
+      console.log('[userProfile.getMe] userId', { userId: String(userId) });
+    } catch (_) {}
     const user = await findUserById(userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
     return res.status(200).json(sanitizeUser(user));
@@ -44,12 +47,18 @@ async function getMe(req, res, next) {
 
 async function updateMe(req, res, next) {
   try {
-    const userId = req.user?.id;
+    const userId = (req.session && req.session.userId) || req.user?.id;
+    try {
+      console.log('[userProfile.updateMe] begin', { userId: String(userId) });
+    } catch (_) {}
     const currentUser = await findUserById(userId);
     if (!currentUser) return res.status(404).json({ error: 'User not found' });
 
     const parsed = updateSchema.safeParse(req.body || {});
     if (!parsed.success) {
+      try {
+        console.log('[userProfile.updateMe] zod_error', parsed.error.flatten());
+      } catch (_) {}
       return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
     }
     const body = parsed.data;
@@ -67,16 +76,25 @@ async function updateMe(req, res, next) {
         setPayload[key] = value;
       }
     }
+    try {
+      console.log('[userProfile.updateMe] setPayloadKeys', Object.keys(setPayload));
+    } catch (_) {}
 
     if (typeof body.email === 'string' && body.email !== currentUser.email) {
       // Ensure email uniqueness
       const existing = await findUserByEmail(body.email);
       if (existing && String(existing._id) !== String(currentUser._id)) {
+        try {
+          console.log('[userProfile.updateMe] email_conflict', { attempted: body.email });
+        } catch (_) {}
         return res.status(409).json({ error: 'Email already in use' });
       }
       setPayload.email = body.email;
       newEmail = body.email;
       emailChanged = true;
+      try {
+        console.log('[userProfile.updateMe] email_change', { newEmail });
+      } catch (_) {}
     }
 
     if (Object.keys(setPayload).length === 0) {
@@ -85,7 +103,12 @@ async function updateMe(req, res, next) {
     }
 
     const updated = await updateUserById(userId, { $set: setPayload }, { returnDocument: 'after' });
-    if (!updated) return res.status(500).json({ error: 'Failed to update user' });
+    if (!updated) {
+      try {
+        console.log('[userProfile.updateMe] update_failed', { userId: String(userId), setKeys: Object.keys(setPayload) });
+      } catch (_) {}
+      return res.status(500).json({ error: 'Failed to update user' });
+    }
 
     let response = { success: true, user: sanitizeUser(updated) };
 
@@ -94,6 +117,7 @@ async function updateMe(req, res, next) {
       try {
         if (req.session?.jti) {
           await revokeSession(req.session.jti);
+          try { console.log('[userProfile.updateMe] session_revoked', { jti: req.session.jti }); } catch (_) {}
         }
       } catch (_) {
         // best-effort
@@ -101,6 +125,7 @@ async function updateMe(req, res, next) {
       const { token, jti } = issueUserToken({ ...updated, _id: updated._id });
       try {
         await createSession({ userId: updated._id, jti });
+        try { console.log('[userProfile.updateMe] session_created', { jti }); } catch (_) {}
       } catch (_) {
         // best-effort
       }

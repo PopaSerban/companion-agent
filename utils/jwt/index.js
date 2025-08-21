@@ -11,7 +11,7 @@ function generateJti() {
 function issueUserToken(user) {
   // Only include safe fields
   const payload = {
-    sub: user._id,
+    sub: String(user._id),
     email: user.email,
     role: user.role,
     name: user.name,
