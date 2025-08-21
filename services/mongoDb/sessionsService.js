@@ -44,6 +44,13 @@ async function revokeSession(jti) {
   await sessions.updateOne({ jti }, { $set: { revoked: true, updatedAt: new Date() } });
 }
 
+async function revokeAllSessionsForUser(userId) {
+  const db = await connectToDatabase();
+  const sessions = getSessionCollection(db);
+  const id = typeof userId === 'string' ? new ObjectId(userId) : userId;
+  await sessions.updateMany({ userId: id }, { $set: { revoked: true, updatedAt: new Date() } });
+}
+
 function isInactive(lastActivity, windowMs = INACTIVITY_WINDOW_MS) {
   if (!lastActivity) return true;
   const diff = Date.now() - new Date(lastActivity).getTime();
@@ -56,6 +63,7 @@ module.exports = {
   findSessionByJti,
   touchSession,
   revokeSession,
+  revokeAllSessionsForUser,
   isInactive,
   INACTIVITY_WINDOW_MS
 };

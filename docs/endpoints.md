@@ -39,6 +39,37 @@ curl -X POST "http://localhost:3000/api/auth/login" \
   }'
 ```
 
+### POST /api/auth/change-password
+- Purpose: Change a user's password using their email, old password, and new password.
+- Headers:
+  - Content-Type: application/json
+- Body:
+```json
+{
+  "email": "user@example.com",
+  "oldPassword": "CurrentPassword1!",
+  "newPassword": "NewStrongerPassword2!"
+}
+```
+- Response: `200 OK`
+```json
+{ "message": "Password updated" }
+```
+- Errors:
+  - `400 Bad Request` when required fields are missing
+  - `401 Unauthorized` when credentials are invalid (unknown email or wrong old password)
+
+- Example cURL:
+```bash
+curl -X POST "http://localhost:3000/api/auth/change-password" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "oldPassword": "CurrentPassword1!",
+    "newPassword": "NewStrongerPassword2!"
+  }'
+```
+
 - Response: `201 Created`
 ```json
 {
