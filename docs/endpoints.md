@@ -178,6 +178,70 @@ curl -X POST "http://localhost:3000/api/auth/signup" \
 
 ---
 
+## User
+
+### GET /api/user/me
+- Purpose: Return the authenticated user's data (sanitized, no password and no id).
+- Headers:
+  - Authorization: Bearer <token>
+- Response: `200 OK`
+```json
+{
+  "email": "user@example.com",
+  "role": "basic",
+  "name": "Jane",
+  "surname": "Doe",
+  "dateOfBirth": "1990-01-15",
+  "theme": "dark",
+  "city": "Bucharest"
+}
+```
+- Example cURL:
+```bash
+curl -X GET "http://localhost:3000/api/user/me" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### PATCH /api/user/me
+- Purpose: Update the authenticated user's properties. Password and role cannot be changed here.
+- Notes:
+  - Supports changing `email` (rotates token and returns a new `token`).
+  - Accepts arbitrary top-level fields (e.g., `theme`, `city`), excluding forbidden keys: `_id`, `id`, `password`, `passwordHash`, `role`, `createdAt`, `passwordChangedAt`.
+  - Disallows keys starting with `$` or containing `.`.
+- Headers:
+  - Content-Type: application/json
+  - Authorization: Bearer <token>
+- Body (example):
+```json
+{
+  "name": "Jane",
+  "theme": "light",
+  "timezone": "Europe/Bucharest"
+}
+```
+- Body (email change):
+```json
+{ "email": "new@example.com" }
+```
+- Response: `200 OK`
+```json
+{
+  "success": true,
+  "user": {
+    "email": "new@example.com",
+    "role": "basic",
+    "name": "Jane",
+    "surname": "Doe",
+    "dateOfBirth": "1990-01-15",
+    "theme": "light",
+    "timezone": "Europe/Bucharest"
+  },
+  "token": "<present only when email changed>"
+}
+```
+
+---
+
 ## Generation
 
 ### POST /api/generate-book-image
