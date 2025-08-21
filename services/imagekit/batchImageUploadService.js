@@ -3,24 +3,18 @@
  * Handles uploading upscaled images to ImageKit cloud storage
  */
 
-const imagekitService = require('./imagekitService');
+// Note: Do not import imagekitService here to avoid initializing ImageKit when not needed.
 
 /**
  * Upload an image buffer directly to ImageKit
  * @param {Buffer} imageBuffer - The image data as a buffer
  * @param {string} fileName - Name to give the file in ImageKit
- * @param {string} folderName - Name of the folder in ImageKit
+ * @param {string} folderPath - Absolute or relative folder path in ImageKit (e.g., '/u_<id>/batch/foo')
  * @returns {Promise<object>} - Uploaded file details
  */
-async function uploadImageBuffer(imageBuffer, fileName, folderName) {
+async function uploadImageBuffer(imageBuffer, fileName, folderPath) {
   try {
-    // Check if folder exists, create if it doesn't
-    const folderExists = await imagekitService.checkFolderExists(folderName);
-    if (!folderExists) {
-      await imagekitService.createFolder(folderName);
-      console.log(`Created folder: ${folderName} in ImageKit`);
-    }
-    
+    // The caller is responsible for ensuring folder existence (via folderService)
     // Get the initialized ImageKit instance from the service
     const ImageKit = require('imagekit');
     const imagekit = new ImageKit({
@@ -33,7 +27,7 @@ async function uploadImageBuffer(imageBuffer, fileName, folderName) {
     const uploadResponse = await imagekit.upload({
       file: imageBuffer,
       fileName: fileName,
-      folder: folderName,
+      folder: folderPath,
       useUniqueFileName: true
     });
     
@@ -52,14 +46,14 @@ async function uploadImageBuffer(imageBuffer, fileName, folderName) {
 /**
  * Upload an image buffer to ImageKit (simplified version)
  * @param {Buffer} imageBuffer - Image data as buffer
- * @param {string} folderName - Name of the folder in ImageKit
+ * @param {string} folderPath - Absolute or relative folder path in ImageKit
  * @param {string} fileName - Name to give the file
  * @returns {Promise<object>} - Upload result with ImageKit URL
  */
-async function saveAndUploadImage(imageBuffer, folderName, fileName) {
+async function saveAndUploadImage(imageBuffer, folderPath, fileName) {
   try {    
     // Upload to ImageKit
-    const uploadResult = await uploadImageBuffer(imageBuffer, fileName, folderName);
+    const uploadResult = await uploadImageBuffer(imageBuffer, fileName, folderPath);
     
     return uploadResult;
   } catch (error) {

@@ -1,5 +1,26 @@
 # Companion Agent API Endpoints
 
+---
+
+## Storage
+
+### GET /api/storage/folders
+- Purpose: List immediate subfolders under the authenticated user's ImageKit root folder.
+- Headers:
+  - Authorization: Bearer <token>
+- Response: `200 OK`
+```json
+{
+  "root": "u_<userId>",
+  "batch": ["project_one", "project_two"],
+  "coverPhotos": ["2025-08-21", "fantasy_series"],
+  "aPlusContent": ["princess-coloring-a-content"]
+}
+```
+Notes:
+- When `USE_IMAGEKIT` is disabled, returns empty arrays for `batch`, `coverPhotos`, and `aPlusContent`, plus a `warning` field.
+
+
 Base URL: http://localhost:3000
 
 All endpoints accept and return JSON unless noted.
@@ -335,6 +356,10 @@ curl -X POST "http://localhost:3000/api/generate-a-plus-content" \
     "folderName": "princess-coloring-a-content"
   }'
 ```
+
+Notes:
+- When `USE_IMAGEKIT=true`, images are uploaded under the authenticated user's ImageKit root folder: `/u_<userId>/batch/<folder>`.
+- The database stores the logical `folderPath` relative to the user root (e.g., `batch/<folder>`), not the absolute ImageKit path.
 
 ### POST /api/generate-kdp-cover
 - Purpose: Generate a KDP cover concept.
