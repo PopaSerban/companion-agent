@@ -5,6 +5,7 @@ const { getUserCollection, buildUser, USER_ROLES } = require('../../models/User'
 const { issueUserToken } = require('../../utils/jwt');
 const { createSession, revokeAllSessionsForUser } = require('../../services/mongoDb/sessionsService');
 const { sendPasswordChangedNotification } = require('../../services/email/emailService');
+const { ensureUserRootFolder } = require('../../services/imagekit/folderService');
 
 // POST /signup
 async function signup(req, res, next) {
@@ -25,6 +26,13 @@ async function signup(req, res, next) {
     const passwordHash = await bcrypt.hash(password, 10);
     const user = buildUser({ email, passwordHash, name, surname, dateOfBirth, role });
     await users.insertOne(user);
+
+    // Best-effort: create ImageKit user root folder (non-blocking)
+    try {
+      await ensureUserRootFolder({ id: user._id });
+    } catch (e) {
+      console.warn('[SIGNUP] Failed to ensure ImageKit user root folder:', e.message);
+    }
     const { passwordHash: _, ...userSafe } = user;
     // Issue token and create session (sliding inactivity handled by middleware)
     const { token, jti } = issueUserToken({ ...userSafe, _id: user._id });

@@ -1,26 +1,26 @@
 // Controller for /generate-kdp-cover endpoint
 const { generateKdpCover } = require('../services/kdp/generateKdpCoverService');
-const { verifyToken } = require('../utils/jwt');
 const { connectToDatabase } = require('../services/mongoDb/mongoClient');
 const { ensureIndexes, buildGenerationDoc, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
+const { ensureFolderPath, buildUserSubfolderPath } = require('../services/imagekit/folderService');
 
 async function generateKdpCoverController(req, res, next) {
   try {
-    // Optional: extract userId from Bearer token for persistence mapping
-    let userId = null;
-    try {
-      const authHeader = req.headers && req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        const payload = verifyToken(token);
-        userId = payload && (payload.userId || payload.sub || payload.id) || null;
-      }
-    } catch (e) {
-      // Non-blocking: continue without user mapping if token invalid
-      console.warn('[KDP COVER] Failed to parse Bearer token for user mapping:', e.message);
+    // Require auth; middleware attaches req.user
+    const userId = req.user && (req.user.id || req.user._id);
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const result = await generateKdpCover(req.body);
+    // Ensure per-user ImageKit folder path and pass to service
+    let imageKitFolder = null;
+    const logicalFolderPath = 'cover-photos';
+    if (process.env.USE_IMAGEKIT === 'true') {
+      const userSub = buildUserSubfolderPath({ id: userId }, logicalFolderPath);
+      imageKitFolder = await ensureFolderPath(userSub); // '/u_<id>/cover-photos'
+    }
+
+    const result = await generateKdpCover(req.body, { imageKitFolder });
 
     // Best-effort persistence: append to user's 'cover-photos' generation doc
     try {
@@ -28,7 +28,7 @@ async function generateKdpCoverController(req, res, next) {
       await ensureIndexes(db);
 
       const folderName = 'cover-photos';
-      const folderPath = 'cover-photos'; // consistent with batch using folder name as key
+      const folderPath = logicalFolderPath; // persist logical path (under user root)
       // Prefer ImageKit URLs when available
       const imageKitUrls = Array.isArray(result.imageKitUrls) ? result.imageKitUrls : [];
       const imageUrls = (imageKitUrls.length ? imageKitUrls : (Array.isArray(result.savedFilePaths) ? result.savedFilePaths : []));

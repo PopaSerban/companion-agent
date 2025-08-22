@@ -17,6 +17,7 @@ const PATHS = require('../config/paths');
 const { connectToDatabase } = require('../services/mongoDb/mongoClient');
 const { ensureIndexes, buildGenerationDoc, insertGeneration, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
 const { verifyToken } = require('../utils/jwt');
+const { ensureFolderPath, buildUserSubfolderPath } = require('../services/imagekit/folderService');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -295,16 +296,12 @@ async function generateBatchImagesController(req, res, next) {
   let userId = null;
   
   try {
-    // Try to extract userId from Bearer token if provided (optional)
-    try {
-      const authHeader = req.headers && req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        const payload = verifyToken(token);
-        userId = payload && (payload.sub || payload._id || payload.id) || null;
-      }
-    } catch (_) {
-      // Non-fatal: persistence will omit userId if token invalid/absent
+    // Require authenticated user (middleware enforces auth on /api/*)
+    if (req.user && (req.user.id || req.user._id)) {
+      userId = req.user.id || req.user._id;
+    }
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
     }
     // Input validation & normalization
     const parseResult = batchImagesSchema.safeParse(req.body);
@@ -333,16 +330,14 @@ async function generateBatchImagesController(req, res, next) {
     const { folderName, folderPath } = await getNormalizedFolderPath(folder);
     await fs.mkdir(folderPath, { recursive: true });
     
-    // Create ImageKit folder if enabled
+    // Create per-user ImageKit folder if enabled
     let imageKitFolder = null;
+    let logicalFolderPath = `batch/${folderName}`;
     if (USE_IMAGEKIT) {
-      imageKitFolder = folderName;
-      const imagekitService = require('../services/imagekit/imagekitService');
-      const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
-      if (!folderExists) {
-        await imagekitService.createFolder(imageKitFolder);
-        console.log(`Created ImageKit folder: ${imageKitFolder}`);
-      }
+      const userSubfolder = buildUserSubfolderPath({ id: userId }, logicalFolderPath);
+      const absPath = await ensureFolderPath(userSubfolder); // returns '/u_<id>/batch/<folder>'
+      imageKitFolder = absPath;
+      console.log(`[${requestId}] Ensured ImageKit folder: ${imageKitFolder}`);
     }
     
     // Generate descriptions
@@ -378,7 +373,7 @@ async function generateBatchImagesController(req, res, next) {
       const generationDoc = buildGenerationDoc({
         userId,
         folderName,
-        folderPath: (USE_IMAGEKIT && imageKitFolder) ? imageKitFolder : folderName,
+        folderPath: logicalFolderPath, // persist logical path under user root
         descriptions: usedDescriptions,
         imageUrls,
         generationType: 'bookImages'
@@ -416,7 +411,7 @@ async function generateBatchImagesController(req, res, next) {
       duration: `${duration}s`,
       storage: {
         local: SAVE_LOCALLY ? { folderPath, folderName } : null,
-        imageKit: USE_IMAGEKIT ? { folderName: imageKitFolder } : null
+        imageKit: USE_IMAGEKIT ? { folderPath: imageKitFolder, logicalFolderPath } : null
       },
       images: results,
       timestamp: new Date().toISOString()

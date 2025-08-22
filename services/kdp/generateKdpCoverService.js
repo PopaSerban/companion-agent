@@ -14,9 +14,11 @@ const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 /**
  * Main service for KDP cover agent
  * @param {Object} opts - { title, description, text, objects, niche }
- * @returns {Promise<{ savedFilePaths: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array }>}
+ * @param {Object} [options]
+ * @param {string} [options.imageKitFolder] - Absolute or relative ImageKit folder path to upload to (e.g., '/u_<id>/cover-photos')
+ * @returns {Promise<{ savedFilePaths: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array, imageKitUrls?: Array<string> }>}
  */
-async function generateKdpCover(opts) {
+async function generateKdpCover(opts, { imageKitFolder } = {}) {
   const { title, description, author, text, objects, niche } = opts;
   // 1. Scrape Amazon KDP
   console.log(`[KDP AGENT] Starting cover generation for niche: ${niche}`);
@@ -214,17 +216,12 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   if (USE_IMAGEKIT) {
     try {
       const imagekitService = require('../imagekit/imagekitService');
-      const imageKitFolder = 'cover-photos';
-      const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
-      if (!folderExists) {
-        await imagekitService.createFolder(imageKitFolder);
-        console.log(`[KDP AGENT] Created ImageKit folder: ${imageKitFolder}`);
-      }
+      const folderPath = imageKitFolder || 'cover-photos';
       const localPaths = savedFilePaths.filter(Boolean);
       const uploadPromises = localPaths
         .map(filePath => {
           const fileName = path.basename(filePath);
-          return imagekitService.uploadFile(filePath, fileName, imageKitFolder);
+          return imagekitService.uploadFile(filePath, fileName, folderPath);
         });
       const uploads = await Promise.all(uploadPromises);
       imageKitUrls = uploads
