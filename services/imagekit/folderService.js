@@ -181,6 +181,29 @@ async function deleteUserFolderAt(user, subPath) {
   await imagekit.deleteFolder(fullPath);
 }
 
+/**
+ * Delete a file by name within a user-relative folder in ImageKit.
+ * @param {object} user - object containing id/_id
+ * @param {string} subPath - e.g., 'batch/my-project' (relative to user's root)
+ * @param {string} fileName - e.g., 'image_1.png'
+ * @returns {Promise<{deleted:boolean,fileId?:string,filePath?:string}>}
+ */
+async function deleteUserFileAt(user, subPath, fileName) {
+  if (!imagekit) throw new Error('ImageKit is disabled or not configured');
+  if (!fileName || typeof fileName !== 'string') throw new Error('Invalid file name');
+  const root = getUserRootFolderName(user);
+  const segs = toSegments(subPath);
+  const fullPath = `/${[root, ...segs].join('/')}`;
+  const searchQuery = `type="file" AND name="${fileName}"`;
+  const results = await imagekit.listFiles({ path: fullPath, searchQuery });
+  const match = Array.isArray(results) ? results.find((r) => r && r.name === fileName) : null;
+  if (!match || !match.fileId) {
+    throw new Error('File not found');
+  }
+  await imagekit.deleteFile(match.fileId);
+  return { deleted: true, fileId: match.fileId, filePath: match.filePath };
+}
+
 module.exports = {
   sanitizeSegment,
   getUserRootFolderName,
@@ -192,4 +215,5 @@ module.exports = {
   listImmediateSubfoldersAt,
   listFilesAt,
   deleteUserFolderAt,
+  deleteUserFileAt,
 };
