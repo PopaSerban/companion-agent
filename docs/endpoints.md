@@ -42,6 +42,30 @@ Notes:
 - When `USE_IMAGEKIT` is disabled, returns `subfolders: []` and a `warning` field.
 - The `path` is resolved relative to the user's ImageKit root: `/u_<userId>/<path>`.
 
+### POST /api/storage/files
+- Purpose: List immediate files under a user-relative path (e.g., `batch/my-project`).
+- Headers:
+  - Authorization: Bearer <token>
+  - Content-Type: application/json
+- Body:
+```json
+{ "path": "batch/my-project" }
+```
+- Response: `200 OK`
+```json
+{
+  "root": "u_<userId>",
+  "subPath": "batch/my-project",
+  "files": [
+    { "name": "001.png", "filePath": "/u_<userId>/batch/my-project/001.png" }
+  ]
+}
+```
+Notes:
+- You may also send `{ "folder": "..." }` instead of `path`.
+- When `USE_IMAGEKIT` is disabled, returns `files: []` and a `warning` field.
+- The `path` is resolved relative to the user's ImageKit root: `/u_<userId>/<path>`.
+
 
 Base URL: http://localhost:3000
 

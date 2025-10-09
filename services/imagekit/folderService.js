@@ -138,6 +138,27 @@ async function listImmediateSubfoldersAt(user, subPath) {
   return names;
 }
 
+/**
+ * List immediate files under a subpath of the user's root (e.g., 'batch/my-project').
+ * @param {object} user - object containing id/_id
+ * @param {string} subPath - e.g., 'batch' or 'batch/foo'
+ * @returns {Promise<Array<{name:string,filePath:string,url:string,thumbnail?:string,fileId?:string}>>}
+ */
+async function listFilesAt(user, subPath) {
+  if (!imagekit) throw new Error('ImageKit is disabled or not configured');
+  const root = getUserRootFolderName(user);
+  const segs = toSegments(subPath);
+  const fullPath = `/${[root, ...segs].join('/')}`;
+  const searchQuery = 'type="file"';
+  const results = await imagekit.listFiles({ path: fullPath, searchQuery });
+  return Array.isArray(results)
+    ? results.map((item) => ({
+        name: item?.name,
+        filePath: item?.filePath,
+      }))
+    : [];
+}
+
 module.exports = {
   sanitizeSegment,
   getUserRootFolderName,
@@ -147,4 +168,5 @@ module.exports = {
   ensureUserRootFolder,
   listImmediateSubfolders,
   listImmediateSubfoldersAt,
+  listFilesAt,
 };
