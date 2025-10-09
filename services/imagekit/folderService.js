@@ -159,6 +159,28 @@ async function listFilesAt(user, subPath) {
     : [];
 }
 
+/**
+ * Delete a user-relative folder in ImageKit. Protect root and main top-level folders.
+ * @param {object} user - object containing id/_id
+ * @param {string} subPath - e.g., 'batch/my-project' (relative to user's root)
+ * @returns {Promise<void>}
+ */
+async function deleteUserFolderAt(user, subPath) {
+  if (!imagekit) throw new Error('ImageKit is disabled or not configured');
+  const root = getUserRootFolderName(user);
+  const segs = toSegments(subPath);
+  if (segs.length === 0) throw new Error('Invalid folder path');
+  // Disallow deleting the protected top-level folders under the user root
+  const protectedTop = ['a-plus-content', 'cover-photos', 'batch'];
+  if (segs.length === 1 && protectedTop.includes(segs[0])) {
+    throw new Error(`Cannot delete protected top-level folder: ${segs[0]}`);
+  }
+  const fullPath = `/${[root, ...segs].join('/')}`;
+  // ImageKit handles recursive deletion of folder contents
+  // SDK supports deleteFolder(folderPath)
+  await imagekit.deleteFolder(fullPath);
+}
+
 module.exports = {
   sanitizeSegment,
   getUserRootFolderName,
@@ -169,4 +191,5 @@ module.exports = {
   listImmediateSubfolders,
   listImmediateSubfoldersAt,
   listFilesAt,
+  deleteUserFolderAt,
 };
