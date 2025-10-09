@@ -13,7 +13,7 @@ const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
  */
 /**
  * Main service for KDP cover agent
- * @param {Object} opts - { title, description, text, objects, niche }
+ * @param {Object} opts - { title, description, text, objects, niche, imageKitFolder? }
  * @returns {Promise<{ savedFilePaths: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array }>}
  */
 async function generateKdpCover(opts) {
@@ -211,20 +211,15 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   
   // Optionally upload to ImageKit and collect secure URLs
   let imageKitUrls = [];
-  if (USE_IMAGEKIT) {
+  if (USE_IMAGEKIT && opts && typeof opts.imageKitFolder === 'string' && opts.imageKitFolder.trim().length > 0) {
     try {
       const imagekitService = require('../imagekit/imagekitService');
-      const imageKitFolder = 'cover-photos';
-      const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
-      if (!folderExists) {
-        await imagekitService.createFolder(imageKitFolder);
-        console.log(`[KDP AGENT] Created ImageKit folder: ${imageKitFolder}`);
-      }
+      const targetFolder = opts.imageKitFolder; // absolute ImageKit folder, e.g., '/u_<id>/cover-photos[/<sub>]'
       const localPaths = savedFilePaths.filter(Boolean);
       const uploadPromises = localPaths
         .map(filePath => {
           const fileName = path.basename(filePath);
-          return imagekitService.uploadFile(filePath, fileName, imageKitFolder);
+          return imagekitService.uploadFile(filePath, fileName, targetFolder);
         });
       const uploads = await Promise.all(uploadPromises);
       imageKitUrls = uploads
