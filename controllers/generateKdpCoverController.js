@@ -3,6 +3,8 @@ const { generateKdpCover } = require('../services/kdp/generateKdpCoverService');
 const { verifyToken } = require('../utils/jwt');
 const { connectToDatabase } = require('../services/mongoDb/mongoClient');
 const { ensureIndexes, buildGenerationDoc, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
+const { ensureFolderPath, getUserRootFolderName, sanitizeSegment } = require('../services/imagekit/folderService');
+const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 async function generateKdpCoverController(req, res, next) {
   try {
@@ -20,7 +22,19 @@ async function generateKdpCoverController(req, res, next) {
       console.warn('[KDP COVER] Failed to parse Bearer token for user mapping:', e.message);
     }
 
-    const result = await generateKdpCover(req.body);
+    // Optional per-user ImageKit subfolder under 'cover-photos'
+    const rawFolder = (req.body && (req.body.folder || req.body.folderName)) || '';
+    const subFolder = sanitizeSegment(rawFolder);
+    let absoluteImageKitFolder = null; // e.g., '/u_<id>/cover-photos[/<sub>]'
+    if (USE_IMAGEKIT && userId) {
+      const userRoot = getUserRootFolderName({ id: userId });
+      const segs = subFolder ? [userRoot, 'cover-photos', subFolder] : [userRoot, 'cover-photos'];
+      absoluteImageKitFolder = await ensureFolderPath(segs);
+      console.log(`[KDP COVER] Ensured ImageKit folder: ${absoluteImageKitFolder}`);
+    }
+
+    // Pass absolute ImageKit folder to service (service does not create folders internally)
+    const result = await generateKdpCover({ ...req.body, imageKitFolder: absoluteImageKitFolder });
 
     // Best-effort persistence: append to user's 'cover-photos' generation doc
     try {
@@ -28,7 +42,7 @@ async function generateKdpCoverController(req, res, next) {
       await ensureIndexes(db);
 
       const folderName = 'cover-photos';
-      const folderPath = 'cover-photos'; // consistent with batch using folder name as key
+      const folderPath = subFolder ? `cover-photos/${subFolder}` : 'cover-photos';
       // Prefer ImageKit URLs when available
       const imageKitUrls = Array.isArray(result.imageKitUrls) ? result.imageKitUrls : [];
       const imageUrls = (imageKitUrls.length ? imageKitUrls : (Array.isArray(result.savedFilePaths) ? result.savedFilePaths : []));

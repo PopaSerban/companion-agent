@@ -384,6 +384,7 @@ curl -X POST "http://localhost:3000/api/generate-word-search-puzzles" \
 - Purpose: Generate A+ (enhanced) marketing content/assets.
 - Headers:
   - Content-Type: application/json
+  - Authorization: Bearer <token> (required for ImageKit upload)
 - Body:
 ```json
 {
@@ -392,10 +393,15 @@ curl -X POST "http://localhost:3000/api/generate-word-search-puzzles" \
   "folderName": "princess-coloring-a-content"
 }
 ```
+- Notes:
+  - You may also send `folder` instead of `folderName`.
+  - When `USE_IMAGEKIT=true` and authenticated, the generated image is uploaded to `/u_<userId>/a-plus-content/<folderName>`.
+  - Response includes `imageKit` with `absolutePath` and `logicalPath` when uploaded.
 - Example cURL:
 ```bash
 curl -X POST "http://localhost:3000/api/generate-a-plus-content" \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
     "productDescription": "a word puzzle coloring book for little kids; top-down view of an open book on a table",
     "niche": "princess niche coloring book for kids/girls",
@@ -404,13 +410,20 @@ curl -X POST "http://localhost:3000/api/generate-a-plus-content" \
 ```
 
 Notes:
-- When `USE_IMAGEKIT=true`, images are uploaded under the authenticated user's ImageKit root folder: `/u_<userId>/batch/<folder>`.
-- The database stores the logical `folderPath` relative to the user root (e.g., `batch/<folder>`), not the absolute ImageKit path.
+- When `USE_IMAGEKIT=true`, images are uploaded under the authenticated user's ImageKit root folder:
+  - Batch images: `/u_<userId>/batch/<folder>`
+  - KDP covers: `/u_<userId>/cover-photos[/<folder>]`
+  - A+ content: `/u_<userId>/a-plus-content/<folderName>`
+- The database stores the logical `folderPath` relative to the user root, e.g.:
+  - Batch: `batch/<folder>`
+  - Cover: `cover-photos` or `cover-photos/<folder>`
+  - A+ content: `a-plus-content/<folderName>`
 
 ### POST /api/generate-kdp-cover
 - Purpose: Generate a KDP cover concept.
 - Headers:
   - Content-Type: application/json
+  - Authorization: Bearer <token> (required for ImageKit upload)
 - Body:
 ```json
 {
@@ -421,13 +434,18 @@ Notes:
   "text": "Color Your Dreams!",
   "objects": [
     "funny character; implies something dirty; give it some character"
-  ]
+  ],
+  "folder": "series-one" // optional; subfolder under cover-photos
 }
 ```
+- Notes:
+  - When `USE_IMAGEKIT=true` and authenticated, the upscaled cover image is uploaded to `/u_<userId>/cover-photos[/<folder>]`.
+  - Persistence uses logical `folderPath` of `cover-photos` or `cover-photos/<folder>`.
 - Example cURL:
 ```bash
 curl -X POST "http://localhost:3000/api/generate-kdp-cover" \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
     "niche": "naughty word search",
     "description": "word search puzzle for adults with naughty words.",
@@ -436,7 +454,8 @@ curl -X POST "http://localhost:3000/api/generate-kdp-cover" \
     "text": "Color Your Dreams!",
     "objects": [
       "funny character; implies something dirty; give it some character"
-    ]
+    ],
+    "folder": "series-one"
   }'
 ```
 
