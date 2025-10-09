@@ -14,6 +14,7 @@ const { upscaleForKDP } = require('../utils/imageProcessing');
 const { batchImagesSchema } = require('../utils/validation');
 const batchImageUploadService = require('../services/imagekit/batchImageUploadService');
 const PATHS = require('../config/paths');
+const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
 const { connectToDatabase } = require('../services/mongoDb/mongoClient');
 const { ensureIndexes, buildGenerationDoc, insertGeneration, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
 const { verifyToken } = require('../utils/jwt');
@@ -333,16 +334,18 @@ async function generateBatchImagesController(req, res, next) {
     const { folderName, folderPath } = await getNormalizedFolderPath(folder);
     await fs.mkdir(folderPath, { recursive: true });
     
-    // Create ImageKit folder if enabled
-    let imageKitFolder = null;
-    if (USE_IMAGEKIT) {
-      imageKitFolder = folderName;
-      const imagekitService = require('../services/imagekit/imagekitService');
-      const folderExists = await imagekitService.checkFolderExists(imageKitFolder);
-      if (!folderExists) {
-        await imagekitService.createFolder(imageKitFolder);
-        console.log(`Created ImageKit folder: ${imageKitFolder}`);
-      }
+    // Create ImageKit per-user folder if enabled and user is authenticated
+    let imageKitFolder = null; // absolute ImageKit path e.g. '/u_<id>/batch/<folder>'
+    let logicalFolderPath = folderName; // default logical path when not using ImageKit
+    if (USE_IMAGEKIT && userId) {
+      logicalFolderPath = `batch/${folderName}`;
+      const userRoot = getUserRootFolderName({ id: userId }); // 'u_<id>'
+      // Ensure '/u_<id>/batch/<folder>' exists; returns absolute path with leading '/'
+      const absolutePath = await ensureFolderPath([userRoot, 'batch', folderName]);
+      imageKitFolder = absolutePath;
+      console.log(`Ensured ImageKit folder: ${absolutePath} (logical: ${logicalFolderPath})`);
+    } else if (USE_IMAGEKIT && !userId) {
+      console.warn('ImageKit upload requested but user is unauthenticated; skipping ImageKit upload.');
     }
     
     // Generate descriptions
@@ -378,7 +381,7 @@ async function generateBatchImagesController(req, res, next) {
       const generationDoc = buildGenerationDoc({
         userId,
         folderName,
-        folderPath: (USE_IMAGEKIT && imageKitFolder) ? imageKitFolder : folderName,
+        folderPath: (USE_IMAGEKIT && imageKitFolder) ? `batch/${folderName}` : folderName,
         descriptions: usedDescriptions,
         imageUrls,
         generationType: 'bookImages'
@@ -407,20 +410,20 @@ async function generateBatchImagesController(req, res, next) {
     }
     
     // Respond with results
-    res.json({
-      requestId,
-      folder: folderName,
-      generated: successful,
-      failed,
-      total: results.length,
-      duration: `${duration}s`,
-      storage: {
-        local: SAVE_LOCALLY ? { folderPath, folderName } : null,
-        imageKit: USE_IMAGEKIT ? { folderName: imageKitFolder } : null
-      },
-      images: results,
-      timestamp: new Date().toISOString()
-    });
+      res.json({
+        requestId,
+        folder: folderName,
+        generated: successful,
+        failed,
+        total: results.length,
+        duration: `${duration}s`,
+        storage: {
+          local: SAVE_LOCALLY ? { folderPath, folderName } : null,
+          imageKit: USE_IMAGEKIT ? (imageKitFolder ? { absolutePath: imageKitFolder, logicalPath: `batch/${folderName}` } : null) : null
+        },
+        images: results,
+        timestamp: new Date().toISOString()
+      });
     
   } catch (error) {
     const errorId = `err-${Math.random().toString(36).slice(2, 8)}`;
