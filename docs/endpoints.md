@@ -60,6 +60,24 @@ Notes:
 - The `path` is user-relative: `/u_<userId>/<path>`.
 - When `USE_IMAGEKIT` is disabled, returns `deleted: false` and a `warning` field.
 
+### POST /api/storage/delete-file
+- Purpose: Delete a single file under a user-relative folder in ImageKit.
+- Headers:
+  - Authorization: Bearer <token>
+  - Content-Type: application/json
+- Body:
+```json
+{ "path": "cover-photos/series-one", "fileName": "african_wildlife_coloring_book_1755791688297_1_pYJsIJPqa.png" }
+```
+- Response: `200 OK`
+```json
+{ "root": "u_<userId>", "subPath": "cover-photos/series-one", "fileName": "african_wildlife_coloring_book_1755791688297_1_pYJsIJPqa.png", "deleted": true, "fileId": "<ik_file_id>", "filePath": "/u_<userId>/cover-photos/series-one/african_wildlife_coloring_book_1755791688297_1_pYJsIJPqa.png" }
+```
+Notes:
+- The `path` is resolved relative to the user's ImageKit root: `/u_<userId>/<path>`.
+- Returns `404 Not Found` if the file cannot be located under the path.
+- When `USE_IMAGEKIT` is disabled, returns `deleted: false` and a `warning` field.
+
 ### POST /api/storage/files
 - Purpose: List immediate files under a user-relative path (e.g., `batch/my-project`).
 - Headers:
