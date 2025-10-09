@@ -29,4 +29,30 @@ async function listUserFoldersController(req, res, next) {
   }
 }
 
-module.exports = { listUserFoldersController };
+async function listUserSubfoldersAtController(req, res, next) {
+  try {
+    const userId = req.user && (req.user.id || req.user._id);
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const subPathRaw = ((req.body && (req.body.path || req.body.folder)) || '').trim();
+    if (!subPathRaw) {
+      return res.status(400).json({ error: 'Missing required body parameter: path' });
+    }
+
+    if (!USE_IMAGEKIT) {
+      const root = getUserRootFolderName({ id: userId });
+      return res.json({ root, subPath: subPathRaw, subfolders: [], warning: 'ImageKit disabled' });
+    }
+
+    const user = { id: userId };
+    const root = getUserRootFolderName(user);
+    const subfolders = await listImmediateSubfoldersAt(user, subPathRaw);
+    return res.json({ root, subPath: subPathRaw, subfolders });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { listUserFoldersController, listUserSubfoldersAtController };

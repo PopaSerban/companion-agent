@@ -5,6 +5,7 @@ const { getUserCollection, buildUser, USER_ROLES } = require('../../models/User'
 const { issueUserToken } = require('../../utils/jwt');
 const { createSession, revokeAllSessionsForUser } = require('../../services/mongoDb/sessionsService');
 const { sendPasswordChangedNotification } = require('../../services/email/emailService');
+const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 // POST /signup
 async function signup(req, res, next) {
@@ -29,12 +30,33 @@ async function signup(req, res, next) {
     // Issue token and create session (sliding inactivity handled by middleware)
     const { token, jti } = issueUserToken({ ...userSafe, _id: user._id });
     await createSession({ userId: user._id, jti });
+
+    // Best-effort, non-blocking initialization of per-user ImageKit folders
+    if (USE_IMAGEKIT) {
+      (async () => {
+        try {
+          const folderService = require('../../services/imagekit/folderService');
+          const u = { id: user._id };
+          const root = folderService.getUserRootFolderName(u);
+          // Ensure root and required subfolders exist
+          await folderService.ensureFolderPath([root]);
+          await Promise.all([
+            folderService.ensureFolderPath([root, 'cover-photos']),
+            folderService.ensureFolderPath([root, 'batch']),
+            folderService.ensureFolderPath([root, 'a-plus-content']),
+          ]);
+          console.log('[SIGNUP] Initialized ImageKit folders for user', String(user._id));
+        } catch (e) {
+          console.warn('[SIGNUP] ImageKit folder init failed:', e.message);
+        }
+      })();
+    }
+
     res.status(201).json({ id: user._id, role: user.role, token });
   } catch (err) {
     next(err);
   }
 }
-
 // POST /login
 async function login(req, res, next) {
   try {
