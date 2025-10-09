@@ -142,7 +142,7 @@ async function listImmediateSubfoldersAt(user, subPath) {
  * List immediate files under a subpath of the user's root (e.g., 'batch/my-project').
  * @param {object} user - object containing id/_id
  * @param {string} subPath - e.g., 'batch' or 'batch/foo'
- * @returns {Promise<Array<{name:string,filePath:string,url:string,thumbnail?:string,fileId?:string}>>}
+ * @returns {Promise<Array<{filePath:string}>>} Each item's filePath is the absolute ImageKit URL.
  */
 async function listFilesAt(user, subPath) {
   if (!imagekit) throw new Error('ImageKit is disabled or not configured');
@@ -153,8 +153,8 @@ async function listFilesAt(user, subPath) {
   const results = await imagekit.listFiles({ path: fullPath, searchQuery });
   return Array.isArray(results)
     ? results.map((item) => ({
-        name: item?.name,
-        filePath: item?.filePath,
+        // Send only one field as requested: filePath holds the absolute URL
+        filePath: item?.url || null,
       }))
     : [];
 }

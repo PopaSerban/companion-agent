@@ -93,7 +93,7 @@ Notes:
   "root": "u_<userId>",
   "subPath": "batch/my-project",
   "files": [
-    { "name": "001.png", "filePath": "/u_<userId>/batch/my-project/001.png" }
+    { "filePath": "https://ik.imagekit.io/<your_imagekit_id>/u_<userId>/batch/my-project/001.png" }
   ]
 }
 ```
@@ -101,6 +101,7 @@ Notes:
 - You may also send `{ "folder": "..." }` instead of `path`.
 - When `USE_IMAGEKIT` is disabled, returns `files: []` and a `warning` field.
 - The `path` is resolved relative to the user's ImageKit root: `/u_<userId>/<path>`.
+ - Each `filePath` is an absolute ImageKit URL suitable for direct use in frontend components (e.g., ImageKit React `IKImage` via `src`).
 
 
 Base URL: http://localhost:3000
