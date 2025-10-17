@@ -5,6 +5,17 @@ const port = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Ensure DB indexes for active sessions (one document per user + TTL on expiresAt)
+(async () => {
+  try {
+    const { ensureActiveSessionIndexes } = require('./services/mongoDb/sessionsService');
+    await ensureActiveSessionIndexes();
+    console.log('[startup] Active session indexes ensured');
+  } catch (e) {
+    console.warn('[startup] Failed to ensure active session indexes:', e.message);
+  }
+})();
+
 // Dev CORS disable (for local frontend testing)
 if (process.env.DISABLE_CORS === 'true') {
   app.use((req, res, next) => {
@@ -44,10 +55,9 @@ const apiLimiter = rateLimit({
 });
 app.use(apiLimiter);
 
-// Auth middleware protects all non-auth routes
+// Auth middleware: apply globally (internal allowlist keeps public endpoints open)
 const authMiddleware = require('./middleware/auth');
-app.use('/api', authMiddleware);
-app.use('/agent', authMiddleware);
+app.use(authMiddleware);
 
 // Register protected routes
 const generateKdpCoverRoute = require('./routes/kdp/generateKdpCoverRoute');
