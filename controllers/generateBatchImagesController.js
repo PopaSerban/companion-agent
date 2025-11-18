@@ -18,6 +18,7 @@ const { ensureFolderPath, getUserRootFolderName } = require('../services/imageki
 const { connectToDatabase } = require('../services/mongoDb/mongoClient');
 const { ensureIndexes, buildGenerationDoc, insertGeneration, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
 const { verifyToken } = require('../utils/jwt');
+const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -296,16 +297,12 @@ async function generateBatchImagesController(req, res, next) {
   let userId = null;
   
   try {
-    // Try to extract userId from Bearer token if provided (optional)
-    try {
-      const authHeader = req.headers && req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        const payload = verifyToken(token);
-        userId = payload && (payload.sub || payload._id || payload.id) || null;
-      }
-    } catch (_) {
-      // Non-fatal: persistence will omit userId if token invalid/absent
+    // Auth middleware attaches req.user; require an authenticated user for credit spending
+    if (req.user && req.user.id) {
+      userId = req.user.id;
+    }
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
     }
     // Input validation & normalization
     const parseResult = batchImagesSchema.safeParse(req.body);
@@ -320,6 +317,19 @@ async function generateBatchImagesController(req, res, next) {
     const { description, folder, count, category } = parseResult.data;
     const imageCount = count || DEFAULT_IMAGE_COUNT;
     const categoryId = Number.isInteger(category) ? category : 0;
+
+    // Spend credits up-front for the whole batch
+    try {
+      await spendCredits({ userId, amount: imageCount, reason: 'image_generation' });
+    } catch (error) {
+      if (error instanceof InsufficientCreditsError) {
+        return res.status(402).json({
+          error: 'Insufficient credits',
+          required: imageCount,
+        });
+      }
+      return next(error);
+    }
     
     // Log request
     console.log(`[${requestId}] Starting batch generation`, {

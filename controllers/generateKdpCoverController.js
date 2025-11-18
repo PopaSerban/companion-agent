@@ -4,22 +4,31 @@ const { verifyToken } = require('../utils/jwt');
 const { connectToDatabase } = require('../services/mongoDb/mongoClient');
 const { ensureIndexes, buildGenerationDoc, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
 const { ensureFolderPath, getUserRootFolderName, sanitizeSegment } = require('../services/imagekit/folderService');
+const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 async function generateKdpCoverController(req, res, next) {
   try {
     // Optional: extract userId from Bearer token for persistence mapping
     let userId = null;
-    try {
-      const authHeader = req.headers && req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        const payload = verifyToken(token);
-        userId = payload && (payload.userId || payload.sub || payload.id) || null;
+    if (req.user && req.user.id) {
+      userId = req.user.id;
+    } else {
+      try {
+        const authHeader = req.headers && req.headers.authorization;
+        if (authHeader && authHeader.startsWith('Bearer ')) {
+          const token = authHeader.slice(7);
+          const payload = verifyToken(token);
+          userId = payload && (payload.userId || payload.sub || payload.id) || null;
+        }
+      } catch (e) {
+        // Non-blocking: continue without user mapping if token invalid
+        console.warn('[KDP COVER] Failed to parse Bearer token for user mapping:', e.message);
       }
-    } catch (e) {
-      // Non-blocking: continue without user mapping if token invalid
-      console.warn('[KDP COVER] Failed to parse Bearer token for user mapping:', e.message);
+    }
+
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
     }
 
     // Optional per-user ImageKit subfolder under 'cover-photos'
@@ -31,6 +40,16 @@ async function generateKdpCoverController(req, res, next) {
       const segs = subFolder ? [userRoot, 'cover-photos', subFolder] : [userRoot, 'cover-photos'];
       absoluteImageKitFolder = await ensureFolderPath(segs);
       console.log(`[KDP COVER] Ensured ImageKit folder: ${absoluteImageKitFolder}`);
+    }
+
+    // Spend 1 credit before generating the cover
+    try {
+      await spendCredits({ userId, amount: 1, reason: 'image_generation' });
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        return res.status(402).json({ error: 'Insufficient credits' });
+      }
+      return next(err);
     }
 
     // Pass absolute ImageKit folder to service (service does not create folders internally)

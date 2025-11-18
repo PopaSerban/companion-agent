@@ -3,18 +3,28 @@ const express = require('express');
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(express.json());
-
 // Ensure DB indexes for active sessions (one document per user + TTL on expiresAt)
 (async () => {
   try {
     const { ensureActiveSessionIndexes } = require('./services/mongoDb/sessionsService');
+    const { ensureCreditTransactionsIndexes } = require('./services/mongoDb/creditsService');
+    const { ensureBillingEventsIndexes } = require('./services/mongoDb/billingEventsService');
     await ensureActiveSessionIndexes();
+    await ensureCreditTransactionsIndexes();
+    await ensureBillingEventsIndexes();
     console.log('[startup] Active session indexes ensured');
+    console.log('[startup] Credit and billing event indexes ensured');
   } catch (e) {
     console.warn('[startup] Failed to ensure active session indexes:', e.message);
   }
 })();
+
+// Stripe webhook (must receive raw body, before JSON parsing and auth)
+const stripeWebhookRoute = require('./routes/billing/stripeWebhookRoute');
+app.use('/webhook/stripe', stripeWebhookRoute);
+
+// JSON parsing for all other routes
+app.use(express.json());
 
 // Dev CORS disable (for local frontend testing)
 if (process.env.DISABLE_CORS === 'true') {
@@ -72,6 +82,7 @@ const logoutRoute = require('./routes/auth/logoutRoute');
 const userProfileRoute = require('./routes/user/userProfileRoute');
 const storageRoute = require('./routes/storage/storageRoute');
 const sessionRoute = require('./routes/session/sessionRoute');
+const billingRoute = require('./routes/billing/billingRoute');
 app.use('/api', generateKdpCoverRoute);
 app.use('/api', generateBookImageRoute);
 app.use('/api', generateBatchImagesRoute);
@@ -84,6 +95,7 @@ app.use('/api/user', userProfileRoute);
 app.use('/agent', decideOnCategoriesRoute);
 app.use('/agent', getNicheDataRoute);
 app.use('/agent', suggestNicheAgentRoute);
+app.use('/billing', billingRoute);
 
 app.get('/', (req, res) => {
   res.send('Hello from Companion Agent!');

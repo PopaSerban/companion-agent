@@ -52,6 +52,13 @@ async function findUserByEmail(email) {
   return users.findOne({ email });
 }
 
+async function findUserByStripeCustomerId(stripeCustomerId) {
+  if (!stripeCustomerId) return null;
+  const db = await connectToDatabase();
+  const users = getUserCollection(db);
+  return users.findOne({ stripeCustomerId });
+}
+
 async function updateUserById(userId, update, options = { returnDocument: 'after' }) {
   const db = await connectToDatabase();
   const users = getUserCollection(db);
@@ -80,5 +87,5 @@ async function updateUserById(userId, update, options = { returnDocument: 'after
   return doc;
 }
 
-module.exports = { getUserCollection, buildUser, USER_ROLES, findUserById, findUserByEmail, updateUserById };
+module.exports = { getUserCollection, buildUser, USER_ROLES, findUserById, findUserByEmail, findUserByStripeCustomerId, updateUserById };
 
