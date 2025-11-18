@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs/promises');
 const { verifyToken } = require('../utils/jwt');
 const { ensureFolderPath, getUserRootFolderName, sanitizeSegment } = require('../services/imagekit/folderService');
+const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 /**
@@ -47,15 +48,11 @@ async function generateAPlusContentController(req, res, next) {
       ? validatedData.folderName.replace(/[^a-zA-Z0-9-_]/g, '_').toLowerCase()
       : 'default';
 
-    // Generate A+ content image
-    console.log(`[A+ Content] Processing request: ${validatedData.productDescription} in ${validatedData.niche}`);
-    const result = await generateAPlusContentImage(validatedData);
-
-    // Optional per-user ImageKit upload under '/u_<id>/a-plus-content/<folderName>'
-    let imageKit = null;
-    try {
-      // Extract userId from Bearer token if available
-      let userId = null;
+    // Determine userId (prefer auth middleware, fallback to Bearer token parsing)
+    let userId = null;
+    if (req.user && req.user.id) {
+      userId = req.user.id;
+    } else {
       const authHeader = req.headers && req.headers.authorization;
       if (authHeader && authHeader.startsWith('Bearer ')) {
         try {
@@ -64,7 +61,29 @@ async function generateAPlusContentController(req, res, next) {
           userId = payload && (payload.sub || payload._id || payload.id);
         } catch (_) {}
       }
+    }
 
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    // Spend 1 credit before generating the A+ content image
+    try {
+      await spendCredits({ userId, amount: 1, reason: 'image_generation' });
+    } catch (err) {
+      if (err instanceof InsufficientCreditsError) {
+        return res.status(402).json({ error: 'Insufficient credits' });
+      }
+      return next(err);
+    }
+
+    // Generate A+ content image
+    console.log(`[A+ Content] Processing request: ${validatedData.productDescription} in ${validatedData.niche}`);
+    const result = await generateAPlusContentImage(validatedData);
+
+    // Optional per-user ImageKit upload under '/u_<id>/a-plus-content/<folderName>'
+    let imageKit = null;
+    try {
       if (USE_IMAGEKIT && userId && result && result.filePath) {
         const folderSeg = sanitizeSegment(validatedData.folderName || 'default');
         const userRoot = getUserRootFolderName({ id: userId });

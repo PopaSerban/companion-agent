@@ -25,7 +25,9 @@ module.exports = async function authMiddleware(req, res, next) {
       // Password recovery endpoints
       (path === '/api/auth/recover/request' && method === 'POST') ||
       (path === '/api/auth/recover/validate' && method === 'GET') ||
-      (path === '/api/auth/recover/confirm' && method === 'POST')
+      (path === '/api/auth/recover/confirm' && method === 'POST') ||
+      // Stripe webhook
+      (path === '/webhook/stripe' && method === 'POST')
     );
     if (isPublic) return next();
 
