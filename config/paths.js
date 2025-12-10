@@ -19,6 +19,7 @@ const PATHS = {
   A_PLUS_CONTENT: path.join(IMAGES_DIR, 'a-plus-content'),
   BOOK_COVERS: path.join(IMAGES_DIR, 'book-covers'),
   COVER_PHOTOS: path.join(IMAGES_DIR, 'cover-photos'),
+  KBI_BATCH: path.join(IMAGES_DIR, 'kbi-batch'),
   
   // Ensure all directories exist
   ensureDirectories: () => {
@@ -27,7 +28,8 @@ const PATHS = {
       IMAGES_DIR,
       path.join(IMAGES_DIR, 'a-plus-content'),
       path.join(IMAGES_DIR, 'book-covers'),
-      path.join(IMAGES_DIR, 'cover-photos')
+      path.join(IMAGES_DIR, 'cover-photos'),
+      path.join(IMAGES_DIR, 'kbi-batch')
     ];
     
     for (const dir of dirs) {
