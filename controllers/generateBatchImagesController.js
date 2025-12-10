@@ -460,4 +460,4 @@ async function generateBatchImagesController(req, res, next) {
   }
 }
 
-module.exports = { generateBatchImagesController };
+module.exports = { generateBatchImagesController, generateImageDescriptions };

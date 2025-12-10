@@ -67,7 +67,6 @@ async function upsertGenerationByUserAndFolder(db, generationDoc) {
       userId: asObjectIdOrString(generationDoc.userId),
       folderName: generationDoc.folderName || '',
       folderPath: generationDoc.folderPath || '',
-      ...(generationDoc.generationType ? { generationType: String(generationDoc.generationType) } : {}),
       updatedAt: new Date()
     },
     $setOnInsert: { 
