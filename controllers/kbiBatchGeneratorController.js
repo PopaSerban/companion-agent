@@ -10,9 +10,8 @@ const { kbiBatchSchema } = require('../utils/validation');
 const batchImageUploadService = require('../services/imagekit/batchImageUploadService');
 const PATHS = require('../config/paths');
 const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
-const { connectToDatabase } = require('../services/mongoDb/mongoClient');
-const { ensureIndexes, buildGenerationDoc, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
-const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
+const { upsertGenerationByUserAndFolder } = require('../services/supabase/generationsService');
+const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 
 // Services - NEW
 const { FalQueueManager } = require('../services/fal/falQueueManager');
@@ -145,9 +144,6 @@ async function kbiBatchGeneratorController(req, res, next) {
 
     // Persist to database - IDENTICAL pattern
     try {
-      const db = await connectToDatabase();
-      await ensureIndexes(db);
-      
       const pairs = results
         .map((r, i) => ({ 
           url: r && r.imagekit && r.imagekit.upscaled && r.imagekit.upscaled.url, 
@@ -158,14 +154,14 @@ async function kbiBatchGeneratorController(req, res, next) {
       const imageUrls = pairs.map(p => p.url);
       const usedDescriptions = pairs.map(p => p.desc);
       
-      const generationDoc = buildGenerationDoc({
+      const generationDoc = {
         userId,
         folderName,
         folderPath: (USE_IMAGEKIT && imageKitFolder) ? `kbi-batch/${folderName}` : folderName,
         descriptions: usedDescriptions,
         imageUrls,
         generationType: 'kbiBatch'  // Different type for tracking
-      });
+      };
       
       console.log(`[${requestId}] DB persist attempt`, {
         userId: generationDoc.userId,
@@ -175,12 +171,8 @@ async function kbiBatchGeneratorController(req, res, next) {
         imageUrlCount: generationDoc.imageUrls.length
       });
       
-      const upsertRes = await upsertGenerationByUserAndFolder(db, generationDoc);
-      console.log(`[${requestId}] Persisted generation document`, {
-        matched: upsertRes.matchedCount,
-        modified: upsertRes.modifiedCount,
-        upsertedId: upsertRes.upsertedId || null
-      });
+      await upsertGenerationByUserAndFolder(generationDoc);
+      console.log(`[${requestId}] Persisted generation document`);
     } catch (dbErr) {
       console.warn(`[${requestId}] Skipped DB persistence`, {
         message: dbErr && dbErr.message,

@@ -5,7 +5,7 @@ const {
   getOrCreateStripeCustomerForUser,
 } = require('../../services/billing/billingService');
 const { FRONTEND_URL } = require('../../config');
-const { findUserById, updateUserById } = require('../../services/mongoDb/usersService');
+const { findUserById, updateUserById } = require('../../services/supabase/usersService');
 
 async function createSubscriptionCheckout(req, res, next) {
   try {
@@ -250,18 +250,17 @@ async function cancelSubscription(req, res, next) {
 
     const canceled = await stripe.subscriptions.cancel(activeSub.id);
 
-    const update = {
-      'subscription.status': canceled.status || 'canceled',
-      'subscription.subscriptionId': canceled.id,
-      'subscription.priceId': canceled.items && canceled.items.data && canceled.items.data[0] && canceled.items.data[0].price && canceled.items.data[0].price.id
-        ? canceled.items.data[0].price.id
-        : (user.subscription && user.subscription.priceId),
-      'subscription.currentPeriodEnd': canceled.current_period_end
+    const newSubscriptionData = {
+      ...(user.subscription || {}),
+      status: canceled.status || 'canceled',
+      subscriptionId: canceled.id,
+      priceId: (canceled.items?.data?.[0]?.price?.id) || user.subscription?.priceId,
+      currentPeriodEnd: canceled.current_period_end
         ? new Date(canceled.current_period_end * 1000)
         : null,
     };
 
-    await updateUserById(userId, { $set: update });
+    await updateUserById(userId, { subscription: newSubscriptionData });
 
     return res.json({
       success: true,

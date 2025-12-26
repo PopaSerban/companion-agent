@@ -6,7 +6,6 @@ const router = express.Router();
 const rateLimit = require('express-rate-limit');
 const {
   requestRecovery,
-  validateRecoveryToken,
   confirmRecovery,
 } = require('../../controllers/auth/passwordRecoveryController');
 
@@ -20,7 +19,6 @@ const recoveryLimiter = rateLimit({
 });
 
 router.post('/recover/request', recoveryLimiter, requestRecovery);
-router.get('/recover/validate', recoveryLimiter, validateRecoveryToken);
 router.post('/recover/confirm', recoveryLimiter, confirmRecovery);
 
 module.exports = router;

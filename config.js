@@ -1,12 +1,6 @@
 // config.js
 // Centralized configuration and environment variable loading
 
-const path = require('path');
-
-// Load environment variables from .env in non-production environments
-if (process.env.NODE_ENV !== 'production') {
-  require('dotenv').config({ path: path.resolve(__dirname, '.env') });
-}
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
@@ -15,6 +9,9 @@ const OPENAI_IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || 'dall-e-3';
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3001';
+
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
 
 const STRIPE_PRICE_STARTER = process.env.STRIPE_PRICE_STARTER;
 const STRIPE_PRICE_PRO = process.env.STRIPE_PRICE_PRO;
@@ -34,6 +31,8 @@ const OPENAI_GPT5_NANO_MODEL = process.env.OPENAI_GPT5_NANO_MODEL;
 // Add other global config as needed
 
 module.exports = {
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
   OPENAI_API_KEY,
   OPENAI_MODEL,
   OPENAI_IMAGE_MODEL,
