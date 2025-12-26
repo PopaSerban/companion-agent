@@ -5,7 +5,7 @@ const { nanoBananaEditSchema } = require('../utils/validation');
 const { editImagesWithNanoBanana } = require('../services/fal/falImageService');
 const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
 const { saveAndUploadImage } = require('../services/imagekit/batchImageUploadService');
-const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
+const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 

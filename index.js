@@ -1,26 +1,36 @@
-require('dotenv').config();
+
 const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+
+// Route imports
+const stripeWebhookRoute = require('./routes/billing/stripeWebhookRoute');
+const authRoute = require('./routes/auth/authRoute');
+const recoverRoute = require('./routes/auth/recoverRoute');
+const generateKdpCoverRoute = require('./routes/kdp/generateKdpCoverRoute');
+const generateBookImageRoute = require('./routes/generateBookImageRoute');
+const generateBatchImagesRoute = require('./routes/generateBatchImagesRoute');
+const kbiBatchGeneratorRoute = require('./routes/kbiBatchGeneratorRoute');
+const nanoBananaEditRoute = require('./routes/nanoBananaEditRoute');
+const generateWordSearchPuzzlesRoute = require('./routes/generateWordSearchPuzzlesRoute');
+const generateAPlusContentRoute = require('./routes/generateAPlusContentRoute');
+const decideOnCategoriesRoute = require('./routes/decideOnCategoriesRoute');
+const getNicheDataRoute = require('./routes/getNicheDataRoute');
+const suggestNicheAgentRoute = require('./routes/suggestNicheAgentRoute');
+const logoutRoute = require('./routes/auth/logoutRoute');
+const userProfileRoute = require('./routes/user/userProfileRoute');
+const storageRoute = require('./routes/storage/storageRoute');
+const billingRoute = require('./routes/billing/billingRoute');
+const dashboardRoute = require('./routes/dashboard/dashboardRoute');
+
+// Middleware imports
+const authMiddleware = require('./middleware/auth');
+const errorHandler = require('./middleware/errorHandler');
+
 const app = express();
 const port = process.env.PORT || 3000;
 
-// Ensure DB indexes for active sessions (one document per user + TTL on expiresAt)
-(async () => {
-  try {
-    const { ensureActiveSessionIndexes } = require('./services/mongoDb/sessionsService');
-    const { ensureCreditTransactionsIndexes } = require('./services/mongoDb/creditsService');
-    const { ensureBillingEventsIndexes } = require('./services/mongoDb/billingEventsService');
-    await ensureActiveSessionIndexes();
-    await ensureCreditTransactionsIndexes();
-    await ensureBillingEventsIndexes();
-    console.log('[startup] Active session indexes ensured');
-    console.log('[startup] Credit and billing event indexes ensured');
-  } catch (e) {
-    console.warn('[startup] Failed to ensure active session indexes:', e.message);
-  }
-})();
-
-// Stripe webhook (must receive raw body, before JSON parsing and auth)
-const stripeWebhookRoute = require('./routes/billing/stripeWebhookRoute');
+// Stripe webhook (must receive raw body, before JSON parsing)
 app.use('/webhook/stripe', stripeWebhookRoute);
 
 // JSON parsing for all other routes
@@ -43,17 +53,14 @@ if (process.env.DISABLE_CORS === 'true') {
 }
 
 // Public auth routes (signup/login) under /api/auth
-const authRoute = require('./routes/auth/authRoute');
-const recoverRoute = require('./routes/auth/recoverRoute');
 app.use('/api/auth', authRoute);
 app.use('/api/auth', recoverRoute);
+app.use('/api/auth', logoutRoute);
 
 // Secure HTTP headers
-const helmet = require('helmet');
 app.use(helmet());
 
 // Rate limiting
-const rateLimit = require('express-rate-limit');
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // Limit each IP to 100 requests per windowMs
@@ -66,25 +73,9 @@ const apiLimiter = rateLimit({
 app.use(apiLimiter);
 
 // Auth middleware: apply globally (internal allowlist keeps public endpoints open)
-const authMiddleware = require('./middleware/auth');
 app.use(authMiddleware);
 
 // Register protected routes
-const generateKdpCoverRoute = require('./routes/kdp/generateKdpCoverRoute');
-const generateBookImageRoute = require('./routes/generateBookImageRoute');
-const generateBatchImagesRoute = require('./routes/generateBatchImagesRoute');
-const kbiBatchGeneratorRoute = require('./routes/kbiBatchGeneratorRoute');
-const nanoBananaEditRoute = require('./routes/nanoBananaEditRoute');
-const generateWordSearchPuzzlesRoute = require('./routes/generateWordSearchPuzzlesRoute');
-const generateAPlusContentRoute = require('./routes/generateAPlusContentRoute');
-const decideOnCategoriesRoute = require('./routes/decideOnCategoriesRoute');
-const getNicheDataRoute = require('./routes/getNicheDataRoute');
-const suggestNicheAgentRoute = require('./routes/suggestNicheAgentRoute');
-const logoutRoute = require('./routes/auth/logoutRoute');
-const userProfileRoute = require('./routes/user/userProfileRoute');
-const storageRoute = require('./routes/storage/storageRoute');
-const sessionRoute = require('./routes/session/sessionRoute');
-const billingRoute = require('./routes/billing/billingRoute');
 app.use('/api', generateKdpCoverRoute);
 app.use('/api', generateBookImageRoute);
 app.use('/api', generateBatchImagesRoute);
@@ -93,9 +84,8 @@ app.use('/api', nanoBananaEditRoute);
 app.use('/api', generateWordSearchPuzzlesRoute);
 app.use('/api', generateAPlusContentRoute);
 app.use('/api', storageRoute);
-app.use('/api', sessionRoute);
-app.use('/api', logoutRoute);
 app.use('/api/user', userProfileRoute);
+app.use('/api', dashboardRoute);
 app.use('/agent', decideOnCategoriesRoute);
 app.use('/agent', getNicheDataRoute);
 app.use('/agent', suggestNicheAgentRoute);
@@ -106,7 +96,6 @@ app.get('/', (req, res) => {
 });
 
 // Error-handling middleware (must be last)
-const errorHandler = require('./middleware/errorHandler');
 app.use(errorHandler);
 
 app.listen(port, () => {

@@ -1,19 +1,9 @@
-// Protected logout route: /api/auth/logout
+// routes/auth/logoutRoute.js
 const express = require('express');
 const router = express.Router();
-const { revokeSession } = require('../../services/mongoDb/sessionsService');
+const { logout } = require('../../controllers/auth/logoutController');
 
-router.post('/auth/logout', async (req, res) => {
-  try {
-    // auth middleware ensures req.session exists
-    if (!req.session || !req.session.jti) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-    await revokeSession(req.session.jti);
-    return res.status(204).end();
-  } catch (e) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-});
+// POST /api/auth/logout
+router.post('/logout', logout);
 
 module.exports = router;

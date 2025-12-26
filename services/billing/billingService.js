@@ -7,7 +7,7 @@ const {
   STRIPE_PRICE_PACK_LARGE,
 } = require('../../config');
 const { getStripeClient } = require('./stripeClient');
-const { findUserById, updateUserById } = require('../mongoDb/usersService');
+const { findUserById, updateUserById } = require('../supabase/usersService');
 
 const PLAN_CONFIG = {
   starter: {
@@ -79,7 +79,7 @@ async function getOrCreateStripeCustomerForUser(userIdOrDoc) {
   const stripe = getStripeClient();
 
   const user =
-    userIdOrDoc && userIdOrDoc._id
+    userIdOrDoc && userIdOrDoc.id
       ? userIdOrDoc
       : await findUserById(userIdOrDoc);
 
@@ -87,19 +87,19 @@ async function getOrCreateStripeCustomerForUser(userIdOrDoc) {
     throw new Error('User not found when creating Stripe customer');
   }
 
-  if (user.stripeCustomerId) {
-    return user.stripeCustomerId;
+  if (user.stripe_customer_id) {
+    return user.stripe_customer_id;
   }
 
   const customer = await stripe.customers.create({
     email: user.email,
     metadata: {
-      userId: String(user._id),
+      userId: String(user.id),
     },
   });
 
-  await updateUserById(user._id, {
-    $set: { stripeCustomerId: customer.id },
+  await updateUserById(user.id, {
+    stripe_customer_id: customer.id,
   });
 
   return customer.id;

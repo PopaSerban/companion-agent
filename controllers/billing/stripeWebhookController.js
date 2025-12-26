@@ -4,13 +4,13 @@ const {
   insertBillingEvent,
   findBillingEventById,
   markBillingEventProcessed,
-} = require('../../services/mongoDb/billingEventsService');
+} = require('../../services/supabase/billingEventsService');
 const {
   findUserById,
   findUserByStripeCustomerId,
   updateUserById,
-} = require('../../services/mongoDb/usersService');
-const { addCredits } = require('../../services/mongoDb/creditsService');
+} = require('../../services/supabase/usersService');
+const { addCredits } = require('../../services/supabase/creditsService');
 const {
   getPlanByPriceId,
   getPackById,
@@ -40,10 +40,27 @@ async function stripeWebhookHandler(req, res, next) {
     }
 
     if (!existing) {
+      let userId = null;
+      const eventData = event.data && event.data.object ? event.data.object : {};
+      const customerId = eventData.customer;
+
+      if (customerId) {
+        try {
+          const user = await findUserByStripeCustomerId(customerId);
+          if (user) {
+            userId = user.id;
+          }
+        } catch (e) {
+          // Ignore if user not found, we still want to log the event
+          console.warn(`[Stripe Webhook] Could not find user for customer ID: ${customerId}`);
+        }
+      }
+
       await insertBillingEvent({
+        userId,
         stripeEventId,
         type: event.type,
-        data: event.data && event.data.object ? event.data.object : {},
+        data: eventData,
       });
     }
 
@@ -88,7 +105,7 @@ async function handleCheckoutSessionCompleted(event) {
     const pack = packId ? getPackById(packId) : null;
     if (pack && pack.credits) {
       await addCredits({
-        userId: user._id,
+        userId: user.id,
         amount: pack.credits,
         reason: 'pack_purchase',
       });
@@ -118,27 +135,27 @@ async function handleCustomerSubscriptionEvent(event) {
 
   const replaceSubscriptionId = subscription.metadata && subscription.metadata.replaceSubscriptionId;
 
-  const update = {
-    'subscription.subscriptionId': subscription.id,
-    'subscription.status': subscription.status,
-    'subscription.currentPeriodEnd': subscription.current_period_end
+  const newSubscriptionData = {
+    subscriptionId: subscription.id,
+    status: subscription.status,
+    currentPeriodEnd: subscription.current_period_end
       ? new Date(subscription.current_period_end * 1000)
       : null,
-    'subscription.priceId': priceId,
-    'subscription.planId': plan ? plan.id : (user.subscription && user.subscription.planId),
+    priceId: priceId,
+    planId: plan ? plan.id : (user.subscription && user.subscription.planId),
   };
 
-  await updateUserById(user._id, { $set: update });
+  await updateUserById(user.id, { subscription: newSubscriptionData });
 
   if (event.type === 'customer.subscription.created') {
     if (plan && plan.creditsPerMonth) {
       console.log('[Stripe Webhook] Adding credits on subscription.created', {
-        userId: String(user._id),
+        userId: String(user.id),
         planId: plan.id,
         credits: plan.creditsPerMonth,
       });
       await addCredits({
-        userId: user._id,
+        userId: user.id,
         amount: plan.creditsPerMonth,
         reason: 'subscription_renewal',
       });
@@ -161,10 +178,8 @@ async function handleCustomerSubscriptionEvent(event) {
   }
 
   if (event.type === 'customer.subscription.deleted') {
-    await updateUserById(user._id, {
-      $set: {
-        'subscription.status': 'canceled',
-      },
+    await updateUserById(user.id, {
+      subscription: { ...user.subscription, status: 'canceled' },
     });
   }
 }
@@ -203,12 +218,12 @@ async function handleInvoicePaid(event) {
   if (plan.creditsPerMonth) {
     console.log('[Stripe Webhook] Adding credits on invoice.paid', {
       invoiceId: invoice.id,
-      userId: String(user._id),
+      userId: String(user.id),
       planId: plan.id,
       credits: plan.creditsPerMonth,
     });
     await addCredits({
-      userId: user._id,
+      userId: user.id,
       amount: plan.creditsPerMonth,
       reason: 'subscription_renewal',
     });
@@ -221,10 +236,8 @@ async function handleInvoicePaymentFailed(event) {
   const user = await findUserByStripeCustomerId(customerId);
   if (!user) return;
 
-  await updateUserById(user._id, {
-    $set: {
-      'subscription.status': 'past_due',
-    },
+  await updateUserById(user.id, {
+    subscription: { ...user.subscription, status: 'past_due' },
   });
 }
 

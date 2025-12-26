@@ -1,6 +1,6 @@
 const { generateBookImage } = require('../services/generateBookImageService');
 const { generateBookImageSchema } = require('../utils/validation');
-const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
+const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 
 async function generateBookImageController(req, res, next) {
   const parseResult = generateBookImageSchema.safeParse(req.body);

@@ -4,9 +4,8 @@
 const { generateAPlusContentImage } = require('../services/generateAPlusContentService');
 const path = require('path');
 const fs = require('fs/promises');
-const { verifyToken } = require('../utils/jwt');
 const { ensureFolderPath, getUserRootFolderName, sanitizeSegment } = require('../services/imagekit/folderService');
-const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
+const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 /**
@@ -48,24 +47,11 @@ async function generateAPlusContentController(req, res, next) {
       ? validatedData.folderName.replace(/[^a-zA-Z0-9-_]/g, '_').toLowerCase()
       : 'default';
 
-    // Determine userId (prefer auth middleware, fallback to Bearer token parsing)
-    let userId = null;
-    if (req.user && req.user.id) {
-      userId = req.user.id;
-    } else {
-      const authHeader = req.headers && req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        try {
-          const token = authHeader.slice(7);
-          const payload = verifyToken(token);
-          userId = payload && (payload.sub || payload._id || payload.id);
-        } catch (_) {}
-      }
-    }
-
-    if (!userId) {
+    // The auth middleware ensures req.user is present
+    if (!req.user || !req.user.id) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
+    const userId = req.user.id;
 
     // Spend 1 credit before generating the A+ content image
     try {

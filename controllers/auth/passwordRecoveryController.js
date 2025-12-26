@@ -1,63 +1,25 @@
 // controllers/auth/passwordRecoveryController.js
-const bcrypt = require('bcrypt');
-const { connectToDatabase } = require('../../utils/db');
-const { getUserCollection } = require('../../models/User');
-const {
-  deleteActiveTokensForUser,
-  createResetTokenForUser,
-  findValidToken,
-  deleteTokenByHash,
-  hashToken,
-} = require('../../services/mongoDb/passwordResetService');
-const { revokeAllSessionsForUser } = require('../../services/mongoDb/sessionsService');
-const { sendPasswordResetEmail } = require('../../services/email/emailService');
+const supabase = require('../../services/supabase/supabaseClient');
 
 const FRONTEND_RESET_URL = process.env.FRONTEND_RESET_URL || 'http://localhost:3001/recoverPassword';
-
-function sanitizeGenericResponse(res) {
-  return res.status(200).json({ message: 'If the email exists, you will receive further instructions shortly.' });
-}
 
 async function requestRecovery(req, res, next) {
   try {
     const { email } = req.body || {};
     if (!email) {
-      // Still return 200 to avoid user enumeration
-      return sanitizeGenericResponse(res);
+      return res.status(200).json({ message: 'If an account with that email exists, a password reset link will be sent.' });
     }
 
-    const db = await connectToDatabase();
-    const users = getUserCollection(db);
-    const user = await users.findOne({ email });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: FRONTEND_RESET_URL,
+    });
 
-    if (!user) {
-      return sanitizeGenericResponse(res);
+    if (error) {
+      // Do not reveal if the user exists or not.
+      console.error('Password reset request error:', error.message);
     }
 
-    await deleteActiveTokensForUser(user._id);
-    const { rawToken, expiresAt } = await createResetTokenForUser(user._id);
-
-    const link = `${FRONTEND_RESET_URL}?token=${encodeURIComponent(rawToken)}`;
-    try {
-      await sendPasswordResetEmail(user.email, link, { expiresAt });
-    } catch (e) {
-      // Do not reveal errors to client
-      console.error('[passwordRecovery] email send error', e);
-    }
-
-    return sanitizeGenericResponse(res);
-  } catch (err) {
-    next(err);
-  }
-}
-
-async function validateRecoveryToken(req, res, next) {
-  try {
-    const { token } = req.query || {};
-    if (!token) return res.status(400).json({ error: 'Invalid token' });
-    const doc = await findValidToken(token);
-    if (!doc) return res.status(400).json({ error: 'Invalid or expired token' });
-    return res.status(200).json({ valid: true });
+    return res.status(200).json({ message: 'If an account with that email exists, a password reset link will be sent.' });
   } catch (err) {
     next(err);
   }
@@ -65,36 +27,22 @@ async function validateRecoveryToken(req, res, next) {
 
 async function confirmRecovery(req, res, next) {
   try {
-    const { token, newPassword } = req.body || {};
-    if (!token || !newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
-      return res.status(400).json({ error: 'Invalid request' });
+    const { newPassword } = req.body || {};
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return res.status(401).json({ error: 'Unauthorized or invalid token' });
     }
 
-    const tokenDoc = await findValidToken(token);
-    if (!tokenDoc) {
-      return res.status(400).json({ error: 'Invalid or expired token' });
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ error: 'A new password is required and must be at least 8 characters long.' });
     }
 
-    const db = await connectToDatabase();
-    const users = getUserCollection(db);
-    const user = await users.findOne({ _id: tokenDoc.userId });
-    if (!user) {
-      // Clean up token just in case
-      await deleteTokenByHash(tokenDoc.hashedToken || hashToken(token));
-      return res.status(400).json({ error: 'Invalid token' });
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+
+    if (updateError) {
+      return res.status(500).json({ error: updateError.message });
     }
-
-    const newHash = await bcrypt.hash(newPassword, 10);
-    await users.updateOne(
-      { _id: user._id },
-      { $set: { passwordHash: newHash, passwordChangedAt: new Date() } }
-    );
-
-    // Revoke all sessions for this user
-    await revokeAllSessionsForUser(user._id);
-
-    // Delete token document to keep DB clean
-    await deleteTokenByHash(tokenDoc.hashedToken || hashToken(token));
 
     return res.status(200).json({ message: 'Password has been reset successfully.' });
   } catch (err) {
@@ -102,4 +50,4 @@ async function confirmRecovery(req, res, next) {
   }
 }
 
-module.exports = { requestRecovery, validateRecoveryToken, confirmRecovery };
+module.exports = { requestRecovery, confirmRecovery };

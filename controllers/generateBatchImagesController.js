@@ -15,10 +15,8 @@ const { batchImagesSchema } = require('../utils/validation');
 const batchImageUploadService = require('../services/imagekit/batchImageUploadService');
 const PATHS = require('../config/paths');
 const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
-const { connectToDatabase } = require('../services/mongoDb/mongoClient');
-const { ensureIndexes, buildGenerationDoc, insertGeneration, upsertGenerationByUserAndFolder } = require('../services/mongoDb/generationsService');
-const { verifyToken } = require('../utils/jwt');
-const { spendCredits, InsufficientCreditsError } = require('../services/mongoDb/creditsService');
+const { upsertGenerationByUserAndFolder } = require('../services/supabase/generationsService');
+const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -380,22 +378,21 @@ async function generateBatchImagesController(req, res, next) {
     
     // Persist minimal generation document for user history (non-blocking best-effort)
     try {
-      const db = await connectToDatabase();
-      await ensureIndexes(db);
-      // Pair descriptions with successful ImageKit URLs by index
       const pairs = results
         .map((r, i) => ({ url: r && r.imagekit && r.imagekit.upscaled && r.imagekit.upscaled.url, desc: descriptions[i] }))
         .filter(p => !!p.url);
       const imageUrls = pairs.map(p => p.url);
       const usedDescriptions = pairs.map(p => p.desc);
-      const generationDoc = buildGenerationDoc({
+
+      const generationDoc = {
         userId,
         folderName,
         folderPath: (USE_IMAGEKIT && imageKitFolder) ? `batch/${folderName}` : folderName,
         descriptions: usedDescriptions,
         imageUrls,
         generationType: 'bookImages'
-      });
+      };
+
       console.log(`[${requestId}] DB persist attempt`, {
         userId: generationDoc.userId,
         folderName: generationDoc.folderName,
@@ -403,13 +400,9 @@ async function generateBatchImagesController(req, res, next) {
         descCount: generationDoc.descriptions.length,
         imageUrlCount: generationDoc.imageUrls.length
       });
-      // Use upsert to avoid duplicate key errors on (userId, folderPath)
-      const upsertRes = await upsertGenerationByUserAndFolder(db, generationDoc);
-      console.log(`[${requestId}] Persisted generation document`, {
-        matched: upsertRes.matchedCount,
-        modified: upsertRes.modifiedCount,
-        upsertedId: upsertRes.upsertedId || null
-      });
+
+      await upsertGenerationByUserAndFolder(generationDoc);
+      console.log(`[${requestId}] Persisted generation document`);
     } catch (dbErr) {
       console.warn(`[${requestId}] Skipped DB persistence`, {
         message: dbErr && dbErr.message,
