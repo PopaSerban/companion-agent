@@ -4,6 +4,8 @@
  */
 
 const ImageKit = require('imagekit');
+const { getProfileById } = require('../supabase/usersService');
+const supabase = require('../supabase/supabaseClient');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true';
 let imagekit = null;
 if (USE_IMAGEKIT) {
@@ -87,6 +89,32 @@ function buildUserSubfolderPath(user, subPath) {
   return fullSegs.join('/');
 }
 
+async function ensureUserFolderPath(user, segmentsOrPath) {
+  if (!user || !user.id) throw new Error('A valid user object is required.');
+
+  const userRoot = getUserRootFolderName(user);
+  const originalSegs = toSegments(segmentsOrPath);
+  const fullPathSegs = [userRoot, ...originalSegs];
+
+  // First, ensure the folder exists in ImageKit
+  const absolutePath = await ensureFolderPath(fullPathSegs);
+
+  // Now, update the folder tree in Supabase
+  const tree = await getFolderTree(user);
+
+  let currentLevel = tree;
+  for (const seg of originalSegs) {
+    if (!currentLevel[seg]) {
+      currentLevel[seg] = {};
+    }
+    currentLevel = currentLevel[seg];
+  }
+
+  await updateFolderTree(user.id, tree);
+
+  return absolutePath;
+}
+
 async function ensureUserRootFolder(user) {
   if (!imagekit) throw new Error('ImageKit is disabled or not configured');
   const root = getUserRootFolderName(user);
@@ -104,14 +132,14 @@ async function listImmediateSubfolders(user) {
   const root = getUserRootFolderName(user);
   const path = `/${root}`;
   const searchQuery = 'type="folder"';
+
   const results = await imagekit.listFiles({ path, searchQuery });
-  // Keep only immediate children: results under /root with one-level name
-  // ImageKit returns items with 'name' and 'filePath'; folders have filePath like '/root/child'
+
   const names = Array.isArray(results)
     ? results
-        .map((item) => item && item.name)
-        .filter((n) => typeof n === 'string')
-        .filter((v, i, a) => a.indexOf(v) === i)
+        .filter(item => item && item.filePath !== path) // Exclude the root folder itself
+        .map((item) => item.name)
+        .filter((v, i, a) => a.indexOf(v) === i) // Deduplicate names
     : [];
   return names;
 }
@@ -167,17 +195,26 @@ async function listFilesAt(user, subPath) {
  */
 async function deleteUserFolderAt(user, subPath) {
   if (!imagekit) throw new Error('ImageKit is disabled or not configured');
-  const root = getUserRootFolderName(user);
+
   const segs = toSegments(subPath);
   if (segs.length === 0) throw new Error('Invalid folder path');
-  // Disallow deleting the protected top-level folders under the user root
-  const protectedTop = ['a-plus-content', 'cover-photos', 'batch'];
-  if (segs.length === 1 && protectedTop.includes(segs[0])) {
-    throw new Error(`Cannot delete protected top-level folder: ${segs[0]}`);
+
+  // Update the folder tree in Supabase first
+  const tree = await getFolderTree(user);
+  let currentLevel = tree;
+  for (let i = 0; i < segs.length - 1; i++) {
+    currentLevel = currentLevel[segs[i]];
+    if (!currentLevel) {
+      // Path doesn't exist in the tree, so nothing to delete
+      return;
+    }
   }
+  delete currentLevel[segs[segs.length - 1]];
+  await updateFolderTree(user.id, tree);
+
+  // Then delete from ImageKit
+  const root = getUserRootFolderName(user);
   const fullPath = `/${[root, ...segs].join('/')}`;
-  // ImageKit handles recursive deletion of folder contents
-  // SDK supports deleteFolder(folderPath)
   await imagekit.deleteFolder(fullPath);
 }
 
@@ -188,6 +225,69 @@ async function deleteUserFolderAt(user, subPath) {
  * @param {string} fileName - e.g., 'image_1.png'
  * @returns {Promise<{deleted:boolean,fileId?:string,filePath?:string}>}
  */
+function buildTreeFromFlatList(flatList, rootPath) {
+  const tree = {};
+  const lookup = {};
+
+  // Initialize all folders in the lookup
+  flatList.forEach(folder => {
+    if (!folder || !folder.filePath) return; // Guard against invalid folder objects
+    const relativePath = folder.filePath.substring(rootPath.length + 1);
+    const parts = relativePath.split('/');
+    let currentLevel = tree;
+    for (const part of parts) {
+      if (!currentLevel[part]) {
+        currentLevel[part] = {};
+      }
+      currentLevel = currentLevel[part];
+    }
+  });
+
+  return tree;
+}
+
+async function getOrBuildFolderTree(user) {
+  if (!user || !user.id) throw new Error('A valid user object is required.');
+
+  // 1. Try to get the tree from Supabase
+  const existingTree = await getFolderTree(user);
+  if (Object.keys(existingTree).length > 0) {
+    return existingTree;
+  }
+
+  // 2. If not present, build it from ImageKit
+  const allFolders = await recursivelyListAllFolders(user);
+  const rootPath = `/${getUserRootFolderName(user)}`;
+  const newTree = buildTreeFromFlatList(allFolders, rootPath);
+
+  // 3. Save it back to Supabase for next time
+  await updateFolderTree(user.id, newTree);
+
+  return newTree;
+}
+
+async function recursivelyListAllFolders(user) {
+  if (!imagekit) throw new Error('ImageKit is disabled or not configured');
+
+  const rootPath = `/${getUserRootFolderName(user)}`;
+  const allFolders = [];
+  const foldersToProcess = [rootPath];
+
+  while (foldersToProcess.length > 0) {
+    const currentPath = foldersToProcess.pop();
+    // Find all folders within the current path
+    const results = await imagekit.listFiles({ path: currentPath, searchQuery: 'type="folder"' });
+
+    for (const item of results) {
+      if (item.filePath === currentPath) continue; // Skip the current folder itself
+      allFolders.push(item);
+      foldersToProcess.push(item.filePath);
+    }
+  }
+
+  return allFolders;
+}
+
 async function deleteUserFileAt(user, subPath, fileName) {
   if (!imagekit) throw new Error('ImageKit is disabled or not configured');
   if (!fileName || typeof fileName !== 'string') throw new Error('Invalid file name');
@@ -204,16 +304,42 @@ async function deleteUserFileAt(user, subPath, fileName) {
   return { deleted: true, fileId: match.fileId, filePath: match.filePath };
 }
 
+async function getFolderTree(user) {
+  if (!user || !user.id) throw new Error('A valid user object is required.');
+  const profile = await getProfileById(user.id);
+  return profile ? profile.folder_tree || {} : {};
+}
+
+async function updateFolderTree(userId, newTree) {
+  if (!userId || !newTree) throw new Error('User ID and a folder tree are required.');
+
+  const { data, error } = await supabase.functions.invoke('update-folder-tree', {
+    body: { userId, folderTree: newTree },
+  });
+
+  if (error) {
+    console.error('[updateFolderTree] Error invoking function:', error);
+    throw new Error(`Failed to update folder tree: ${error.message}`);
+  }
+
+  return data;
+}
+
 module.exports = {
+  getFolderTree,
+  updateFolderTree,
   sanitizeSegment,
   getUserRootFolderName,
   ensureFolderPath,
   ensureFolderPathFromString,
   buildUserSubfolderPath,
   ensureUserRootFolder,
+  ensureUserFolderPath,
   listImmediateSubfolders,
   listImmediateSubfoldersAt,
   listFilesAt,
   deleteUserFolderAt,
   deleteUserFileAt,
+  recursivelyListAllFolders,
+  getOrBuildFolderTree,
 };

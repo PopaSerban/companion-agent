@@ -53,13 +53,8 @@ async function signup(req, res, next) {
           const folderService = require('../../services/imagekit/folderService');
           const u = { id: authData.user.id };
           const root = folderService.getUserRootFolderName(u);
-          // Ensure root and required subfolders exist
+          // Ensure root folder exists
           await folderService.ensureFolderPath([root]);
-          await Promise.all([
-            folderService.ensureFolderPath([root, 'cover-photos']),
-            folderService.ensureFolderPath([root, 'batch']),
-            folderService.ensureFolderPath([root, 'a-plus-content']),
-          ]);
           console.log('[SIGNUP] Initialized ImageKit folders for user', String(authData.user.id));
         } catch (e) {
           console.warn('[SIGNUP] ImageKit folder init failed:', e.message);

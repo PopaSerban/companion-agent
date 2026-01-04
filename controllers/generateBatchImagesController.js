@@ -16,7 +16,8 @@ const batchImageUploadService = require('../services/imagekit/batchImageUploadSe
 const PATHS = require('../config/paths');
 const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
 const { upsertGenerationByUserAndFolder } = require('../services/supabase/generationsService');
-const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { spendCredits, checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { incrementUserGenerations } = require('../services/supabase/usersService');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -179,10 +180,11 @@ async function getNormalizedFolderPath(folder) {
  * @param {number} index - Image index.
  * @param {number} [category=0] - Image category.
  * @param {string} [imageKitFolder=null] - ImageKit folder name.
+ * @param {string[]} [tags=[]] - Optional tags to add to the image.
  * @returns {Promise<Object>} Image generation result.
  * @throws {ImageGenerationError} If image generation fails after retries.
  */
-async function generateAndSaveImage(desc, folderPath, index, category = 0, imageKitFolder = null) {
+async function generateAndSaveImage(desc, folderPath, index, category = 0, imageKitFolder = null, tags = []) {
   const fileName = `image_${index + 1}.png`;
   let lastError;
   
@@ -218,7 +220,8 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0, image
         const upscaledUploadResult = await batchImageUploadService.saveAndUploadImage(
           upscaledBuffer,
           imageKitFolder,
-          upscaledFileName
+          upscaledFileName,
+          tags
         );
         
         result.imagekit = {
@@ -251,7 +254,7 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0, image
  * Process a batch of image descriptions in parallel with concurrency control.
  * @private
  */
-async function processImageBatch(descriptions, folderPath, category, imageKitFolder = null) {
+async function processImageBatch(descriptions, folderPath, category, imageKitFolder = null, tags = []) {
   // Use dynamic import for ESM compatibility
   const { default: pLimit } = await import('p-limit');
   const limit = pLimit(MAX_CONCURRENT_GENERATIONS);
@@ -261,7 +264,7 @@ async function processImageBatch(descriptions, folderPath, category, imageKitFol
       const requestId = `img-${i + 1}`;
       try {
         console.log(`[${requestId}] Processing: "${desc}"`);
-        const result = await generateAndSaveImage(desc, folderPath, i, category, imageKitFolder);
+        const result = await generateAndSaveImage(desc, folderPath, i, category, imageKitFolder, tags);
         
         // Log appropriate messages for the workflow
         console.log(`[${requestId}] Generated locally: ${result.filePath}`);
@@ -316,9 +319,9 @@ async function generateBatchImagesController(req, res, next) {
     const imageCount = count || DEFAULT_IMAGE_COUNT;
     const categoryId = Number.isInteger(category) ? category : 0;
 
-    // Spend credits up-front for the whole batch
+    // 1. Check credits first
     try {
-      await spendCredits({ userId, amount: imageCount, reason: 'image_generation' });
+      await checkCredits({ userId, amount: imageCount });
     } catch (error) {
       if (error instanceof InsufficientCreditsError) {
         return res.status(402).json({
@@ -346,11 +349,14 @@ async function generateBatchImagesController(req, res, next) {
     let imageKitFolder = null; // absolute ImageKit path e.g. '/u_<id>/batch/<folder>'
     let logicalFolderPath = folderName; // default logical path when not using ImageKit
     if (USE_IMAGEKIT && userId) {
-      logicalFolderPath = `batch/${folderName}`;
       const userRoot = getUserRootFolderName({ id: userId }); // 'u_<id>'
-      // Ensure '/u_<id>/batch/<folder>' exists; returns absolute path with leading '/'
-      const absolutePath = await ensureFolderPath([userRoot, 'batch', folderName]);
+      
+      // If folder is provided, use '/u_<id>/batch/<folder>', else use '/u_<id>'
+      const segments = folder ? [userRoot, 'batch', folderName] : [userRoot];
+      const absolutePath = await ensureFolderPath(segments);
+      
       imageKitFolder = absolutePath;
+      logicalFolderPath = folder ? `batch/${folderName}` : '/';
       console.log(`Ensured ImageKit folder: ${absolutePath} (logical: ${logicalFolderPath})`);
     } else if (USE_IMAGEKIT && !userId) {
       console.warn('ImageKit upload requested but user is unauthenticated; skipping ImageKit upload.');
@@ -361,7 +367,7 @@ async function generateBatchImagesController(req, res, next) {
     console.log(`[${requestId}] Generated ${descriptions.length} descriptions`);
     
     // Process images in parallel with concurrency control
-    const results = await processImageBatch(descriptions, folderPath, categoryId, imageKitFolder);
+    const results = await processImageBatch(descriptions, folderPath, categoryId, imageKitFolder, ['drawing']);
     
     // Calculate success/failure stats
     const successful = results.filter(r => !r.error).length;
@@ -376,6 +382,15 @@ async function generateBatchImagesController(req, res, next) {
       duration: `${duration}s`
     });
     
+    // 3. Deduct credits and increment generations on success
+    try {
+      await spendCredits({ userId, amount: successful, reason: 'image_generation' });
+      await incrementUserGenerations(userId, successful);
+      console.log(`[${requestId}] Deducted ${successful} credits and incremented generations`);
+    } catch (deductErr) {
+      console.error(`[${requestId}] Failed to deduct credits or increment generations:`, deductErr.message);
+    }
+
     // Persist minimal generation document for user history (non-blocking best-effort)
     try {
       const pairs = results
@@ -386,8 +401,8 @@ async function generateBatchImagesController(req, res, next) {
 
       const generationDoc = {
         userId,
-        folderName,
-        folderPath: (USE_IMAGEKIT && imageKitFolder) ? `batch/${folderName}` : folderName,
+        folderName: folder ? folderName : 'root',
+        folderPath: (USE_IMAGEKIT && imageKitFolder) ? (folder ? `batch/${folderName}` : '/') : (folder ? folderName : 'root'),
         descriptions: usedDescriptions,
         imageUrls,
         generationType: 'bookImages'

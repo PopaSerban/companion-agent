@@ -58,9 +58,10 @@ async function createFolder(folderName) {
  * @param {string} filePath - Path to the file to upload
  * @param {string} fileName - Name to give the file in ImageKit
  * @param {string} folderPath - Path to the folder in ImageKit
+ * @param {string[]} [tags=[]] - Optional tags for the image
  * @returns {Promise<object>} - Uploaded file details
  */
-async function uploadFile(filePath, fileName, folderPath) {
+async function uploadFile(filePath, fileName, folderPath, tags = []) {
   try {
     const fileBuffer = readFileSync(filePath);
     const fileExtension = extname(filePath).substring(1);
@@ -69,7 +70,8 @@ async function uploadFile(filePath, fileName, folderPath) {
       file: fileBuffer,
       fileName: fileName,
       folder: folderPath,
-      useUniqueFileName: true
+      useUniqueFileName: true,
+      tags: tags
     });
     
     return uploadResponse;

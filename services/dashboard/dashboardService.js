@@ -54,7 +54,7 @@ async function getDashboardData(userId) {
     await updateUserById(userId, { generation_stats: stats });
   }
   
-  const totalGenerationCount = await countGenerationsByUser(userId);
+  const totalGenerationCount = user.generation_stats?.total_generations || await countGenerationsByUser(userId);
   const weeklyChange = calculatePercentageChange(stats.current_week_count, stats.previous_week_count);
 
   return {

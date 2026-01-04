@@ -5,7 +5,8 @@ const { generateAPlusContentImage } = require('../services/generateAPlusContentS
 const path = require('path');
 const fs = require('fs/promises');
 const { ensureFolderPath, getUserRootFolderName, sanitizeSegment } = require('../services/imagekit/folderService');
-const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { spendCredits, checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { incrementUserGenerations } = require('../services/supabase/usersService');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 /**
@@ -53,9 +54,9 @@ async function generateAPlusContentController(req, res, next) {
     }
     const userId = req.user.id;
 
-    // Spend 1 credit before generating the A+ content image
+    // 1. Check if enough credits (1 credit)
     try {
-      await spendCredits({ userId, amount: 1, reason: 'image_generation' });
+      await checkCredits({ userId, amount: 1 });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
         return res.status(402).json({ error: 'Insufficient credits' });
@@ -63,25 +64,39 @@ async function generateAPlusContentController(req, res, next) {
       return next(err);
     }
 
-    // Generate A+ content image
+    // 2. Generate A+ content image
     console.log(`[A+ Content] Processing request: ${validatedData.productDescription} in ${validatedData.niche}`);
     const result = await generateAPlusContentImage(validatedData);
 
-    // Optional per-user ImageKit upload under '/u_<id>/a-plus-content/<folderName>'
+    // 3. Deduct credits and increment generations on success
+    try {
+      await spendCredits({ userId, amount: 1, reason: 'image_generation' });
+      await incrementUserGenerations(userId, 1);
+    } catch (deductErr) {
+      console.error('[A+ Content] Failed to deduct credits or increment generations:', deductErr.message);
+      // We don't return error here because the generation was successful
+    }
+
+    // Optional per-user ImageKit upload under '/u_<id>[/a-plus-content/<folderName>]'
     let imageKit = null;
     try {
       if (USE_IMAGEKIT && userId && result && result.filePath) {
-        const folderSeg = sanitizeSegment(validatedData.folderName || 'default');
+        const folderProvided = !!(payload.folder || payload.folderName);
+        const folderSeg = folderProvided ? sanitizeSegment(validatedData.folderName) : null;
         const userRoot = getUserRootFolderName({ id: userId });
-        const absolutePath = await ensureFolderPath([userRoot, 'a-plus-content', folderSeg]);
+        
+        // If folder is provided, use '/u_<id>/a-plus-content/<folderSeg>', else use '/u_<id>'
+        const segments = folderSeg ? [userRoot, 'a-plus-content', folderSeg] : [userRoot];
+        const absolutePath = await ensureFolderPath(segments);
+        
         const imagekitService = require('../services/imagekit/imagekitService');
         const fileName = path.basename(result.filePath);
-        const uploadRes = await imagekitService.uploadFile(result.filePath, fileName, absolutePath);
+        const uploadRes = await imagekitService.uploadFile(result.filePath, fileName, absolutePath, ['a+']);
         imageKit = {
           url: uploadRes?.url,
           fileId: uploadRes?.fileId,
           absolutePath,
-          logicalPath: `a-plus-content/${folderSeg}`
+          logicalPath: folderSeg || '/'
         };
         // Cleanup local file after successful upload
         try { await fs.unlink(result.filePath); } catch (_) {}

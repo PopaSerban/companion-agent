@@ -5,7 +5,8 @@ const { nanoBananaEditSchema } = require('../utils/validation');
 const { editImagesWithNanoBanana } = require('../services/fal/falImageService');
 const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
 const { saveAndUploadImage } = require('../services/imagekit/batchImageUploadService');
-const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { spendCredits, checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { incrementUserGenerations } = require('../services/supabase/usersService');
 
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
@@ -69,8 +70,9 @@ async function nanoBananaEditController(req, res) {
     // Credits: 3 for 1K/2K, 5 for 4K
     const creditsToSpend = resolution === '4K' ? 5 : 3;
 
+    // 1. Check credits first
     try {
-      await spendCredits({ userId, amount: creditsToSpend, reason: 'image_generation' });
+      await checkCredits({ userId, amount: creditsToSpend });
     } catch (err) {
       if (err instanceof InsufficientCreditsError) {
         return res.status(402).json({ error: 'Insufficient credits' });
@@ -78,6 +80,7 @@ async function nanoBananaEditController(req, res) {
       throw err;
     }
 
+    // 2. Perform edit
     const editResult = await editImagesWithNanoBanana({
       prompt,
       imageUrls,
@@ -86,6 +89,14 @@ async function nanoBananaEditController(req, res) {
       enableWebSearch
     });
 
+    // 3. Deduct credits and increment generations on success
+    try {
+      await spendCredits({ userId, amount: creditsToSpend, reason: 'image_generation' });
+      await incrementUserGenerations(userId, 1);
+    } catch (deductErr) {
+      console.error(`[${requestId}] Failed to deduct credits or increment generations:`, deductErr.message);
+    }
+
     const images = Array.isArray(editResult.images) ? editResult.images : [];
 
     let imageKitUploads = null;
@@ -93,7 +104,11 @@ async function nanoBananaEditController(req, res) {
     if (USE_IMAGEKIT && images.length > 0) {
       try {
         const userRoot = getUserRootFolderName({ id: userId });
-        const segments = [userRoot, 'edited-photos'];
+        // nano-banana-edit doesn't seem to take a 'folder' in the schema, 
+        // so it defaults to root '/u_<id>' or a fixed 'edited-photos' folder.
+        // If we want it to follow the same logic (default to root if no folder),
+        // we use userRoot directly.
+        const segments = [userRoot]; 
         const imageKitFolder = await ensureFolderPath(segments);
 
         imageKitUploads = [];
@@ -115,7 +130,7 @@ async function nanoBananaEditController(req, res) {
 
           const fileName = `${baseName}.${ext}`;
 
-          const uploadRes = await saveAndUploadImage(buffer, imageKitFolder, fileName);
+          const uploadRes = await saveAndUploadImage(buffer, imageKitFolder, fileName, ['edited']);
 
           imageKitUploads.push({
             url: uploadRes.url,

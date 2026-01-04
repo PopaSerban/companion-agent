@@ -13,11 +13,11 @@ const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
  */
 /**
  * Main service for KDP cover agent
- * @param {Object} opts - { title, description, text, objects, niche, imageKitFolder? }
+ * @param {Object} opts - { title, description, text, objects, niche, imageKitFolder?, tags? }
  * @returns {Promise<{ savedFilePaths: Array<string>, coverPrompt: string, marketAnalysis: string, topBooks: Array }>}
  */
 async function generateKdpCover(opts) {
-  const { title, description, author, text, objects, niche } = opts;
+  const { title, description, author, text, objects, niche, tags = [] } = opts;
   // 1. Scrape Amazon KDP
   console.log(`[KDP AGENT] Starting cover generation for niche: ${niche}`);
   let books = [];
@@ -219,7 +219,7 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
       const uploadPromises = localPaths
         .map(filePath => {
           const fileName = path.basename(filePath);
-          return imagekitService.uploadFile(filePath, fileName, targetFolder);
+          return imagekitService.uploadFile(filePath, fileName, targetFolder, tags);
         });
       const uploads = await Promise.all(uploadPromises);
       imageKitUrls = uploads

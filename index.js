@@ -22,6 +22,8 @@ const userProfileRoute = require('./routes/user/userProfileRoute');
 const storageRoute = require('./routes/storage/storageRoute');
 const billingRoute = require('./routes/billing/billingRoute');
 const dashboardRoute = require('./routes/dashboard/dashboardRoute');
+const projectsRoute = require('./routes/projects/projectsRoute');
+const imagesRoute = require('./routes/images/imagesRoute');
 
 // Middleware imports
 const authMiddleware = require('./middleware/auth');
@@ -86,6 +88,8 @@ app.use('/api', generateAPlusContentRoute);
 app.use('/api', storageRoute);
 app.use('/api/user', userProfileRoute);
 app.use('/api', dashboardRoute);
+app.use('/api', projectsRoute);
+app.use('/api', imagesRoute);
 app.use('/agent', decideOnCategoriesRoute);
 app.use('/agent', getNicheDataRoute);
 app.use('/agent', suggestNicheAgentRoute);

@@ -45,8 +45,32 @@ async function spendCredits({ userId, amount, reason }) {
   }
 }
 
+async function checkCredits({ userId, amount }) {
+  if (!userId || typeof amount !== 'number' || amount < 0) {
+    throw new Error('userId and a non-negative amount are required.');
+  }
+
+  const { data, error } = await supabase
+    .from('users')
+    .select('credits')
+    .eq('id', userId)
+    .single();
+
+  if (error) {
+    console.error('Error checking credits:', error.message);
+    throw new Error(error.message);
+  }
+
+  if (!data || (data.credits || 0) < amount) {
+    throw new InsufficientCreditsError();
+  }
+
+  return data.credits;
+}
+
 module.exports = {
   addCredits,
   spendCredits,
+  checkCredits,
   InsufficientCreditsError,
 };

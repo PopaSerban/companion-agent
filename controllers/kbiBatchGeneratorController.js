@@ -11,7 +11,8 @@ const batchImageUploadService = require('../services/imagekit/batchImageUploadSe
 const PATHS = require('../config/paths');
 const { ensureFolderPath, getUserRootFolderName } = require('../services/imagekit/folderService');
 const { upsertGenerationByUserAndFolder } = require('../services/supabase/generationsService');
-const { spendCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { spendCredits, checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+const { incrementUserGenerations } = require('../services/supabase/usersService');
 
 // Services - NEW
 const { FalQueueManager } = require('../services/fal/falQueueManager');
@@ -60,9 +61,9 @@ async function kbiBatchGeneratorController(req, res, next) {
     const imageCount = count || DEFAULT_IMAGE_COUNT;
     const categoryId = Number.isInteger(category) ? category : 0;
 
-    // Spend credits up-front - IDENTICAL to existing
+    // 1. Check credits first
     try {
-      await spendCredits({ userId, amount: imageCount, reason: 'image_generation' });
+      await checkCredits({ userId, amount: imageCount });
     } catch (error) {
       if (error instanceof InsufficientCreditsError) {
         return res.status(402).json({
@@ -102,9 +103,9 @@ async function kbiBatchGeneratorController(req, res, next) {
     let imageKitFolder = null;
     let logicalFolderPath = folderName;
     if (USE_IMAGEKIT && userId) {
-      logicalFolderPath = `kbi-batch/${folderName}`;
+      logicalFolderPath = folderName;
       const userRoot = getUserRootFolderName({ id: userId });
-      const absolutePath = await ensureFolderPath([userRoot, 'kbi-batch', folderName]);
+      const absolutePath = await ensureFolderPath([userRoot, folderName]);
       imageKitFolder = absolutePath;
       console.log(`Ensured ImageKit folder: ${absolutePath} (logical: ${logicalFolderPath})`);
     } else if (USE_IMAGEKIT && !userId) {
@@ -133,6 +134,17 @@ async function kbiBatchGeneratorController(req, res, next) {
     const successful = results.filter(r => !r.error).length;
     const failed = results.length - successful;
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
+
+    // 3. Deduct credits and increment generations on success
+    try {
+      if (successful > 0) {
+        await spendCredits({ userId, amount: successful, reason: 'image_generation' });
+        await incrementUserGenerations(userId, successful);
+        console.log(`[${requestId}] Deducted ${successful} credits and incremented generations`);
+      }
+    } catch (deductErr) {
+      console.error(`[${requestId}] Failed to deduct credits or increment generations:`, deductErr.message);
+    }
 
     // Log completion - IDENTICAL
     console.log(`[${requestId}] KBI batch completed in ${duration}s`, {
