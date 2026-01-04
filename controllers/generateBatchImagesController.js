@@ -18,6 +18,7 @@ const { ensureFolderPath, getUserRootFolderName } = require('../services/imageki
 const { upsertGenerationByUserAndFolder } = require('../services/supabase/generationsService');
 const { spendCredits, checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 const { incrementUserGenerations } = require('../services/supabase/usersService');
+const { sanitizeImage } = require('../middleware/imageMetadataStripper');
 
 // Constants
 const MAX_CONCURRENT_GENERATIONS = 4;
@@ -25,6 +26,7 @@ const MAX_RETRY_ATTEMPTS = 2;
 const DEFAULT_IMAGE_COUNT = 60;
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 const SAVE_LOCALLY = process.env.SAVE_LOCALLY !== 'false';
+const STRIP_AI_METADATA = process.env.STRIP_AI_METADATA !== 'false'; // Default: true
 
 
 // Custom Errors
@@ -214,6 +216,16 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0, image
       
       result.upscaled = upscaledFileName;
       result.upscaledPath = upscaledFilePath;
+      
+      // 🔒 STRIP AI METADATA from upscaled image before upload
+      if (STRIP_AI_METADATA) {
+        try {
+          await sanitizeImage(upscaledFilePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+          console.log(`[BatchImages] Metadata stripped from: ${upscaledFileName}`);
+        } catch (err) {
+          console.error(`[BatchImages] Failed to strip metadata from ${upscaledFileName}:`, err.message);
+        }
+      }
       
       // If using ImageKit, upload ONLY the upscaled version
       if (USE_IMAGEKIT && imageKitFolder) {

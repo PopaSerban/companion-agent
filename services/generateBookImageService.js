@@ -4,6 +4,8 @@ const path = require('path');
 const { getColoringBookPreprompt } = require('../utils/coloringBookPreprompt');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
 const PATHS = require('../config/paths');
+const { sanitizeImage } = require('../middleware/imageMetadataStripper');
+const STRIP_AI_METADATA = process.env.STRIP_AI_METADATA !== 'false'; // Default: true
 
 /**
  * Generate a book image using OpenAI's image generation API and save locally
@@ -59,6 +61,16 @@ async function generateBookImage(prompt, folderPath = null, index = null, catego
         await fs.writeFile(filePath, Buffer.from(image_base64, 'base64'));
       } else {
         await fs.writeFile(filePath, imageData);
+      }
+      
+      // 🔒 STRIP AI METADATA before returning
+      if (STRIP_AI_METADATA) {
+        try {
+          await sanitizeImage(filePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+          console.log(`[BookImage] Metadata stripped from: ${fileName}`);
+        } catch (err) {
+          console.error(`[BookImage] Failed to strip metadata from ${fileName}:`, err.message);
+        }
       }
       
       return { filePath, fileName };
