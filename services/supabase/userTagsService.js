@@ -2,8 +2,9 @@ const supabase = require('./supabaseClient');
 
 /**
  * Default tags that all users should have
+ * These match the actual tags used in generation endpoints
  */
-const DEFAULT_TAGS = ['cover', 'batch', 'word-search', 'a-plus-content'];
+const DEFAULT_TAGS = ['cover', 'drawing', 'a+', 'edited'];
 
 /**
  * Get user's current tags array

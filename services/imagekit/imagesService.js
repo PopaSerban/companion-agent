@@ -112,8 +112,14 @@ async function moveImage(fileId, destinationPath) {
     throw new Error('File ID and destination path are required.');
   }
 
+  // Get the file details to retrieve the actual filePath
+  const fileDetails = await imagekit.getFileDetails(fileId);
+  if (!fileDetails || !fileDetails.filePath) {
+    throw new Error(`No file found with fileId: ${fileId}`);
+  }
+
   await imagekit.moveFile({
-    sourceFilePath: `/fileId:${fileId}`,
+    sourceFilePath: fileDetails.filePath,
     destinationPath: destinationPath,
   });
 }

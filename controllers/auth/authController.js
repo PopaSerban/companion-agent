@@ -1,6 +1,7 @@
 // controllers/auth/authController.js
 const supabase = require('../../services/supabase/supabaseClient');
 const { USER_ROLES } = require('../../models/User');
+const { DEFAULT_TAGS } = require('../../services/supabase/userTagsService');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 // POST /signup
@@ -33,7 +34,7 @@ async function signup(req, res, next) {
     const { data: userData, error: userError } = await supabase
       .from('users')
       .insert([
-        { id: authData.user.id, email, name, surname, date_of_birth: dateOfBirth, role, credits: { total: 0, lifetimeSpent: 0, lastUpdated: new Date() } }
+        { id: authData.user.id, email, name, surname, date_of_birth: dateOfBirth, role, credits: { total: 0, lifetimeSpent: 0, lastUpdated: new Date() }, tags: DEFAULT_TAGS }
       ]).select();
 
     if (userError) {

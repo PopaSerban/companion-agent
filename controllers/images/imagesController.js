@@ -1,5 +1,6 @@
 // controllers/images/imagesController.js
 const { listAllUserImages, moveImage: moveImageService, addTags: addTagsService, removeTags: removeTagsService } = require('../../services/imagekit/imagesService');
+const { addUserTags } = require('../../services/supabase/userTagsService');
 
 async function listAllImages(req, res, next) {
   try {
@@ -38,7 +39,17 @@ async function addTags(req, res, next) {
       return res.status(400).json({ error: 'File ID and an array of tags are required.' });
     }
 
+    const user = req.user;
+    if (!user || !user.id) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    // Add tags to ImageKit image
     const updatedFile = await addTagsService(fileId, tags);
+    
+    // Add tags to user's tags array in Supabase (only if not already present)
+    await addUserTags(user.id, tags);
+
     res.json(updatedFile);
   } catch (err) {
     next(err);
