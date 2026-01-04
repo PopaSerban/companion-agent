@@ -114,7 +114,9 @@ Keep analysis concise (max 200 words).`;
   }
 
   // 5. Build comprehensive prompt for nano-banana-pro/edit
-  console.log('[FAL BOOK COVER] Generating cover design prompt...');
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] GENERATING COVER DESIGN PROMPT');
+  console.log('[FAL BOOK COVER] ========================================');
   
   const promptParts = [];
   
@@ -125,24 +127,38 @@ Keep analysis concise (max 200 words).`;
   promptParts.push(`Niche: ${niche}`);
   promptParts.push(`Template: ${templateConfig.name} (${templateConfig.width}x${templateConfig.height}px @ 300 DPI)`);
   
+  console.log('[FAL BOOK COVER] Book Info:');
+  console.log(`  - Title: "${title}"`);
+  console.log(`  - Author: ${author}`);
+  console.log(`  - Niche: ${niche}`);
+  if (subtitle) console.log(`  - Subtitle: "${subtitle}"`);
+  console.log(`  - Template: ${templateConfig.name} (${templateConfig.width}x${templateConfig.height}px)`);
+  
   // Cover description
   if (coverDescription) {
     promptParts.push(`\nDesign Brief: ${coverDescription}`);
+    console.log('[FAL BOOK COVER] Design Brief:', coverDescription);
   }
   
   // Front cover objects
   if (frontObjects.length > 0) {
     promptParts.push(`\nFRONT COVER must include: ${frontObjects.join(', ')}`);
+    console.log('[FAL BOOK COVER] Front Cover Objects:', frontObjects);
   }
   
   // Back cover objects
   if (backObjects.length > 0) {
     promptParts.push(`\nBACK COVER must include: ${backObjects.join(', ')}`);
+    console.log('[FAL BOOK COVER] Back Cover Objects:', backObjects);
   }
   
   // Market insights
   if (marketAnalysis && marketAnalysis !== 'No Amazon data available. Design based on user specifications.') {
     promptParts.push(`\nMarket Analysis:\n${marketAnalysis}`);
+    console.log('[FAL BOOK COVER] Market Analysis Included: YES');
+    console.log('[FAL BOOK COVER] Analysis Preview:', marketAnalysis.substring(0, 150) + '...');
+  } else {
+    console.log('[FAL BOOK COVER] Market Analysis Included: NO (using user specs only)');
   }
   
   // Design guidelines
@@ -161,10 +177,20 @@ Keep analysis concise (max 200 words).`;
   // Reference images context
   if (referenceImages.length > 0) {
     promptParts.push(`\nReference images provided for style inspiration (${referenceImages.length} images)`);
+    console.log(`[FAL BOOK COVER] Reference Images: ${referenceImages.length} provided`);
+  } else {
+    console.log('[FAL BOOK COVER] Reference Images: None provided');
   }
 
   const finalPrompt = promptParts.join('\n');
-  console.log('[FAL BOOK COVER] Prompt generated:', finalPrompt.substring(0, 200) + '...');
+  
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] FINAL PROMPT (Full):');
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log(finalPrompt);
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log(`[FAL BOOK COVER] Prompt Length: ${finalPrompt.length} characters`);
+  console.log('[FAL BOOK COVER] ========================================');
 
   // 6. Prepare image URLs for nano-banana-pro/edit
   const imageUrls = [];
@@ -186,7 +212,21 @@ Keep analysis concise (max 200 words).`;
   console.log(`[FAL BOOK COVER] Using ${imageUrls.length} images (1 template + ${referenceImages.length} references)`);
 
   // 7. Generate cover with nano-banana-pro/edit
-  console.log('[FAL BOOK COVER] Calling fal.ai nano-banana-pro/edit...');
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] CALLING FAL.AI NANO-BANANA-PRO/EDIT');
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] Configuration:');
+  console.log(`  - Model: fal-ai/nano-banana-pro/edit`);
+  console.log(`  - Resolution: 4K (highest quality)`);
+  console.log(`  - Output Format: PNG`);
+  console.log(`  - Web Search: ENABLED`);
+  console.log(`  - Image Count: ${imageUrls.length} (1 template + ${referenceImages.length} references)`);
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] WEB SEARCH QUERY:');
+  console.log(`  Niche: "${niche}"`);
+  console.log(`  Expected Search: "Amazon ${niche} book covers"`);
+  console.log(`  Purpose: Find reference images from top-selling books in this niche`);
+  console.log('[FAL BOOK COVER] ========================================');
   
   const editResult = await editImagesWithNanoBanana({
     prompt: finalPrompt,
@@ -196,7 +236,23 @@ Keep analysis concise (max 200 words).`;
     enableWebSearch: true // Enable web search for Amazon reference images
   });
 
-  console.log('[FAL BOOK COVER] Cover generated successfully');
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] GENERATION COMPLETE');
+  console.log('[FAL BOOK COVER] ========================================');
+  console.log('[FAL BOOK COVER] Result:');
+  console.log(`  - Images Generated: ${editResult.images ? editResult.images.length : 0}`);
+  console.log(`  - Request ID: ${editResult.requestId || 'N/A'}`);
+  console.log(`  - Description: ${editResult.description || 'N/A'}`);
+  if (editResult.images && editResult.images.length > 0) {
+    editResult.images.forEach((img, idx) => {
+      console.log(`  - Image ${idx + 1}:`);
+      console.log(`    URL: ${img.url}`);
+      console.log(`    Size: ${img.width}x${img.height}px`);
+      console.log(`    Format: ${img.contentType}`);
+      if (img.fileSize) console.log(`    File Size: ${(img.fileSize / 1024 / 1024).toFixed(2)} MB`);
+    });
+  }
+  console.log('[FAL BOOK COVER] ========================================');
 
   // 8. Download and save generated covers
   const savedFilePaths = [];
