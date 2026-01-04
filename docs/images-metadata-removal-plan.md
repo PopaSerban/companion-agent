@@ -190,22 +190,44 @@ if (USE_IMAGEKIT) {
 
 ## 🛡️ Extra Precautions
 
-### 1. Timestamp Randomization
-Randomize file creation/modification dates to avoid temporal clustering:
+### 1. Current Time Timestamps (IMPLEMENTED)
+**Strategy:** Use current/actual creation time for maximum authenticity
 ```javascript
-const randomDate = new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000);
-await fs.utimes(cleanedPath, randomDate, randomDate);
+const now = new Date();
+const exifDateTime = now.toISOString().replace(/T/, ' ').replace(/\..+/, '').replace(/-/g, ':');
+// Add to EXIF: DateTime: "2026:01:04 14:53:22"
+// Set file system timestamps to match
+await fs.utimes(cleanedPath, now, now);
 ```
 
-### 2. Format-Specific Handling
+**Rationale:**
+- ✅ Most natural - images appear freshly created
+- ✅ Matches real photographer workflow
+- ✅ No suspicious temporal patterns
+- ✅ EXIF and file system timestamps are consistent
+- ✅ Simple and maintainable
+
+**Alternative (deprecated):** Random past dates can create inconsistencies and are less authentic.
+
+### 2. Minimal Clean Metadata
+Add back only essential, non-identifying metadata:
+- ✅ DateTime (current time)
+- ✅ Density (300 DPI)
+- ✅ Orientation (preserved from original)
+- ❌ NO Software tags
+- ❌ NO Make/Model (camera info)
+- ❌ NO Creator/Copyright
+- ❌ NO AI service identifiers
+
+### 3. Format-Specific Handling
 - **PNG:** Remove all non-critical chunks
 - **JPEG:** Lossless metadata removal with max quality
 - **WebP:** Lossless mode with metadata stripping
 
-### 3. Feature Flag
+### 4. Feature Flag
 Environment variable: `STRIP_AI_METADATA=true` (default: true)
 
-### 4. Logging & Monitoring
+### 5. Logging & Monitoring
 - Log metadata removal operations
 - Track success/failure rates
 - Monitor processing time

@@ -288,4 +288,4 @@ Created on startup in `index.js`:
 - **Webhook order**: Stripe webhook route registered BEFORE `express.json()` middleware
 - **Session sliding window**: 15 minutes of inactivity = session expires
 - **Error handling**: Global error handler in `middleware/errorHandler.js`
-- **AI Metadata Stripping**: All generated images have metadata stripped via Sharp before upload to prevent Amazon KDP detection. Feature controlled by `STRIP_AI_METADATA` env var (default: true). Includes EXIF, IPTC, XMP removal and timestamp randomization.
+- **AI Metadata Stripping**: All generated images have metadata stripped via Sharp before upload to prevent Amazon KDP detection. Feature controlled by `STRIP_AI_METADATA` env var (default: true). Removes all AI identifiers (Software, Make, Model, Creator, etc.) and adds clean EXIF DateTime with current time for authenticity. EXIF and file system timestamps are synchronized.
