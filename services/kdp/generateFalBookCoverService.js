@@ -35,7 +35,8 @@ async function generateFalBookCover(opts) {
     folder,
     imageKitFolder,
     tags = [],
-    referenceImages = []
+    referenceImages = [],
+    enableWebSearch = true
   } = opts;
 
   console.log(`[FAL BOOK COVER] Starting generation for: ${title} by ${author}`);
@@ -56,35 +57,31 @@ async function generateFalBookCover(opts) {
     throw new Error(`Template file not found: ${templateConfig.file}`);
   }
 
-  // 3. Scrape Amazon for niche research
-  console.log('[FAL BOOK COVER] Researching Amazon for niche insights...');
+  // 3. Scrape Amazon for niche research (only if web search enabled)
   let books = [];
   let scrapeWarning = null;
   
-  try {
-    const scrapeResult = await scrapeKdpTopBooks(niche);
-    if (scrapeResult.botDetected || scrapeResult.errorPage) {
-      scrapeWarning = scrapeResult.botDetected
-        ? 'Amazon bot detection triggered. Proceeding with user-provided data only.'
-        : 'Amazon returned error page. Proceeding with user-provided data only.';
-      console.warn(`[FAL BOOK COVER] ${scrapeWarning}`);
-    } else {
-      books = Array.isArray(scrapeResult.books) ? scrapeResult.books : [];
+  if (enableWebSearch) {
+    console.log('[FAL BOOK COVER] Web search ENABLED - Researching Amazon for niche insights...');
+    try {
+      books = await scrapeKdpTopBooks(niche);
       console.log(`[FAL BOOK COVER] Found ${books.length} books for niche analysis`);
+    } catch (err) {
+      console.warn('[FAL BOOK COVER] Amazon scraping failed:', err.message);
+      scrapeWarning = 'Amazon scraping unavailable. Generating based on user specifications.';
     }
-  } catch (err) {
-    console.error('[FAL BOOK COVER] Amazon scraping failed:', err.message);
-    scrapeWarning = 'Amazon scraping failed. Proceeding with user-provided data only.';
+  } else {
+    console.log('[FAL BOOK COVER] Web search DISABLED - Skipping Amazon research');
   }
 
-  // 4. Analyze top covers with LLM
-  console.log('[FAL BOOK COVER] Analyzing market trends...');
+  // 4. Analyze top covers with LLM (only if we have books)
   const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.3 });
   
   let marketAnalysis = '';
   let topCovers = [];
   
   if (books.length > 0) {
+    console.log('[FAL BOOK COVER] Analyzing market trends...');
     const bookDescriptions = books.slice(0, 10).map((b, i) => 
       `#${i + 1}: "${b.title}" - Image: ${b.image || 'N/A'}`
     ).join('\n');
@@ -162,17 +159,68 @@ Keep analysis concise (max 200 words).`;
   }
   
   // Design guidelines
+  const backCoverContent = backObjects.length > 0 
+    ? `\n  * Include these elements: ${backObjects.join(', ')}`
+    : '\n  * Author bio or book description\n  * Testimonials/reviews';
+  
   promptParts.push(`\nDESIGN REQUIREMENTS:
-- This is a WRAPAROUND cover: LEFT half = BACK cover, RIGHT half = FRONT cover
-- Spine in center (0.054" / 1.37mm width) - keep minimal, just a subtle divider
-- FRONT (right): Eye-catching title, author name, main imagery
-- BACK (left): Reserve 2"x1.2" blank space in LOWER RIGHT corner for barcode
-- Use the template's guide areas: white = safe zone, red = bleed area
-- Professional typography, balanced composition
-- Colors and style should match the "${niche}" genre
-- Maintain 300 DPI quality throughout
-- CMYK color mode for print
-- Ensure text is readable and properly sized`);
+⚠️ CRITICAL INSTRUCTION - READ CAREFULLY ⚠️
+This is an image EDITING task. You are given a template with guide lines and placeholder text. Your ONLY job is to COMPLETELY PAINT OVER this template with a finished book cover. The template is ONLY a canvas - you must replace EVERY SINGLE PIXEL with your design.
+
+🚫 ABSOLUTELY FORBIDDEN - DO NOT DO THESE:
+- DO NOT add presentation borders, frames, or mockup elements
+- DO NOT add shadows, drop shadows, or 3D effects around the cover
+- DO NOT add "before/after" comparisons
+- DO NOT add explanatory text, labels, or annotations
+- DO NOT leave ANY white space, margins, or padding around the design
+- DO NOT show the template guides, lines, or measurements
+- DO NOT create a "showcase" or "portfolio" style presentation
+- DO NOT add background colors or patterns outside the cover area
+- The output MUST be ONLY the book cover itself - nothing else
+
+✅ MANDATORY EDGE-TO-EDGE COVERAGE:
+- Paint from pixel 0,0 to pixel ${templateConfig.width},${templateConfig.height}
+- ZERO margins, ZERO padding, ZERO borders
+- Background imagery MUST touch all four edges
+- This is NOT a mockup - this IS the final print file
+- Every corner pixel must be part of the cover design
+- The entire canvas is the cover - use ALL of it
+
+📐 COVER STRUCTURE:
+- WRAPAROUND format: LEFT = BACK cover | CENTER = SPINE | RIGHT = FRONT cover
+- Spine width: 0.054" (minimal, subtle divider only)
+- FRONT cover (RIGHT half):
+  * Title: "${title}" (large, bold, professional typography)
+  * Author: "${author}" (clear, readable)
+  ${subtitle ? `* Subtitle: "${subtitle}"` : ''}
+  * Main imagery/graphics
+- BACK cover (LEFT half):${backCoverContent}
+  * Barcode zone: LOWER RIGHT corner, 2" × 1.2" - keep clear of text/objects, background only
+
+🗑️ TEMPLATE REMOVAL CHECKLIST:
+Remove these COMPLETELY:
+- "AUTHOR BIO" text
+- "TESTIMONIALS" text  
+- "Barcode Location & Size" text
+- "SPINE (0.054")" text
+- "BACK COVER" / "FRONT COVER" labels
+- "Print-ready Wraparound" header
+- ALL guide lines (white, red, any color)
+- ALL measurement indicators
+- ALL placeholder boxes
+- ALL instructional text
+
+✨ FINAL OUTPUT REQUIREMENTS:
+- This must look like a FINISHED, PROFESSIONAL book cover
+- Ready to send directly to printer - no editing needed
+- No presentation elements - just the pure cover design
+- Edge-to-edge artwork with no empty space
+- Professional typography matching "${niche}" genre
+- 300 DPI print quality
+- CMYK color mode
+- If you were to print this RIGHT NOW, it should look perfect
+
+Remember: You are creating the ACTUAL book cover file, not a presentation of it. The output is the product itself.`);
 
   // Reference images context
   if (referenceImages.length > 0) {
@@ -222,10 +270,16 @@ Keep analysis concise (max 200 words).`;
   console.log(`  - Web Search: ENABLED`);
   console.log(`  - Image Count: ${imageUrls.length} (1 template + ${referenceImages.length} references)`);
   console.log('[FAL BOOK COVER] ========================================');
-  console.log('[FAL BOOK COVER] WEB SEARCH QUERY:');
-  console.log(`  Niche: "${niche}"`);
-  console.log(`  Expected Search: "Amazon ${niche} book covers"`);
-  console.log(`  Purpose: Find reference images from top-selling books in this niche`);
+  console.log('[FAL BOOK COVER] WEB SEARCH STATUS:');
+  if (enableWebSearch) {
+    console.log(`  Status: ENABLED`);
+    console.log(`  Niche: "${niche}"`);
+    console.log(`  Expected Search: "Amazon ${niche} book covers"`);
+    console.log(`  Purpose: Find reference images from top-selling books in this niche`);
+  } else {
+    console.log(`  Status: DISABLED`);
+    console.log(`  Generation: Based on user specifications and reference images only`);
+  }
   console.log('[FAL BOOK COVER] ========================================');
   
   const editResult = await editImagesWithNanoBanana({
@@ -233,7 +287,7 @@ Keep analysis concise (max 200 words).`;
     imageUrls,
     resolution: '4K', // Use 4K for highest quality
     outputFormat: 'png',
-    enableWebSearch: true // Enable web search for Amazon reference images
+    enableWebSearch // Use flag from user request
   });
 
   console.log('[FAL BOOK COVER] ========================================');

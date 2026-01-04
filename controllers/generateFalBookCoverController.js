@@ -3,6 +3,7 @@ const { upsertGenerationByUserAndFolder } = require('../services/supabase/genera
 const { ensureFolderPath, getUserRootFolderName, sanitizeSegment } = require('../services/imagekit/folderService');
 const { spendCredits, checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
 const { incrementUserGenerations } = require('../services/supabase/usersService');
+const { verifyAndAddTags } = require('../services/supabase/userTagsService');
 
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
@@ -23,7 +24,8 @@ async function generateFalBookCoverController(req, res, next) {
       frontObjects,
       backObjects,
       coverDimension = '6x9',
-      folder
+      folder,
+      enableWebSearch = true
     } = req.body;
 
     // Validation
@@ -63,16 +65,20 @@ async function generateFalBookCoverController(req, res, next) {
       }
     }
 
-    // Setup ImageKit folder
+    // Setup ImageKit folder and verify tags
     const rawFolder = folder || '';
     const subFolder = rawFolder ? sanitizeSegment(rawFolder) : '';
     let absoluteImageKitFolder = null;
     
+    // Prepare tags and verify user has them
+    const imageTags = ['cover', 'fal-book-cover', coverDimension, niche.toLowerCase().replace(/\s+/g, '-')];
+    await verifyAndAddTags(userId, imageTags);
+    
     if (USE_IMAGEKIT && userId) {
       const userRoot = getUserRootFolderName({ id: userId });
       const segments = subFolder 
-        ? [userRoot, 'fal-book-covers', subFolder] 
-        : [userRoot, 'fal-book-covers'];
+        ? [userRoot, subFolder] 
+        : [userRoot];
       absoluteImageKitFolder = await ensureFolderPath(segments);
       console.log(`[FAL BOOK COVER] ImageKit folder: ${absoluteImageKitFolder}`);
     }
@@ -101,13 +107,14 @@ async function generateFalBookCoverController(req, res, next) {
       coverDimension,
       folder: subFolder,
       imageKitFolder: absoluteImageKitFolder,
-      tags: ['fal-book-cover', coverDimension, niche.toLowerCase().replace(/\s+/g, '-')],
-      referenceImages
+      tags: imageTags,
+      referenceImages,
+      enableWebSearch
     });
 
     // Deduct credits and increment generations
     try {
-      await spendCredits({ userId, amount: creditsRequired, reason: 'fal_book_cover_generation' });
+      await spendCredits({ userId, amount: creditsRequired, reason: 'image_generation' });
       await incrementUserGenerations(userId, 1);
     } catch (deductErr) {
       console.error('[FAL BOOK COVER] Failed to deduct credits:', deductErr.message);
@@ -152,8 +159,10 @@ async function generateFalBookCoverController(req, res, next) {
       niche,
       coverDimension,
       creditsSpent: creditsRequired,
-      result,
-      referenceImagesUsed: referenceImages.length
+      referenceImagesUsed: referenceImages.length,
+      imageKitUrls: result.imageKitUrls || [],
+      templateUsed: result.templateUsed,
+      dimensions: result.dimensions
     });
   } catch (error) {
     next(error);

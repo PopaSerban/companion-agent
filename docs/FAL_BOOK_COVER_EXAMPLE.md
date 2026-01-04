@@ -65,9 +65,12 @@ console.log(result);
   "coverDescription": "Modern minimalist design with warm gradient colors. Professional and inspiring aesthetic. Use clean sans-serif fonts.",
   "frontObjects": ["sunrise imagery", "mountain silhouette", "bold typography", "gold accent colors"],
   "backObjects": ["author bio section", "testimonial quotes", "QR code placeholder", "publisher logo"],
-  "folder": "self-help-series"
+  "folder": "self-help-series",
+  "enableWebSearch": false
 }
 ```
+
+**Note:** `enableWebSearch` defaults to `true` (Amazon niche research and fal.ai web search enabled). Set to `false` to generate based only on your specifications and reference images.
 
 ---
 
