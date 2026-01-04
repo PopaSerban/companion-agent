@@ -220,7 +220,8 @@ async function generateAndSaveImage(desc, folderPath, index, category = 0, image
       // 🔒 STRIP AI METADATA from upscaled image before upload
       if (STRIP_AI_METADATA) {
         try {
-          await sanitizeImage(upscaledFilePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+          // Uses current time by default - most natural and authentic
+          await sanitizeImage(upscaledFilePath);
           console.log(`[BatchImages] Metadata stripped from: ${upscaledFileName}`);
         } catch (err) {
           console.error(`[BatchImages] Failed to strip metadata from ${upscaledFileName}:`, err.message);

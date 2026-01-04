@@ -218,7 +218,8 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
       const filePath = savedFilePaths[i];
       if (filePath) {
         try {
-          await sanitizeImage(filePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+          // Uses current time by default - most natural and authentic
+          await sanitizeImage(filePath);
           console.log(`[KDP AGENT] Metadata stripped from: ${path.basename(filePath)}`);
         } catch (err) {
           console.error(`[KDP AGENT] Failed to strip metadata from ${filePath}:`, err.message);

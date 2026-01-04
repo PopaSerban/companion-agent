@@ -92,7 +92,8 @@ async function generateAPlusContentImage(options) {
     // 🔒 STRIP AI METADATA before returning
     if (STRIP_AI_METADATA) {
       try {
-        await sanitizeImage(filePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+        // Uses current time by default - most natural and authentic
+        await sanitizeImage(filePath);
         console.log(`[A+ Content] Metadata stripped from: ${fileName}`);
       } catch (err) {
         console.error(`[A+ Content] Failed to strip metadata from ${fileName}:`, err.message);

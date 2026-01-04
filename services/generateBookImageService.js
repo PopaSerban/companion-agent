@@ -66,7 +66,8 @@ async function generateBookImage(prompt, folderPath = null, index = null, catego
       // 🔒 STRIP AI METADATA before returning
       if (STRIP_AI_METADATA) {
         try {
-          await sanitizeImage(filePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+          // Uses current time by default - most natural and authentic
+          await sanitizeImage(filePath);
           console.log(`[BookImage] Metadata stripped from: ${fileName}`);
         } catch (err) {
           console.error(`[BookImage] Failed to strip metadata from ${fileName}:`, err.message);

@@ -343,7 +343,8 @@ Remember: You are creating the ACTUAL book cover file, not a presentation of it.
     console.log('[FAL BOOK COVER] Stripping AI metadata from images...');
     for (const filePath of savedFilePaths) {
       try {
-        await sanitizeImage(filePath, null, { randomizeTimestamp: true, maxDaysBack: 365 });
+        // Uses current time by default - most natural and authentic
+        await sanitizeImage(filePath);
         console.log(`[FAL BOOK COVER] Metadata stripped from: ${path.basename(filePath)}`);
       } catch (err) {
         console.error(`[FAL BOOK COVER] Failed to strip metadata from ${filePath}:`, err.message);
