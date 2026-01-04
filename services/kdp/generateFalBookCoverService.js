@@ -6,8 +6,10 @@ const path = require('path');
 const fs = require('fs/promises');
 const axios = require('axios');
 const PATHS = require('../../config/paths');
+const { sanitizeImage } = require('../../middleware/imageMetadataStripper');
 
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
+const STRIP_AI_METADATA = process.env.STRIP_AI_METADATA !== 'false'; // Default: true
 
 const TEMPLATE_DIMENSIONS = {
   '8.5x11': { width: 5256, height: 3413, name: '8.5" × 11"', file: 'template_8.5x11_upscaled.png' },
@@ -333,6 +335,20 @@ Remember: You are creating the ACTUAL book cover file, not a presentation of it.
       console.log(`[FAL BOOK COVER] Saved: ${filename}`);
     } catch (err) {
       console.error(`[FAL BOOK COVER] Failed to save image ${i}:`, err.message);
+    }
+  }
+
+  // 8.5. 🔒 STRIP AI METADATA before upload
+  if (STRIP_AI_METADATA && savedFilePaths.length > 0) {
+    console.log('[FAL BOOK COVER] Stripping AI metadata from images...');
+    for (const filePath of savedFilePaths) {
+      try {
+        // Uses current time by default - most natural and authentic
+        await sanitizeImage(filePath);
+        console.log(`[FAL BOOK COVER] Metadata stripped from: ${path.basename(filePath)}`);
+      } catch (err) {
+        console.error(`[FAL BOOK COVER] Failed to strip metadata from ${filePath}:`, err.message);
+      }
     }
   }
 

@@ -9,6 +9,8 @@ const { resizeToSquare } = require('../utils/imageProcessing');
 const { A_PLUS_CONTENT_PREPROMPT } = require('../utils/aPlusContentPrompt');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL } = require('../config');
 const PATHS = require('../config/paths');
+const { sanitizeImage } = require('../middleware/imageMetadataStripper');
+const STRIP_AI_METADATA = process.env.STRIP_AI_METADATA !== 'false'; // Default: true
 
 /**
  * Generates an A+ content marketing image for a product using OpenAI's DALL-E
@@ -86,6 +88,17 @@ async function generateAPlusContentImage(options) {
     const filePath = path.join(targetDir, fileName);
     await fs.writeFile(filePath, resultBuffer);
     console.log(`[A+ Content] OpenAI generation result saved to: ${filePath}`);
+
+    // 🔒 STRIP AI METADATA before returning
+    if (STRIP_AI_METADATA) {
+      try {
+        // Uses current time by default - most natural and authentic
+        await sanitizeImage(filePath);
+        console.log(`[A+ Content] Metadata stripped from: ${fileName}`);
+      } catch (err) {
+        console.error(`[A+ Content] Failed to strip metadata from ${fileName}:`, err.message);
+      }
+    }
 
     return {
       filePath,

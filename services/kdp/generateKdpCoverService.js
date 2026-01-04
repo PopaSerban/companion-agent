@@ -3,7 +3,9 @@ const { scrapeKdpTopBooks } = require('../../puppeteer/kdpCoverScraper');
 const { ChatOpenAI } = require('@langchain/openai');
 const { OPENAI_API_KEY, OPENAI_IMAGE_MODEL, OPENAI_MODEL } = require('../../config');
 const PATHS = require('../../config/paths');
+const { sanitizeImage } = require('../../middleware/imageMetadataStripper');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
+const STRIP_AI_METADATA = process.env.STRIP_AI_METADATA !== 'false'; // Default: true
 
 /**
  * Main service for KDP cover agent
@@ -208,6 +210,23 @@ Include: style, colors, imagery, typography, and specify correct KDP/Book Bolt d
   console.log('[KDP AGENT] All steps complete. Returning result.');
   // Only log the saved file paths, not the raw image/base64 data
   console.log('[KDP AGENT] Saved file paths:', savedFilePaths);
+  
+  // 🔒 STRIP AI METADATA before upload to prevent detection
+  if (STRIP_AI_METADATA) {
+    console.log('[KDP AGENT] Stripping AI metadata from images...');
+    for (let i = 0; i < savedFilePaths.length; i++) {
+      const filePath = savedFilePaths[i];
+      if (filePath) {
+        try {
+          // Uses current time by default - most natural and authentic
+          await sanitizeImage(filePath);
+          console.log(`[KDP AGENT] Metadata stripped from: ${path.basename(filePath)}`);
+        } catch (err) {
+          console.error(`[KDP AGENT] Failed to strip metadata from ${filePath}:`, err.message);
+        }
+      }
+    }
+  }
   
   // Optionally upload to ImageKit and collect secure URLs
   let imageKitUrls = [];
