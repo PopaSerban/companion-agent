@@ -220,6 +220,7 @@ See `.env.example` for full list. Key variables:
 | `IMAGEKIT_*` | ImageKit credentials |
 | `USE_IMAGEKIT` | Enable ImageKit uploads (true/false) |
 | `SAVE_LOCALLY` | Save generated images locally (true/false) |
+| `STRIP_AI_METADATA` | Strip AI metadata from images (default: true) |
 | `FAL_KEY` | fal.ai API key |
 | `SMTP_*` | Email configuration |
 | `FRONTEND_URL` | Frontend URL for CORS/redirects |
@@ -236,6 +237,7 @@ See `.env.example` for full list. Key variables:
 - **Password Reset**: SHA-256 hashed tokens, 10-min TTL
 - **Session Revocation**: On password change, all sessions revoked
 - **Prompt Protection**: Input sanitization middleware for AI prompts
+- **AI Metadata Stripping**: Removes all AI-generated metadata from images to prevent detection by Amazon KDP
 
 ---
 
@@ -254,9 +256,10 @@ Created on startup in `index.js`:
 1. **Generate** image via OpenAI or fal.ai
 2. **Save locally** to `.cache/` or `generated/`
 3. **Upscale** for KDP dimensions (`utils/imageProcessing.js`)
-4. **Upload** upscaled version to ImageKit (if enabled)
-5. **Persist** generation metadata to MongoDB
-6. **Delete** local files after successful upload (for covers)
+4. **🔒 Strip AI metadata** to prevent detection (`middleware/imageMetadataStripper.js`)
+5. **Upload** upscaled version to ImageKit (if enabled)
+6. **Persist** generation metadata to MongoDB
+7. **Delete** local files after successful upload (for covers)
 
 ---
 
@@ -285,3 +288,4 @@ Created on startup in `index.js`:
 - **Webhook order**: Stripe webhook route registered BEFORE `express.json()` middleware
 - **Session sliding window**: 15 minutes of inactivity = session expires
 - **Error handling**: Global error handler in `middleware/errorHandler.js`
+- **AI Metadata Stripping**: All generated images have metadata stripped via Sharp before upload to prevent Amazon KDP detection. Feature controlled by `STRIP_AI_METADATA` env var (default: true). Includes EXIF, IPTC, XMP removal and timestamp randomization.
