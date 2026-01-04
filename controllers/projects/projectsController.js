@@ -1,5 +1,6 @@
 // controllers/projects/projectsController.js
 const folderService = require('../../services/imagekit/folderService');
+const { findUserById } = require('../../services/supabase/usersService');
 
 async function createProject(req, res, next) {
   try {
@@ -38,9 +39,15 @@ async function listProjects(req, res, next) {
     const user = req.user;
     const folderTree = await folderService.getOrBuildFolderTree(user);
     const root = folderService.getUserRootFolderName(user);
+    
+    // Fetch user tags from Supabase
+    const userFromDb = await findUserById(user.id);
+    const tags = userFromDb?.tags || [];
+    
     res.json({
       root: root,
-      tree: folderTree
+      tree: folderTree,
+      tags: tags
     });
   } catch (err) {
     next(err);
