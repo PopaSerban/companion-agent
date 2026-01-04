@@ -1,0 +1,296 @@
+const { scrapeKdpTopBooks } = require('../../puppeteer/kdpCoverScraper');
+const { ChatOpenAI } = require('@langchain/openai');
+const { OPENAI_API_KEY, OPENAI_MODEL } = require('../../config');
+const { editImagesWithNanoBanana } = require('../fal/falImageService');
+const path = require('path');
+const fs = require('fs/promises');
+const axios = require('axios');
+const PATHS = require('../../config/paths');
+
+const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
+
+const TEMPLATE_DIMENSIONS = {
+  '8.5x11': { width: 5256, height: 3413, name: '8.5" × 11"', file: 'template_8.5x11_upscaled.png' },
+  '8x10': { width: 4891, height: 3075, name: '8" × 10"', file: 'template_8x10_upscaled.png' },
+  '6x9': { width: 3691, height: 2775, name: '6" × 9"', file: 'template_6x9_upscaled.png' },
+  '7x10': { width: 4291, height: 3075, name: '7" × 10"', file: 'template_7x10_upscaled.png' },
+  '5x8': { width: 3091, height: 2475, name: '5" × 8"', file: 'template_5x8_upscaled.png' }
+};
+
+/**
+ * Generate book cover using fal.ai nano-banana-pro/edit
+ * @param {Object} opts - Generation options
+ * @returns {Promise<Object>} - Generated cover result
+ */
+async function generateFalBookCover(opts) {
+  const {
+    niche,
+    author,
+    title,
+    subtitle,
+    coverDescription,
+    frontObjects = [],
+    backObjects = [],
+    coverDimension = '6x9',
+    folder,
+    imageKitFolder,
+    tags = [],
+    referenceImages = []
+  } = opts;
+
+  console.log(`[FAL BOOK COVER] Starting generation for: ${title} by ${author}`);
+  console.log(`[FAL BOOK COVER] Niche: ${niche}, Dimension: ${coverDimension}`);
+
+  // 1. Validate template dimension
+  const templateConfig = TEMPLATE_DIMENSIONS[coverDimension];
+  if (!templateConfig) {
+    throw new Error(`Invalid cover dimension: ${coverDimension}. Valid options: ${Object.keys(TEMPLATE_DIMENSIONS).join(', ')}`);
+  }
+
+  // 2. Get template image path
+  const templatePath = path.join(__dirname, '../../assets/kdp-templates/upscaled', templateConfig.file);
+  
+  try {
+    await fs.access(templatePath);
+  } catch (err) {
+    throw new Error(`Template file not found: ${templateConfig.file}`);
+  }
+
+  // 3. Scrape Amazon for niche research
+  console.log('[FAL BOOK COVER] Researching Amazon for niche insights...');
+  let books = [];
+  let scrapeWarning = null;
+  
+  try {
+    const scrapeResult = await scrapeKdpTopBooks(niche);
+    if (scrapeResult.botDetected || scrapeResult.errorPage) {
+      scrapeWarning = scrapeResult.botDetected
+        ? 'Amazon bot detection triggered. Proceeding with user-provided data only.'
+        : 'Amazon returned error page. Proceeding with user-provided data only.';
+      console.warn(`[FAL BOOK COVER] ${scrapeWarning}`);
+    } else {
+      books = Array.isArray(scrapeResult.books) ? scrapeResult.books : [];
+      console.log(`[FAL BOOK COVER] Found ${books.length} books for niche analysis`);
+    }
+  } catch (err) {
+    console.error('[FAL BOOK COVER] Amazon scraping failed:', err.message);
+    scrapeWarning = 'Amazon scraping failed. Proceeding with user-provided data only.';
+  }
+
+  // 4. Analyze top covers with LLM
+  console.log('[FAL BOOK COVER] Analyzing market trends...');
+  const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.3 });
+  
+  let marketAnalysis = '';
+  let topCovers = [];
+  
+  if (books.length > 0) {
+    const bookDescriptions = books.slice(0, 10).map((b, i) => 
+      `#${i + 1}: "${b.title}" - Image: ${b.image || 'N/A'}`
+    ).join('\n');
+
+    const analysisPrompt = `You are a book cover design analyst. Analyze these top-selling Amazon KDP books in the "${niche}" niche:
+
+${bookDescriptions}
+
+Provide:
+1. Key visual trends (colors, typography, imagery)
+2. What makes these covers successful
+3. Recommendations for standing out while fitting the niche
+
+Keep analysis concise (max 200 words).`;
+
+    try {
+      const analysisResult = await llm.invoke(analysisPrompt);
+      marketAnalysis = analysisResult.content || analysisResult.text || '';
+      topCovers = books.slice(0, 5);
+      console.log('[FAL BOOK COVER] Market analysis complete');
+    } catch (err) {
+      console.error('[FAL BOOK COVER] Analysis failed:', err.message);
+      marketAnalysis = 'Market analysis unavailable.';
+    }
+  } else {
+    marketAnalysis = 'No Amazon data available. Design based on user specifications.';
+  }
+
+  // 5. Build comprehensive prompt for nano-banana-pro/edit
+  console.log('[FAL BOOK COVER] Generating cover design prompt...');
+  
+  const promptParts = [];
+  
+  // System context
+  promptParts.push(`Create a professional, print-ready book cover design for Amazon KDP.`);
+  promptParts.push(`Book: "${title}" by ${author}`);
+  if (subtitle) promptParts.push(`Subtitle: "${subtitle}"`);
+  promptParts.push(`Niche: ${niche}`);
+  promptParts.push(`Template: ${templateConfig.name} (${templateConfig.width}x${templateConfig.height}px @ 300 DPI)`);
+  
+  // Cover description
+  if (coverDescription) {
+    promptParts.push(`\nDesign Brief: ${coverDescription}`);
+  }
+  
+  // Front cover objects
+  if (frontObjects.length > 0) {
+    promptParts.push(`\nFRONT COVER must include: ${frontObjects.join(', ')}`);
+  }
+  
+  // Back cover objects
+  if (backObjects.length > 0) {
+    promptParts.push(`\nBACK COVER must include: ${backObjects.join(', ')}`);
+  }
+  
+  // Market insights
+  if (marketAnalysis && marketAnalysis !== 'No Amazon data available. Design based on user specifications.') {
+    promptParts.push(`\nMarket Analysis:\n${marketAnalysis}`);
+  }
+  
+  // Design guidelines
+  promptParts.push(`\nDESIGN REQUIREMENTS:
+- This is a WRAPAROUND cover: LEFT half = BACK cover, RIGHT half = FRONT cover
+- Spine in center (0.054" / 1.37mm width) - keep minimal, just a subtle divider
+- FRONT (right): Eye-catching title, author name, main imagery
+- BACK (left): Reserve 2"x1.2" blank space in LOWER RIGHT corner for barcode
+- Use the template's guide areas: white = safe zone, red = bleed area
+- Professional typography, balanced composition
+- Colors and style should match the "${niche}" genre
+- Maintain 300 DPI quality throughout
+- CMYK color mode for print
+- Ensure text is readable and properly sized`);
+
+  // Reference images context
+  if (referenceImages.length > 0) {
+    promptParts.push(`\nReference images provided for style inspiration (${referenceImages.length} images)`);
+  }
+
+  const finalPrompt = promptParts.join('\n');
+  console.log('[FAL BOOK COVER] Prompt generated:', finalPrompt.substring(0, 200) + '...');
+
+  // 6. Prepare image URLs for nano-banana-pro/edit
+  const imageUrls = [];
+  
+  // Add template as base64 data URI
+  const templateBuffer = await fs.readFile(templatePath);
+  const templateBase64 = `data:image/png;base64,${templateBuffer.toString('base64')}`;
+  imageUrls.push(templateBase64);
+  
+  // Add reference images if provided
+  for (const refImg of referenceImages) {
+    if (typeof refImg === 'string' && refImg.startsWith('http')) {
+      imageUrls.push(refImg);
+    } else if (typeof refImg === 'string' && refImg.startsWith('data:')) {
+      imageUrls.push(refImg);
+    }
+  }
+
+  console.log(`[FAL BOOK COVER] Using ${imageUrls.length} images (1 template + ${referenceImages.length} references)`);
+
+  // 7. Generate cover with nano-banana-pro/edit
+  console.log('[FAL BOOK COVER] Calling fal.ai nano-banana-pro/edit...');
+  
+  const editResult = await editImagesWithNanoBanana({
+    prompt: finalPrompt,
+    imageUrls,
+    resolution: '4K', // Use 4K for highest quality
+    outputFormat: 'png',
+    enableWebSearch: true // Enable web search for Amazon reference images
+  });
+
+  console.log('[FAL BOOK COVER] Cover generated successfully');
+
+  // 8. Download and save generated covers
+  const savedFilePaths = [];
+  const images = Array.isArray(editResult.images) ? editResult.images : [];
+  
+  for (let i = 0; i < images.length; i++) {
+    const img = images[i];
+    if (!img || !img.url) continue;
+
+    try {
+      const response = await axios.get(img.url, { responseType: 'arraybuffer' });
+      const buffer = Buffer.from(response.data);
+      
+      const dir = PATHS.COVER_PHOTOS;
+      await fs.mkdir(dir, { recursive: true });
+      
+      const timestamp = Date.now();
+      const sanitizedTitle = title.replace(/[^a-z0-9]/gi, '_').substring(0, 30);
+      const filename = `fal_cover_${sanitizedTitle}_${coverDimension}_${timestamp}_${i + 1}.png`;
+      const filePath = path.join(dir, filename);
+      
+      await fs.writeFile(filePath, buffer);
+      savedFilePaths.push(filePath);
+      console.log(`[FAL BOOK COVER] Saved: ${filename}`);
+    } catch (err) {
+      console.error(`[FAL BOOK COVER] Failed to save image ${i}:`, err.message);
+    }
+  }
+
+  // 9. Upload to ImageKit if enabled
+  let imageKitUrls = [];
+  if (USE_IMAGEKIT && imageKitFolder && savedFilePaths.length > 0) {
+    try {
+      const imagekitService = require('../imagekit/imagekitService');
+      const uploadPromises = savedFilePaths.map(filePath => {
+        const fileName = path.basename(filePath);
+        return imagekitService.uploadFile(filePath, fileName, imageKitFolder, tags);
+      });
+      
+      const uploads = await Promise.all(uploadPromises);
+      imageKitUrls = uploads
+        .map(u => u && (u.url || u.filePath || u.thumbnailUrl))
+        .filter(Boolean);
+      
+      console.log(`[FAL BOOK COVER] Uploaded ${imageKitUrls.length} images to ImageKit`);
+
+      // Clean up local files after successful upload
+      try {
+        await Promise.all(
+          uploads.map((u, idx) => {
+            const p = savedFilePaths[idx];
+            if (u && p) {
+              return fs.unlink(p).catch(() => {});
+            }
+            return Promise.resolve();
+          })
+        );
+        console.log('[FAL BOOK COVER] Cleaned up local files');
+      } catch (cleanupErr) {
+        console.warn('[FAL BOOK COVER] Cleanup warning:', cleanupErr.message);
+      }
+    } catch (uploadErr) {
+      console.warn('[FAL BOOK COVER] ImageKit upload failed:', uploadErr.message);
+    }
+  }
+
+  // 10. Return result
+  const result = {
+    savedFilePaths,
+    coverPrompt: finalPrompt,
+    marketAnalysis,
+    topBooks: topCovers,
+    templateUsed: templateConfig.name,
+    dimensions: {
+      width: templateConfig.width,
+      height: templateConfig.height,
+      dpi: 300
+    },
+    falResult: {
+      description: editResult.description,
+      requestId: editResult.requestId,
+      imageCount: images.length
+    }
+  };
+
+  if (imageKitUrls.length > 0) {
+    result.imageKitUrls = imageKitUrls;
+  }
+
+  if (scrapeWarning) {
+    result.scrapeWarning = scrapeWarning;
+  }
+
+  return result;
+}
+
+module.exports = { generateFalBookCover, TEMPLATE_DIMENSIONS };

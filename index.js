@@ -8,6 +8,7 @@ const stripeWebhookRoute = require('./routes/billing/stripeWebhookRoute');
 const authRoute = require('./routes/auth/authRoute');
 const recoverRoute = require('./routes/auth/recoverRoute');
 const generateKdpCoverRoute = require('./routes/kdp/generateKdpCoverRoute');
+const generateFalBookCoverRoute = require('./routes/kdp/generateFalBookCoverRoute');
 const generateBookImageRoute = require('./routes/generateBookImageRoute');
 const generateBatchImagesRoute = require('./routes/generateBatchImagesRoute');
 const kbiBatchGeneratorRoute = require('./routes/kbiBatchGeneratorRoute');
@@ -79,6 +80,7 @@ app.use(authMiddleware);
 
 // Register protected routes
 app.use('/api', generateKdpCoverRoute);
+app.use('/api', generateFalBookCoverRoute);
 app.use('/api', generateBookImageRoute);
 app.use('/api', generateBatchImagesRoute);
 app.use('/api', kbiBatchGeneratorRoute);
