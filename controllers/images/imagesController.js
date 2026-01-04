@@ -50,7 +50,16 @@ async function addTags(req, res, next) {
     // Add tags to user's tags array in Supabase (only if not already present)
     await addUserTags(user.id, tags);
 
-    res.json(updatedFile);
+    // Return normalized response matching listAllImages format
+    res.json({
+      fileId: updatedFile.fileId,
+      name: updatedFile.name,
+      url: updatedFile.url,
+      thumbnail: updatedFile.thumbnail,
+      tags: updatedFile.tags || [],
+      createdAt: updatedFile.createdAt,
+      filePath: updatedFile.filePath
+    });
   } catch (err) {
     next(err);
   }
