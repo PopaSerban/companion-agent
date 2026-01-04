@@ -4,6 +4,7 @@ const path = require('path');
 
 /**
  * Strip ALL AI-generated metadata from images to prevent detection
+ * Then add clean, believable metadata with current timestamp
  * 
  * Removes:
  * - EXIF data (Software, Make, Model, DateTime, UserComment, etc.)
@@ -12,12 +13,20 @@ const path = require('path');
  * - PNG text chunks (tEXt, iTXt, zTXt)
  * - ICC color profiles (AI service identifiers)
  * 
+ * Adds back:
+ * - Current DateTime (natural, matches actual creation time)
+ * - Standard density (300 DPI)
+ * - Orientation (preserved from original)
+ * 
  * @param {string} inputPath - Path to original image
  * @param {string} outputPath - Path for cleaned image (optional, defaults to overwrite)
+ * @param {Object} options - Additional options
+ * @param {Date} options.creationDate - Custom creation date (default: current time)
  * @returns {Promise<string>} - Path to cleaned image
  */
-async function stripAIMetadata(inputPath, outputPath = null) {
+async function stripAIMetadata(inputPath, outputPath = null, options = {}) {
   const cleanPath = outputPath || inputPath;
+  const { creationDate = new Date() } = options;
   
   try {
     const image = sharp(inputPath);
@@ -59,22 +68,33 @@ async function stripAIMetadata(inputPath, outputPath = null) {
       console.warn(`[MetadataStripper] Unknown format: ${format}, using default settings`);
     }
     
-    // Strip ALL metadata - this is the critical step
+    // Format date for EXIF (YYYY:MM:DD HH:MM:SS)
+    const exifDateTime = creationDate.toISOString()
+      .replace(/T/, ' ')
+      .replace(/\..+/, '')
+      .replace(/-/g, ':');
+    
+    // Strip AI metadata and add clean, believable metadata
     await pipeline
       .withMetadata({
-        // Remove all metadata fields
-        exif: {},              // Empty EXIF data
+        // Add minimal, clean EXIF with current timestamp
+        exif: {
+          IFD0: {
+            DateTime: exifDateTime,
+            // No Software, Make, Model - keeps it generic
+          }
+        },
         icc: false,            // Remove ICC color profile
         iptc: false,           // Remove IPTC data
         xmp: false,            // Remove XMP data
         tiff: false,           // Remove TIFF tags
-        // Keep only essential technical data
         density: 300,          // Standard print density
         orientation: metadata.orientation || 1  // Preserve orientation only
       })
       .toFile(cleanPath);
     
     console.log(`[MetadataStripper] Successfully stripped metadata from: ${path.basename(inputPath)}`);
+    console.log(`[MetadataStripper] Added clean DateTime: ${exifDateTime}`);
     
     return cleanPath;
   } catch (error) {
@@ -88,9 +108,13 @@ async function stripAIMetadata(inputPath, outputPath = null) {
  * Useful when image is already loaded in memory
  * 
  * @param {Buffer} buffer - Image buffer
+ * @param {Object} options - Additional options
+ * @param {Date} options.creationDate - Custom creation date (default: current time)
  * @returns {Promise<Buffer>} - Cleaned image buffer
  */
-async function stripAIMetadataFromBuffer(buffer) {
+async function stripAIMetadataFromBuffer(buffer, options = {}) {
+  const { creationDate = new Date() } = options;
+  
   try {
     const image = sharp(buffer);
     const metadata = await image.metadata();
@@ -117,10 +141,20 @@ async function stripAIMetadataFromBuffer(buffer) {
       });
     }
     
-    // Strip all metadata
+    // Format date for EXIF (YYYY:MM:DD HH:MM:SS)
+    const exifDateTime = creationDate.toISOString()
+      .replace(/T/, ' ')
+      .replace(/\..+/, '')
+      .replace(/-/g, ':');
+    
+    // Strip AI metadata and add clean timestamp
     const cleanedBuffer = await pipeline
       .withMetadata({
-        exif: {},
+        exif: {
+          IFD0: {
+            DateTime: exifDateTime,
+          }
+        },
         icc: false,
         iptc: false,
         xmp: false,
@@ -131,6 +165,7 @@ async function stripAIMetadataFromBuffer(buffer) {
       .toBuffer();
     
     console.log(`[MetadataStripper] Successfully stripped metadata from buffer (${metadata.format})`);
+    console.log(`[MetadataStripper] Added clean DateTime: ${exifDateTime}`);
     
     return cleanedBuffer;
   } catch (error) {
@@ -140,9 +175,30 @@ async function stripAIMetadataFromBuffer(buffer) {
 }
 
 /**
- * Randomize file timestamps to avoid temporal clustering
- * Makes files appear older and more natural
+ * Set file system timestamps to match EXIF creation date
+ * This ensures file timestamps are consistent with image metadata
  * 
+ * @param {string} filePath - Path to file
+ * @param {Date} date - Date to set (default: current time)
+ * @returns {Promise<void>}
+ */
+async function setFileTimestamp(filePath, date = new Date()) {
+  try {
+    // Set both access time and modification time to match EXIF
+    await fs.utimes(filePath, date, date);
+    
+    console.log(`[MetadataStripper] Set file timestamp for: ${path.basename(filePath)} to ${date.toISOString()}`);
+  } catch (error) {
+    console.error(`[MetadataStripper] Error setting timestamp for ${filePath}:`, error.message);
+    // Non-critical error, don't throw
+  }
+}
+
+/**
+ * DEPRECATED: Use setFileTimestamp instead
+ * Randomize file timestamps to avoid temporal clustering
+ * 
+ * @deprecated Use current time instead for authenticity
  * @param {string} filePath - Path to file
  * @param {number} maxDaysBack - Maximum days to randomize back (default: 365)
  * @returns {Promise<void>}
@@ -165,28 +221,40 @@ async function randomizeFileTimestamp(filePath, maxDaysBack = 365) {
 
 /**
  * Complete metadata sanitization pipeline
- * Strips metadata AND randomizes timestamp
+ * Strips AI metadata and adds clean metadata with consistent timestamps
  * 
  * @param {string} inputPath - Path to original image
  * @param {string} outputPath - Path for cleaned image (optional)
  * @param {Object} options - Additional options
- * @param {boolean} options.randomizeTimestamp - Whether to randomize file timestamp (default: true)
- * @param {number} options.maxDaysBack - Max days to randomize back (default: 365)
+ * @param {Date} options.creationDate - Creation date to use (default: current time)
+ * @param {boolean} options.useCurrentTime - Use current time (default: true, recommended)
+ * @param {boolean} options.randomizeTimestamp - DEPRECATED: Use random past date (not recommended)
+ * @param {number} options.maxDaysBack - Max days to randomize back (default: 365, only if randomizeTimestamp=true)
  * @returns {Promise<string>} - Path to sanitized image
  */
 async function sanitizeImage(inputPath, outputPath = null, options = {}) {
   const {
-    randomizeTimestamp = true,
+    creationDate = new Date(),
+    useCurrentTime = true,
+    randomizeTimestamp = false,
     maxDaysBack = 365
   } = options;
   
-  // Strip metadata
-  const cleanPath = await stripAIMetadata(inputPath, outputPath);
+  // Determine which date to use
+  let dateToUse = creationDate;
   
-  // Randomize timestamp if enabled
-  if (randomizeTimestamp) {
-    await randomizeFileTimestamp(cleanPath, maxDaysBack);
+  if (randomizeTimestamp && !useCurrentTime) {
+    // DEPRECATED: Random past date (kept for backward compatibility)
+    const randomMs = Math.random() * maxDaysBack * 24 * 60 * 60 * 1000;
+    dateToUse = new Date(Date.now() - randomMs);
+    console.warn('[MetadataStripper] Using randomized timestamp (deprecated). Consider using current time instead.');
   }
+  
+  // Strip AI metadata and add clean metadata with chosen date
+  const cleanPath = await stripAIMetadata(inputPath, outputPath, { creationDate: dateToUse });
+  
+  // Set file system timestamp to match EXIF
+  await setFileTimestamp(cleanPath, dateToUse);
   
   return cleanPath;
 }
@@ -232,7 +300,8 @@ async function verifyMetadataRemoval(imagePath) {
 module.exports = {
   stripAIMetadata,
   stripAIMetadataFromBuffer,
-  randomizeFileTimestamp,
+  setFileTimestamp,
+  randomizeFileTimestamp, // Deprecated, kept for backward compatibility
   sanitizeImage,
   verifyMetadataRemoval
 };
