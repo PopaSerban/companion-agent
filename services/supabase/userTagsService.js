@@ -16,7 +16,7 @@ async function getUserTags(userId) {
     .from('users')
     .select('tags')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error('[USER TAGS] Failed to fetch user tags:', error.message);
@@ -80,7 +80,7 @@ async function initializeUserTags(userId) {
     .from('users')
     .select('tags')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error('[USER TAGS] Failed to check user tags:', error.message);

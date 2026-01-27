@@ -37,7 +37,7 @@ async function getMe(req, res, next) {
 
     console.log('[userProfile.getMe] userId', { userId });
     const user = await findUserById(userId);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user) return res.status(401).json({ error: 'User not found' });
 
     return res.status(200).json(sanitizeUser(user));
   } catch (err) {

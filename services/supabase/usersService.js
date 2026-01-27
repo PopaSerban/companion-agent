@@ -8,7 +8,7 @@ async function findUserById(userId) {
     .from('users')
     .select('*')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
   if (error) {
     console.error('[usersService.findUserById] Error:', error.message);
     return null;
@@ -22,7 +22,7 @@ async function findUserByEmail(email) {
     .from('users')
     .select('*')
     .eq('email', email)
-    .single();
+    .maybeSingle();
   if (error) {
     console.error('[usersService.findUserByEmail] Error:', error.message);
     return null;
@@ -36,7 +36,7 @@ async function findUserByStripeCustomerId(stripeCustomerId) {
     .from('users')
     .select('*')
     .eq('stripe_customer_id', stripeCustomerId)
-    .single();
+    .maybeSingle();
   if (error) {
     console.error('[usersService.findUserByStripeCustomerId] Error:', error.message);
     return null;
@@ -50,7 +50,7 @@ async function getProfileById(userId) {
     .from('users')
     .select('id, folder_tree')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error('[usersService.getProfileById] Error:', error.message);
@@ -90,7 +90,7 @@ async function incrementUserGenerations(userId, count = 1) {
       .from('users')
       .select('generation_stats')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
     
     if (fetchError) {
       console.error('[usersService.incrementUserGenerations] Fetch user failed:', fetchError.message);

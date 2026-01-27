@@ -26,7 +26,7 @@ async function createSubscriptionCheckout(req, res, next) {
     const userId = req.user.id;
     const user = await findUserById(userId);
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: 'User not found' });
     }
 
     const currentStatus = user.subscription && user.subscription.status;
@@ -100,7 +100,7 @@ async function updateSubscriptionPlan(req, res, next) {
     const userId = req.user.id;
     const user = await findUserById(userId);
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: 'User not found' });
     }
 
     const customerId = await getOrCreateStripeCustomerForUser(userId);
@@ -225,7 +225,7 @@ async function cancelSubscription(req, res, next) {
     const userId = req.user.id;
     const user = await findUserById(userId);
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: 'User not found' });
     }
 
     const stripe = getStripeClient();

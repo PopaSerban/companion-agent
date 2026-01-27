@@ -14,7 +14,7 @@ async function upsertGenerationByUserAndFolder(generationDoc) {
     .select('*')
     .eq('user_id', userId)
     .eq('folder_path', folderPath)
-    .single();
+    .maybeSingle();
 
   if (fetchError && fetchError.code !== 'PGRST116') { // PGRST116: 'Not a single row was returned'
     console.error('Error fetching generation:', fetchError.message);
@@ -84,7 +84,7 @@ async function getGenerationById(id) {
     .from('generations')
     .select('*')
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error('Error getting generation by id:', error.message);
