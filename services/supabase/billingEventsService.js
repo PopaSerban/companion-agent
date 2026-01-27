@@ -6,7 +6,7 @@ async function findBillingEventById(stripeEventId) {
     .from('billing_events')
     .select('*')
     .eq('stripe_event_id', stripeEventId)
-    .single();
+    .maybeSingle();
 
   if (error && error.code !== 'PGRST116') { // Ignore 'Not a single row' error
     console.error('Error finding billing event:', error.message);

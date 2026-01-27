@@ -54,7 +54,7 @@ async function checkCredits({ userId, amount }) {
     .from('users')
     .select('credits')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error('Error checking credits:', error.message);

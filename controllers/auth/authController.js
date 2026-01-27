@@ -111,7 +111,7 @@ async function login(req, res, next) {
         .from('users')
         .select('id, role')
         .eq('id', data.user.id)
-        .single();
+        .maybeSingle();
 
     if (userError) {
         return res.status(500).json({ error: userError.message });

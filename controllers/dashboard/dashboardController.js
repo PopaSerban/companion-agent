@@ -10,7 +10,7 @@ async function getDashboard(req, res, next) {
 
     const dashboardData = await getDashboardData(userId);
     if (!dashboardData) {
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(401).json({ error: 'User not found' });
     }
 
     res.json(dashboardData);
