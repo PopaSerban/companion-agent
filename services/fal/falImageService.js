@@ -122,4 +122,60 @@ async function editImagesWithNanoBanana(input = {}) {
   });
 }
 
-module.exports = { generateFalImage, editImagesWithNanoBanana };
+async function generateImageWithNanoBanana(input = {}) {
+  const {
+    prompt,
+    aspectRatio = '1:1',
+    resolution = '1K',
+    outputFormat = 'png',
+    numImages = 1,
+  } = input;
+
+  if (!prompt || typeof prompt !== 'string') {
+    throw new Error('prompt is required and must be a string');
+  }
+
+  return limiter.schedule(async () => {
+    try {
+      const result = await fal.subscribe('fal-ai/nano-banana-pro', {
+        input: {
+          prompt,
+          aspect_ratio: aspectRatio,
+          resolution,
+          output_format: outputFormat,
+          num_images: numImages,
+        },
+        logs: false,
+        onQueueUpdate: (update) => {
+          if (update.position !== undefined) {
+            console.log(`[fal.ai nano-banana] Queue position: ${update.position}`);
+          }
+        },
+      });
+
+      if (!result.images || result.images.length === 0) {
+        throw new Error('No image returned from fal.ai nano-banana-pro');
+      }
+
+      const images = result.images.map((img) => ({
+        url: img.url,
+        contentType: img.content_type || 'image/png',
+        fileName: img.file_name || null,
+        width: img.width || null,
+        height: img.height || null,
+        fileSize: img.file_size || null,
+      }));
+
+      return {
+        images,
+        description: result.description || null,
+        requestId: result.requestId || result.request_id || null,
+      };
+    } catch (error) {
+      console.error('[fal.ai nano-banana] Generation error:', error);
+      throw new Error(`fal.ai nano-banana generation failed: ${error.message}`);
+    }
+  });
+}
+
+module.exports = { generateFalImage, editImagesWithNanoBanana, generateImageWithNanoBanana };
