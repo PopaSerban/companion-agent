@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeInterior, PuzzleError, type PrintSettings } from '../src/index.ts';
+import { makeInterior, PuzzleError, titleTextSchema, type PrintSettings } from '../src/index.ts';
 
 const settings: PrintSettings = {
   kind: 'word-search', author: 'Sample Author', puzzles: 24, wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '6x9', paper: 'white', seed: 1,
@@ -20,10 +20,11 @@ test('names the puzzle that cannot be made', async () => {
   await assert.rejects(makeInterior(settings, text, broken), (error) => error instanceof PuzzleError && error.puzzleIndex === 3);
 });
 
-test('reports each finished puzzle', async () => {
+test('needs no subtitle, and reports each finished puzzle', async () => {
   const { wordsPerPuzzle, gridSize, ...common } = settings;
   const progress: number[][] = [];
   const onProgress = (...step: number[]) => progress.push(step);
-  await makeInterior({ ...common, kind: 'maze' }, text, [], { onProgress });
+  const { checks } = await makeInterior({ ...common, kind: 'maze' }, titleTextSchema.parse({ title: 'My Mazes' }), [], { onProgress });
+  assert.ok(checks.every(({ passed }) => passed));
   assert.deepEqual([progress.length, progress[0], progress.at(-1)], [24, [1, 24], [24, 24]]);
 });

@@ -45,17 +45,15 @@ export const bookSettingsSchema = z.discriminatedUnion('kind', [
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
 
-const titleText = {
-  title: z.string().trim().min(3).max(80),
-  subtitle: z.string().trim().min(3).max(120),
-};
-const coverText = { ...titleText, backCoverText: z.string().trim().min(40).max(600) };
-const fitsTitleLimit = ({ title, subtitle }: { title: string; subtitle: string }) =>
+const title = z.string().trim().min(3).max(80);
+const subtitle = z.string().trim().min(3).max(120);
+const coverText = { title, subtitle, backCoverText: z.string().trim().min(40).max(600) };
+const fitsTitleLimit = ({ title, subtitle = '' }: { title: string; subtitle?: string | undefined }) =>
   title.length + subtitle.length <= MAX_TITLE_LENGTH;
 const titleLimit = { message: `Title and subtitle together must stay under ${MAX_TITLE_LENGTH + 1} characters.` };
 
-/** The words on the title page. */
-export const titleTextSchema = z.strictObject(titleText).refine(fitsTitleLimit, titleLimit);
+/** The words on the title page. KDP needs no subtitle. */
+export const titleTextSchema = z.strictObject({ title, subtitle: subtitle.optional() }).refine(fitsTitleLimit, titleLimit);
 export type TitleText = z.infer<typeof titleTextSchema>;
 
 /** The words on the cover. */
