@@ -1,20 +1,22 @@
 ---
-name: word-search-book
-description: Builds a print-ready word search book for Amazon KDP, with interior, cover and check report. Use when someone asks for a word search book, or wants to continue, rebuild or check one.
+name: puzzle-book
+description: Builds a print-ready word search, sudoku or maze book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
 ---
 
-# Word search book
+# Puzzle book
 
 The tool in `book-agent/` does the work. Run its commands from that folder, and run `npm ci` first if `node_modules` is missing.
 
-1. Settle the theme and the author name. Both must come from the person. Use the defaults for everything else unless they ask: adults, 60 puzzles, 18 words each, 8.5 x 11 inches, white paper.
+1. Settle the theme and the author name. Both must come from the person. Use the defaults for everything else unless they ask: adults, 60 puzzles, 18 words in each word search, 8.5 x 11 inches, white paper.
 2. Pick a short name with hyphens and create the book:
 
    ```bash
    node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
    ```
 
-3. Build it. This takes roughly 10 minutes for 60 puzzles, so run it in the background:
+   Add `--kind sudoku` or `--kind maze` for those books.
+
+3. Build it. Sixty word searches take roughly 10 minutes, so run it in the background. Sudoku and maze books take about a minute:
 
    ```bash
    node src/cli.ts build garden-birds

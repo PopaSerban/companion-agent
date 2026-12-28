@@ -1,0 +1,22 @@
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+export type PuzzleKind = 'word-search' | 'sudoku' | 'maze';
+
+/** What each difficulty means. The how-to page and the web app show the same words. */
+export const DIFFICULTY_TEXT: Record<PuzzleKind, Record<Difficulty, string>> = {
+  'word-search': {
+    easy: 'Words run across and down.',
+    medium: 'Words run across, down and diagonally.',
+    hard: 'Words run in every direction, including backwards.',
+  },
+  sudoku: {
+    easy: 'Many digits are given. Each next digit is easy to spot.',
+    medium: 'Fewer digits are given. Rule out digits to find the next one.',
+    hard: 'Few digits are given. Write down candidates and look for pairs.',
+  },
+  maze: {
+    easy: 'Small mazes with wide paths.',
+    medium: 'Medium mazes with more dead ends.',
+    hard: 'Large mazes with narrow paths and many dead ends.',
+  },
+};

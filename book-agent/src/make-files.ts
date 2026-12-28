@@ -1,38 +1,63 @@
-import type { CoverText, PrintSettings, PuzzleWords, TitleText } from './book.ts';
+import type { CoverText, PrintSettings, PuzzleWords, TitleText, WordSearchSettings } from './book.ts';
 import { drawCover } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
+import { mazePages } from './pdf/puzzles/maze.ts';
+import type { PuzzlePages } from './pdf/puzzles/pages.ts';
+import { sudokuPages } from './pdf/puzzles/sudoku.ts';
+import { wordSearchPages } from './pdf/puzzles/word-search.ts';
 import { checkCover, checkInterior, type Check } from './preflight/check.ts';
 import { readPdf } from './preflight/read-pdf.ts';
 import { forPuzzle } from './puzzles/error.ts';
+import { createMaze, MAZE_SIZES } from './puzzles/maze.ts';
+import { createSudoku } from './puzzles/sudoku.ts';
 import { createWordSearch } from './puzzles/word-search.ts';
 
 export type PrintFile = { pdf: Uint8Array; checks: Check[] };
 
-/** Draws the inside of the book and checks it against the KDP rules. The same input always gives the same pages. */
+/** More than the most puzzles in a book, so books with different seeds share no puzzle. */
+const SEEDS_PER_BOOK = 1000;
+
+/**
+ * Draws the inside of the book and checks it against the KDP rules. The same input
+ * always gives the same pages. Only word searches need word lists.
+ */
 export async function makeInterior(
-  settings: PrintSettings, text: TitleText, words: readonly PuzzleWords[],
+  settings: PrintSettings, text: TitleText, words: readonly PuzzleWords[] = [],
 ): Promise<PrintFile & { pageCount: number }> {
-  if (words.length !== settings.puzzles) {
-    throw new Error(`The settings ask for ${settings.puzzles} puzzles, but there are ${words.length} word lists.`);
-  }
-  const puzzles = words.map(({ title, words: list }, index) => ({
-    title,
-    puzzle: forPuzzle(index, () => createPuzzle(settings, list, index)),
-  }));
-  const pdf = await drawInterior(settings, text, puzzles);
+  const pdf = await drawInterior(settings, text, createPages(settings, words));
   const file = await readPdf(pdf);
   return { pdf, pageCount: file.pages.length, checks: checkInterior(file, settings, text) };
-}
-
-/** A list may be shorter than the settings say, but a longer one could break the page layout. */
-function createPuzzle({ wordsPerPuzzle, gridSize, difficulty, seed }: PrintSettings, words: readonly string[], index: number) {
-  if (words.length === 0) throw new Error('This puzzle has no words.');
-  if (words.length > wordsPerPuzzle) throw new Error(`This puzzle has ${words.length} words. The limit is ${wordsPerPuzzle}.`);
-  return createWordSearch({ words, size: gridSize, difficulty, seed: seed + index });
 }
 
 /** Draws the cover for a finished interior, whose page count decides the width of the spine. */
 export async function makeCover(settings: PrintSettings, text: CoverText, pageCount: number): Promise<PrintFile> {
   const pdf = await drawCover(settings, text, pageCount);
   return { pdf, checks: checkCover(await readPdf(pdf), settings, text, pageCount) };
+}
+
+function createPages(settings: PrintSettings, words: readonly PuzzleWords[]): PuzzlePages {
+  if (settings.kind === 'word-search') return wordSearchPages(settings, createWordSearches(settings, words));
+
+  const { puzzles, difficulty, seed } = settings;
+  const createAll = <T>(create: (seed: number) => T): T[] =>
+    Array.from({ length: puzzles }, (_, index) => create(seed * SEEDS_PER_BOOK + index));
+  return settings.kind === 'sudoku'
+    ? sudokuPages(settings, createAll((puzzleSeed) => createSudoku({ difficulty, seed: puzzleSeed })))
+    : mazePages(settings, createAll((puzzleSeed) => createMaze({ size: MAZE_SIZES[difficulty], seed: puzzleSeed })));
+}
+
+/** A list may be shorter than the settings say, but a longer one could break the page layout. */
+function createWordSearches(
+  { puzzles, wordsPerPuzzle, gridSize, difficulty, seed }: WordSearchSettings, lists: readonly PuzzleWords[],
+): { title: string; puzzle: ReturnType<typeof createWordSearch> }[] {
+  if (lists.length !== puzzles) {
+    throw new Error(`The settings ask for ${puzzles} puzzles, but there are ${lists.length} word lists.`);
+  }
+  return lists.map(({ title, words }, index) =>
+    forPuzzle(index, () => {
+      if (words.length === 0) throw new Error('This puzzle has no words.');
+      if (words.length > wordsPerPuzzle) throw new Error(`This puzzle has ${words.length} words. The limit is ${wordsPerPuzzle}.`);
+      return { title, puzzle: createWordSearch({ words, size: gridSize, difficulty, seed: seed + index }) };
+    }),
+  );
 }

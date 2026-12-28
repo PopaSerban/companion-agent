@@ -25,6 +25,12 @@ const keepMessagesForTheApp: Plugin = {
   },
 };
 
+/** The licenses of what the bundle contains ask for their text to travel with it. */
+const BUNDLED_LICENSES = [
+  '@cantoo/pdf-lib/LICENSE.md', 'fontkit/LICENSE', 'pdfjs-dist/LICENSE', 'sudoku-core/LICENSE', 'naughty-words/LICENSE',
+  '@expo-google-fonts/atkinson-hyperlegible/LICENSE_FONT',
+];
+
 const { version } = JSON.parse(await readFile(`${root}package.json`, 'utf8')) as { version: string };
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
@@ -57,4 +63,8 @@ const manifest = {
   dependencies: { zod: '^4.1.12' },
 };
 await writeFile(`${output}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+const notices = await Promise.all(
+  BUNDLED_LICENSES.map(async (file) => `== ${file} ==\n\n${await readFile(`${root}node_modules/${file}`, 'utf8')}`),
+);
+await writeFile(`${output}/THIRD_PARTY_NOTICES.txt`, notices.join('\n\n'));
 run('npm', ['pack', '--pack-destination', '..'], output);

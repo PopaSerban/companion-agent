@@ -3,10 +3,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import type { BookSettings } from '../src/book.ts';
+import type { WordSearchBook } from '../src/book.ts';
 import { buildBook } from '../src/build.ts';
 import type { AskClaude } from '../src/claude.ts';
 import { drawInterior } from '../src/pdf/interior.ts';
+import { wordSearchPages } from '../src/pdf/puzzles/word-search.ts';
 import { checkInterior } from '../src/preflight/check.ts';
 import { readPdf } from '../src/preflight/read-pdf.ts';
 import { createWordSearch } from '../src/puzzles/word-search.ts';
@@ -14,8 +15,8 @@ import { createRandom, pick } from '../src/random.ts';
 import { BookFolder } from '../src/run/book-folder.ts';
 import { writeWords } from '../src/words/write.ts';
 
-const settings: BookSettings = {
-  slug: 'test-book', theme: 'garden birds', audience: 'adults', author: 'Sample Author', puzzles: 70,
+const settings: WordSearchBook = {
+  kind: 'word-search', slug: 'test-book', theme: 'garden birds', audience: 'adults', author: 'Sample Author', puzzles: 70,
   wordsPerPuzzle: 12, gridSize: 15, difficulty: 'medium', trim: '8.5x11', paper: 'cream', seed: 1,
 };
 const plan = {
@@ -61,7 +62,7 @@ test('builds a book that passes every KDP check, and a second build asks Claude 
 test('preflight catches a file made for another trim size', async () => {
   const words = Array.from({ length: 12 }, makeWord);
   const puzzle = createWordSearch({ words, size: 15, difficulty: 'easy', seed: 1 });
-  const bytes = await drawInterior({ ...settings, puzzles: 1 }, plan, [{ title: 'One', puzzle }]);
+  const bytes = await drawInterior({ ...settings, puzzles: 1 }, plan, wordSearchPages(settings, [{ title: 'One', puzzle }]));
   const failed = checkInterior(await readPdf(bytes), { ...settings, trim: '6x9' }, plan).filter(({ passed }) => !passed);
   assert.deepEqual(failed.map(({ name }) => name), ['Page count', 'Page size', 'Margins']);
   assert.deepEqual(failed.at(-1)?.pages, [1, 2, 3, 4]);
@@ -91,4 +92,20 @@ test('stops with a clear message when words run out', async () => {
     /"Theme 1" has 4 of 12.*Widen the scope/,
   );
   assert.equal(calls.filter((role) => role === 'write').length, 4);
+});
+
+test('builds sudoku and maze books, and asks Claude only for the cover text', async () => {
+  for (const kind of ['sudoku', 'maze'] as const) {
+    const { wordsPerPuzzle, gridSize, ...common } = settings;
+    const folder = new BookFolder(root, kind);
+    await folder.create({ ...common, kind, slug: kind, trim: '6x9' });
+    const roles: string[] = [];
+    const ask: AskClaude = async ({ role, schema }) => {
+      roles.push(role);
+      const { puzzleThemes, ...cover } = plan;
+      return schema.parse(cover);
+    };
+    assert.deepEqual(await buildBook(folder, ask, () => {}), { pageCount: 90, failedChecks: [] });
+    assert.deepEqual(roles, ['plan']);
+  }
 });

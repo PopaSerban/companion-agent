@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createWordSearch, findOccurrences, type Difficulty } from '../src/puzzles/word-search.ts';
+import type { Difficulty } from '../src/puzzles/difficulty.ts';
+import { createWordSearch, findOccurrences } from '../src/puzzles/word-search.ts';
 import { BLOCKED_IN_GRID } from '../src/words/blocked.ts';
 import { readsEitherWay, toLetters } from '../src/words/letters.ts';
 
