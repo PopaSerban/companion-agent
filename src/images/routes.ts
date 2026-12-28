@@ -4,11 +4,12 @@ import { HttpError } from '../http/errors.ts';
 import type { JobView, Queue } from '../jobs/queue.ts';
 import { answerWithJob } from '../jobs/routes.ts';
 import { APlusContent, A_PLUS_CREDITS } from './aPlusContent.ts';
+import { BACKGROUND_CREDITS, withoutWebp, type BackgroundRequest } from './backgrounds.ts';
 import { COLORING_PAGES, ColoringPages, type ColoringPagesResult } from './coloringPages.ts';
 import { COVER_CREDITS, CoverForm, coverPixels, type CoverRequest } from './covers.ts';
 import { EditForm, editCredits, type EditRequest } from './edits.ts';
 import type { ImageModel } from './imageModel.ts';
-import { A_PLUS_CONTENT, BOOK_COVER, IMAGE_EDIT } from './recipes.ts';
+import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, BOOK_COVER, IMAGE_EDIT } from './recipes.ts';
 import type { PictureResult } from './singlePicture.ts';
 import { preparePicture, readPictures } from './uploads.ts';
 
@@ -78,6 +79,18 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
     const request: EditRequest = { ...form, imageUrls: await lendPictures(req, credits) };
     if (request.imageUrls.length === 0) throw new HttpError(400, 'no_picture', 'Add at least one picture.');
     await answerWithJob(queue, req, res, { kind: IMAGE_EDIT, request, credits }, (job) => editAnswer(userOf(req).id, request, job));
+  });
+
+  router.post('/api/remove-background', readPictures('picture', { files: 1, mb: 15 }), async (req, res) => {
+    const [file] = req.files as Express.Multer.File[];
+    if (!file) throw new HttpError(400, 'no_picture', 'Add a picture.');
+    await queue.checkCredits(userOf(req).id, BACKGROUND_CREDITS);
+    const { data, type } = await withoutWebp(await preparePicture(file));
+    const request: BackgroundRequest = { imageUrl: await model.lend(data, type) };
+    await answerWithJob(queue, req, res, { kind: BACKGROUND_REMOVAL, request, credits: BACKGROUND_CREDITS }, ({ id, result }) => {
+      const { url, fileId } = (result as PictureResult).file;
+      return { requestId: id, picture: { url, fileId } };
+    });
   });
 
   router.post('/api/generate-fal-book-cover', readPictures('referenceImages'), async (req, res) => {

@@ -12,8 +12,7 @@ import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
 import type { APlusRequest } from '../src/images/aPlusContent.ts';
 import { CoverForm, toPrintCover } from '../src/images/covers.ts';
-import { checkBackground } from '../src/images/edits.ts';
-import { aPlusRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
+import { aPlusRecipe, backgroundRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
 import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
 import { preparePicture } from '../src/images/uploads.ts';
 import type { Job } from '../src/jobs/jobStore.ts';
@@ -178,21 +177,28 @@ async function make<Request>(recipe: PictureRecipe<Request>, request: Request, r
 
 test('an edited picture lands in the gallery of its owner', async () => {
   const imageUrls = ['https://fal.example.com/a'];
-  const edited = await make(editRecipe, { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, background: 'auto', imageUrls }, 3);
+  const edited = await make(editRecipe, { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, imageUrls }, 3);
   assert.deepEqual([edited.creditsUsed, edited.path], [3, '/u_ana/edited.webp']);
   assert.deepEqual(edited.order.input.image_urls, imageUrls);
 });
 
-test('a transparent background is ordered as png, and one that is still there costs nothing', async () => {
-  assert.equal((await edit({ background: 'transparent', outputFormat: 'jpeg' })).status, 400);
-  const request = { prompt: 'cut out', resolution: '2K', outputFormat: 'png', enableWebSearch: false, background: 'transparent', imageUrls: [] } as const;
-  const { input } = editRecipe.order({ ...request, prompt: 'keep the background', imageUrls: [] });
-  assert.equal(input.background, 'transparent');
-  assert.match(String(input.prompt), /^Remove the background/);
-  // The stand-in model answers with a picture without any transparency.
-  await assert.rejects(make(editRecipe, { ...request, imageUrls: [] }, 3), { code: 'background_kept' });
-  const clear = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#0000' } }).png().toBuffer();
-  assert.equal(await checkBackground(clear, request), clear);
+test('removing a background costs one credit, and WebP is sent as PNG', async () => {
+  const file = { fileId: 'f', url: 'https://images.example.com/cut.png', thumbnailUrl: 'https://images.example.com/small.png' };
+  starting([200, { id: 'job', status: 'succeeded', result: { fileName: 'no_background.png', file }, error: null }]);
+  const send = async (picture?: Buffer) => {
+    const body = new FormData();
+    if (picture) body.append('picture', new Blob([new Uint8Array(picture)], { type: 'image/webp' }), 'cat.webp');
+    const response = await fetch(`${api}/api/remove-background`, { method: 'POST', body, headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
+    return { status: response.status, body: (await response.json()) as any };
+  };
+  const answer = await send(await sharp(await pixel()).webp().toBuffer());
+  assert.deepEqual([answer.status, answer.body.picture.url], [200, file.url]);
+  const sent = supabase.requests.find(({ path }) => path === '/rest/v1/rpc/start_job')?.body;
+  assert.deepEqual([sent.p_kind, sent.p_credits, sent.p_request.imageUrl], ['background_removal', 1, 'https://fal.example.com/image/png']);
+  assert.equal((await send()).status, 400);
+
+  const cut = await make(backgroundRecipe, { imageUrl: 'https://fal.example.com/a' }, 1);
+  assert.deepEqual([cut.creditsUsed, cut.path, cut.order.endpoint], [1, '/u_ana/no_background.png', 'pixelcut/background-removal']);
 });
 
 const coverFields = { title: 'Cozy "Cats"', author: 'Ana Pop', niche: 'cats', coverDescription: '', coverDimension: '8.5x11', frontObjects: '["a cat, asleep","a lamp"]', backObjects: '[]', folderName: 'My Cats' };

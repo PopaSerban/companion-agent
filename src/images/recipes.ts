@@ -1,16 +1,24 @@
 import { aPlusOrder, type APlusRequest } from './aPlusContent.ts';
+import { backgroundOrder, type BackgroundRequest } from './backgrounds.ts';
 import { coverOrder, toPrintCover, type CoverRequest } from './covers.ts';
-import { checkBackground, editOrder, type EditRequest } from './edits.ts';
+import { editOrder, type EditRequest } from './edits.ts';
 import type { PictureRecipe } from './singlePicture.ts';
 
 export const IMAGE_EDIT = 'image_edit';
+export const BACKGROUND_REMOVAL = 'background_removal';
 export const BOOK_COVER = 'book_cover';
 export const A_PLUS_CONTENT = 'a_plus_content';
 
 export const editRecipe: PictureRecipe<EditRequest> = {
   order: editOrder,
-  finish: checkBackground,
   fileName: ({ outputFormat }) => `edited.${outputFormat === 'jpeg' ? 'jpg' : outputFormat}`,
+  folder: () => [],
+  tags: ['edited'],
+};
+
+export const backgroundRecipe: PictureRecipe<BackgroundRequest> = {
+  order: backgroundOrder,
+  fileName: () => 'no_background.png',
   folder: () => [],
   tags: ['edited'],
 };
