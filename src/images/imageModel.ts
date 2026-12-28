@@ -1,5 +1,6 @@
-import { createFalClient } from '@fal-ai/client';
+import { ApiError, createFalClient, type FalClient } from '@fal-ai/client';
 import { z } from 'zod';
+import { HttpError } from '../http/errors.ts';
 import type { Audience } from './prompts.ts';
 
 export type ImageOrder = { endpoint: string; input: Record<string, unknown> };
@@ -7,6 +8,8 @@ export type ImageOrder = { endpoint: string; input: Record<string, unknown> };
 /** Draws pictures. Tests replace it, because every picture costs money. */
 export interface ImageModel {
   draw(order: ImageOrder, signal: AbortSignal): Promise<Buffer>;
+  /** Puts a picture where the model can read it, for one day. Gives back its link. */
+  lend(picture: Buffer, type: string): Promise<string>;
 }
 
 /**
@@ -26,20 +29,32 @@ export function coloringPageOrder(audience: Audience, prompt: string): ImageOrde
 const Result = z.object({ images: z.array(z.object({ url: z.string().url().startsWith('https://') })).min(1) });
 const LONGEST_WAIT_MS = 10 * 60_000;
 
+function explainRefusal(error: unknown): never {
+  if (error instanceof ApiError && error.status === 422) {
+    throw new HttpError(422, 'picture_refused', 'The image model refused this. Try other words or another picture. Your credits are back.');
+  }
+  throw error;
+}
+
 export class FalImageModel implements ImageModel {
-  private readonly queue: ReturnType<typeof createFalClient>['queue'];
+  private readonly fal: FalClient;
 
   constructor(credentials: string) {
-    this.queue = createFalClient({ credentials }).queue;
+    this.fal = createFalClient({ credentials });
   }
 
   async draw({ endpoint, input }: ImageOrder, signal: AbortSignal): Promise<Buffer> {
-    const { request_id: requestId } = await this.queue.submit(endpoint, { input, abortSignal: signal });
-    await this.queue.subscribeToStatus(endpoint, { requestId, pollInterval: 3_000, timeout: LONGEST_WAIT_MS, abortSignal: signal });
-    const { data } = await this.queue.result(endpoint, { requestId, abortSignal: signal });
+    const { queue } = this.fal;
+    const { request_id: requestId } = await queue.submit(endpoint, { input, abortSignal: signal });
+    await queue.subscribeToStatus(endpoint, { requestId, pollInterval: 3_000, timeout: LONGEST_WAIT_MS, abortSignal: signal });
+    const { data } = await queue.result(endpoint, { requestId, abortSignal: signal }).catch(explainRefusal);
 
     const response = await fetch(Result.parse(data).images[0]!.url, { signal });
     if (!response.ok) throw new Error(`Could not download the picture (${response.status})`);
     return Buffer.from(await response.arrayBuffer());
+  }
+
+  lend(picture: Buffer, type: string): Promise<string> {
+    return this.fal.storage.upload(new Blob([new Uint8Array(picture)], { type }), { lifecycle: { expiresIn: '1d' } });
   }
 }

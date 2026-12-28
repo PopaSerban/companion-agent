@@ -10,6 +10,7 @@ import { createLogger, logRequests } from '../src/http/logging.ts';
 import { ColoringPages, coloringPagesHandler, type Batch } from '../src/images/coloringPages.ts';
 import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
+import { imageEditHandler } from '../src/images/edits.ts';
 import type { Job } from '../src/jobs/jobStore.ts';
 import { Queue } from '../src/jobs/queue.ts';
 import { FakeImages, FakeSupabase, FakeWriter, MemoryStorage, listen } from './support.ts';
@@ -24,7 +25,7 @@ before(async () => {
   const client = createClient(database.url, 'service', { auth: { persistSession: false } });
   const app = express();
   const queue = new Queue(client, () => Promise.reject(new Error('no admin')));
-  app.use(logRequests(logger), express.json(), requireUser(client), imageRoutes(queue), errorHandler);
+  app.use(logRequests(logger), express.json(), requireUser(client), imageRoutes(queue, new FakeImages()), errorHandler);
   const server = await listen(app);
   servers.push(database.server, server.server);
   api = server.url;
@@ -92,6 +93,7 @@ test('a page is ready to print: full size, black lines, transparent paper', asyn
   const { data } = await page.raw().toBuffer({ resolveWithObject: true });
   const alphaAt = (x: number, y: number) => data[(y * 2550 + x) * 4 + 3];
   assert.equal(alphaAt(300, 200), 255, 'line');
+  assert.equal(alphaAt(100, 200), 0, 'margin');
   assert.equal(alphaAt(1275, 1650), 0, 'paper');
 });
 
@@ -126,4 +128,36 @@ test('problems are told plainly', async () => {
   const failed = await order();
   assert.deepEqual([failed.status, failed.body.error], [422, 'We could not draw any page.']);
   assert.equal((await order({}, { description: 'pets', count: 101, category: 0 })).status, 400);
+});
+
+async function edit(fields: Record<string, string>, type = 'image/png') {
+  const body = new FormData();
+  for (const [name, value] of Object.entries({ prompt: 'make it night', ...fields })) body.append(name, value);
+  body.append('images', new Blob(['picture'], { type }), 'cat.png');
+  const response = await fetch(`${api}/api/edit-image-pro`, { method: 'POST', body, headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
+  return { status: response.status, body: (await response.json()) as any };
+}
+
+test('an edit costs more in 4K, and a switched off web search stays off', async () => {
+  const file = { fileId: 'f', url: 'https://images.example.com/edited.jpg', thumbnailUrl: 'https://images.example.com/small.jpg' };
+  starting([200, { id: 'job', status: 'succeeded', result: { fileName: 'edited.jpg', file }, error: null }]);
+  const { status, body } = await edit({ resolution: '4K', enableWebSearch: 'false' });
+  assert.equal(status, 200);
+  assert.equal(body.imageKit[0].url, file.url);
+
+  const sent = supabase.requests.find(({ path }) => path === '/rest/v1/rpc/start_job')?.body;
+  assert.equal(sent.p_credits, 5);
+  assert.equal(sent.p_request.enableWebSearch, false);
+  assert.deepEqual(sent.p_request.imageUrls, ['https://fal.example.com/image/png']);
+  assert.equal((await edit({}, 'text/html')).status, 400);
+});
+
+test('an edited picture lands in the gallery of its owner', async () => {
+  const storage = new MemoryStorage();
+  const images = new FakeImages();
+  const editing = { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, imageUrls: ['https://fal.example.com/a'] };
+  const { creditsUsed } = await imageEditHandler(images, storage, async () => {}, logger)({ ...job, request: editing }, signal);
+  assert.equal(creditsUsed, 3);
+  assert.deepEqual([...storage.files.values()].map(({ filePath }) => filePath), ['/u_ana/edited.webp']);
+  assert.deepEqual(images.orders[0]!.input.image_urls, editing.imageUrls);
 });

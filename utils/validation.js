@@ -26,16 +26,8 @@ const getNicheDataSchema = z.object({
   message: 'Missing or invalid niche parameter',
 });
 
-const nanoBananaEditSchema = z.object({
-  prompt: z.string().min(1, 'Prompt is required'),
-  resolution: z.enum(['1K', '2K', '4K']).optional().default('1K'),
-  outputFormat: z.enum(['jpeg', 'png', 'webp']).optional().default('jpeg'),
-  enableWebSearch: z.coerce.boolean().optional().default(false)
-});
-
 module.exports = {
   aPlusContentSchema,
   wordSearchSchema,
-  getNicheDataSchema,
-  nanoBananaEditSchema
+  getNicheDataSchema
 };

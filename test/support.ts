@@ -134,6 +134,9 @@ export class FakeWriter implements SceneWriter {
 export class FakeImages implements ImageModel {
   orders: ImageOrder[] = [];
 
+  async lend(_picture: Buffer, type: string) {
+    return `https://fal.example.com/${type}`;
+  }
   async draw(order: ImageOrder) {
     this.orders.push(order);
     if (String(order.input.prompt).includes('broken')) throw new Error('no picture');
