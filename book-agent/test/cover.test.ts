@@ -5,7 +5,7 @@ import { readPdf } from '../src/preflight/read-pdf.ts';
 import { COVER_PALETTES, coverGuides, makeCover, type CoverText, type PrintSettings } from '../src/index.ts';
 
 const settings: PrintSettings = {
-  kind: 'maze', author: 'Sample Author', puzzles: 60, difficulty: 'easy', trim: '8.5x8.5', paper: 'white', seed: 1,
+  kind: 'maze', author: 'Ann Lee', puzzles: 60, difficulty: 'easy', trim: '8.5x8.5', paper: 'white', seed: 1,
 };
 const failed = async (text: CoverText, design = {}) =>
   (await makeCover(settings, text, 90, design)).checks.filter(({ passed }) => !passed).map(({ name }) => name);

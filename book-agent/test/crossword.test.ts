@@ -57,7 +57,7 @@ test('crossword pages pass every check, on the smallest and the largest page', a
   const clues = entries.map(({ answer }, index) => ({ answer, clue: index % 3 ? 'It grows here' : 'Something that people who love gardens use nearly every day of the summer' }));
   const lists = Array.from({ length: 24 }, (_, index) => ({ title: `Garden ${index + 1}`, clues }));
   const settings = {
-    kind: 'crossword', author: 'Sample Author', puzzles: 24, wordsPerPuzzle: 16, gridSize: 15, difficulty: 'medium', paper: 'white', seed: 1,
+    kind: 'crossword', author: 'Ann Lee', puzzles: 24, wordsPerPuzzle: 16, gridSize: 15, difficulty: 'medium', paper: 'white', seed: 1,
   } as const;
   for (const trim of ['6x9', '8.5x11'] as const) {
     const { checks } = await makeInterior({ ...settings, trim }, { title: 'Garden Crosswords' }, lists);

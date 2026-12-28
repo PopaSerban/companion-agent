@@ -7,7 +7,7 @@ import { descriptionHtml, type Listing } from '../src/listing/listing.ts';
 import { describeBook, writeListing } from '../src/listing/write.ts';
 
 const settings: BookSettings = {
-  kind: 'maze', slug: 'mazes', theme: 'rainy days', audience: 'kids', author: 'Sample Author', puzzles: 30,
+  kind: 'maze', slug: 'mazes', theme: 'rainy days', audience: 'kids', author: 'Ann Lee', puzzles: 30,
   difficulty: 'easy', trim: '8.5x11', paper: 'white', seed: 1,
 };
 const plan = {

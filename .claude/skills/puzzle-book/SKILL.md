@@ -7,13 +7,14 @@ description: Builds a print-ready word search, crossword, sudoku, maze or colori
 
 The tool in `book-agent/` does the work. Run its commands from that folder, and run `npm ci` first if `node_modules` is missing.
 
-1. Settle the theme and the author name. Both must come from the person. Use the defaults for everything else unless they ask: adults, 60 puzzles, 18 words in each word search, 16 in each crossword, 8.5 x 11 inches, white paper.
+1. Settle the theme. It must come from the person. The author name does too: `books/author.json` holds the one they saved. If that file is missing, ask for the name and save it with `node src/cli.ts author "Their Name"`. Never make one up. Use the defaults for everything else unless they ask: adults, 60 puzzles, 18 words in each word search, 16 in each crossword, 8.5 x 11 inches, white paper.
 2. Pick a short name with hyphens and create the book:
 
    ```bash
-   node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
+   node src/cli.ts new garden-birds --theme "garden birds"
    ```
 
+   Add `--author "Pen Name"` only when this book needs another name than the saved one.
    Add `--kind crossword`, `--kind sudoku` or `--kind maze` for those books. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
    Its first build stops and says what the drawings may cost. Tell the person that amount and wait for their yes before you build with `--max-cost`.
 
@@ -28,5 +29,7 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
 5. When the person wants to upload the book, run `node src/cli.ts listing <name>` and give them `books/<name>/listing.md`. It holds the description, keywords and other answers for KDP's form. They upload the book themselves.
 
 If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json`, `clues.json` or `plan.json` and build again. Never edit the PDFs.
+
+To change the author of a book, run `node src/cli.ts author "New Name" --book <name>`. It makes the files and the listing again.
 
 To show a finished book in the web app, run `node src/cli.ts publish <name>`. Do this only when the person asks for it. The web app keeps four books, so a fifth removes the oldest one there. Tell the person which book was removed. It needs `book-agent/.env`, which the person fills in. Never read or print that file.

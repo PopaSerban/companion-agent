@@ -20,6 +20,15 @@ export const SPINE_TEXT_CLEARANCE = 0.0625;
 export const COVER_SAFE_MARGIN = 0.25;
 export const BARCODE_AREA = { width: 2, height: 1.2 };
 export const MAX_TITLE_LENGTH = 199;
+const PLACEHOLDER_AUTHORS = [
+  'sample author', 'example author', 'test author', 'author name', 'your name', 'author', 'unknown', 'n/a', 'na', 'none', 'null',
+  'blank', 'test', 'not applicable',
+];
+/** A name that was never filled in must not reach a printed book. */
+export function isPlaceholderAuthor(author: string): boolean {
+  return PLACEHOLDER_AUTHORS.includes(author.trim().replace(/\s+/g, ' ').toLowerCase());
+}
+
 /** HTML tags count. */
 export const MAX_DESCRIPTION_LENGTH = 4000;
 export const MAX_KEYWORDS = 7;

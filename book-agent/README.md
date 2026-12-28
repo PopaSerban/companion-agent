@@ -11,11 +11,14 @@ Builds print-ready books for Amazon KDP from the command line. It makes word sea
 
 ```bash
 npm ci
-node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
+node src/cli.ts author "Your Name"   # once, for all new books
+node src/cli.ts new garden-birds --theme "garden birds"
 node src/cli.ts build garden-birds
 ```
 
 For another kind of puzzle, add `--kind crossword`, `--kind sudoku` or `--kind maze`. Run `node src/cli.ts` to see every option.
+
+To put another name on one book, add `--author "Pen Name"` to `new`. To change a book you already have, run `node src/cli.ts author "Pen Name" --book garden-birds`. It makes the files again and keeps the words, the drawings and the puzzles. A book with a placeholder such as "Sample Author" fails its KDP checks.
 
 Each book is a folder in `books/`:
 
@@ -82,7 +85,7 @@ Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in 
 ## Coloring books
 
 ```bash
-node src/cli.ts new farm --kind coloring --theme "farm animals" --audience kids --author "Your Name" --drawings 30 --detail simple
+node src/cli.ts new farm --kind coloring --theme "farm animals" --audience kids --drawings 30 --detail simple
 node src/cli.ts build farm                 # plans the book, then says what the drawings may cost
 node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this total for the book
 ```

@@ -1,5 +1,5 @@
 import { MAX_DESCRIPTION_LENGTH, MAX_KEYWORD_LENGTH, MAX_KEYWORDS, MAX_TITLE_LENGTH } from '../kdp/rules.ts';
-import type { Check } from '../preflight/check.ts';
+import { checkAuthorName, type Check } from '../preflight/check.ts';
 import { findBlocked, isBlocked } from '../words/blocked.ts';
 import { descriptionHtml, type ListedBook, type Listing } from './listing.ts';
 
@@ -18,7 +18,7 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 const LARGE_PRINT = /\blarge[- ]print\b/i;
 
 /** Checks a listing against KDP's published rules and against the finished book. */
-export function checkListing(listing: Listing, { cover, facts }: ListedBook): Check[] {
+export function checkListing(listing: Listing, { cover, author, facts }: ListedBook): Check[] {
   const titleText = [cover.title, cover.subtitle ?? ''].join(' ').trim();
   const titleLength = cover.title.length + (cover.subtitle?.length ?? 0);
   const description = [listing.opening, ...listing.paragraphs, ...listing.features].join('\n');
@@ -28,6 +28,7 @@ export function checkListing(listing: Listing, { cover, facts }: ListedBook): Ch
   return [
     limit('Title length', titleLength, MAX_TITLE_LENGTH, 'characters in title and subtitle'),
     noneOf('Title wording', phrasesIn(titleText, SALES_CLAIMS), 'Change the title in plan.json and build again.'),
+    checkAuthorName(author),
     limit('Description length', htmlLength, MAX_DESCRIPTION_LENGTH, 'characters with HTML'),
     noneOf('Description wording', [
       ...phrasesIn(description, [...SALES_CLAIMS, ...HEALTH_CLAIMS]),

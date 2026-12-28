@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { TitleText } from '../book.ts';
 import {
-  BLEED, coverGuides, coverSize, interiorPageSize, MIN_FONT_POINTS, MIN_IMAGE_DPI, minInsideMargin, minOutsideMargin,
+  BLEED, coverGuides, coverSize, interiorPageSize, isPlaceholderAuthor, MIN_FONT_POINTS, MIN_IMAGE_DPI, minInsideMargin, minOutsideMargin,
   pageLimits, type PaperName, type Rectangle, type Size, type TrimName,
 } from '../kdp/rules.ts';
 import type { PlacedImage } from './read-images.ts';
@@ -17,6 +17,7 @@ export const checkSchema = z.strictObject({
 });
 export type Check = z.infer<typeof checkSchema>;
 type Paperback = { trim: TrimName; paper: PaperName };
+type SignedPaperback = Paperback & { author: string };
 export type InteriorFormat = Paperback & { bleed: boolean };
 type Area = { left: number; right: number; bottom: number; top: number };
 
@@ -24,10 +25,11 @@ type Area = { left: number; right: number; bottom: number; top: number };
 const TOLERANCE = 0.0015;
 const MAX_FILE_BYTES = 650 * 1024 * 1024;
 
-export function checkInterior(file: PdfFile, settings: Paperback, plan: TitleText): Check[] {
+export function checkInterior(file: PdfFile, settings: SignedPaperback, plan: TitleText): Check[] {
   return [
     ...checkPageLayout(file, { ...settings, bleed: false }),
     checkTitle(file.pages[0]?.texts ?? [], plan),
+    checkAuthor(file.pages[0]?.texts ?? [], settings.author),
     ...commonChecks(file),
   ];
 }
@@ -95,7 +97,7 @@ export function checkDrawings(
 }
 
 export function checkCover(
-  file: PdfFile, images: readonly PlacedImage[], settings: Paperback, plan: TitleText, interiorPages: number,
+  file: PdfFile, images: readonly PlacedImage[], settings: SignedPaperback, plan: TitleText, interiorPages: number,
 ): Check[] {
   const expected = coverSize(settings.trim, interiorPages, settings.paper);
   const page = file.pages[0] ?? { width: 0, height: 0, texts: [] };
@@ -115,6 +117,7 @@ export function checkCover(
     checkTexts('Safe area', misplaced, 'all text keeps clear of the edges and the spine folds', 'Move or shorten this text.'),
     checkTexts('Barcode area', onBarcode, 'left clear', 'Shorten the back cover text.'),
     checkTitle(page.texts, plan),
+    checkAuthor(page.texts, settings.author),
     ...(images.length > 0 ? [checkResolution('Cover picture', images)] : []),
     ...commonChecks(file),
   ];
@@ -172,10 +175,23 @@ function commonChecks(file: PdfFile): Check[] {
 }
 
 function checkTitle(texts: readonly PlacedText[], { title }: TitleText): Check {
-  // Long titles wrap, so the lines are joined and compared without spaces.
-  const printed = texts.map(({ text }) => text).join('').replace(/\s/g, '');
-  const passed = printed.includes(title.replace(/\s/g, ''));
+  const passed = isPrinted(title, texts);
   return check('Title', passed, passed ? `reads "${title}"` : `"${title}" was not found`, 'Print the title exactly as planned.');
+}
+
+function checkAuthor(texts: readonly PlacedText[], author: string): Check {
+  if (isPlaceholderAuthor(author)) return checkAuthorName(author);
+  const passed = isPrinted(author, texts);
+  return check('Author', passed, passed ? `reads "${author}"` : `"${author}" was not found`, 'Build the book again.');
+}
+
+export function checkAuthorName(author: string): Check {
+  return check('Author', !isPlaceholderAuthor(author), `"${author}"`, 'This is a placeholder. Use your own author name.');
+}
+
+/** Long lines wrap, so they are joined and compared without spaces. */
+function isPrinted(wanted: string, texts: readonly PlacedText[]): boolean {
+  return texts.map(({ text }) => text).join('').replace(/\s/g, '').includes(wanted.replace(/\s/g, ''));
 }
 
 function checkPages(name: string, badPages: number[], success: string, fix: string): Check {

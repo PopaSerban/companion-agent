@@ -47,7 +47,7 @@ export function categoryIdeas({ kind, audience }: Pick<BookSettings, 'kind' | 'a
   return audience === 'kids' ? [...own, "Children's Activity Books"] : [...own, 'Puzzles & Games'];
 }
 
-export type ListedBook = { cover: TitleText; facts: Record<string, string | number> };
+export type ListedBook = { cover: TitleText; author: string; facts: Record<string, string | number> };
 
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

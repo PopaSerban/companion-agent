@@ -54,13 +54,17 @@ export class BookFolder {
     if (await this.#readJson('book.json', savedSettingsSchema)) {
       throw new Error(`${this.path} already holds a book. Choose another name or build that one.`);
     }
-    await this.#writeJson('book.json', settings);
+    await this.saveSettings(settings);
   }
 
   async readSettings(): Promise<BookSettings> {
     const settings = await this.#readJson('book.json', savedSettingsSchema);
     if (!settings) throw new Error(`There is no book in ${this.path}. Create it with "new" first.`);
     return settings;
+  }
+
+  saveSettings(settings: BookSettings): Promise<void> {
+    return this.#writeJson('book.json', settings);
   }
 
   readPlan(): Promise<BookPlan | undefined> {

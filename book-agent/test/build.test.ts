@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { WordSearchBook } from '../src/book.ts';
 import { buildBook } from '../src/build.ts';
+import { changeAuthor } from '../src/change-author.ts';
 import type { AskClaude } from '../src/claude.ts';
 import { drawInterior } from '../src/pdf/interior.ts';
 import { wordSearchPages } from '../src/pdf/puzzles/word-search.ts';
@@ -16,7 +17,7 @@ import { BookFolder } from '../src/run/book-folder.ts';
 import { writeWords } from '../src/words/write.ts';
 
 const settings: WordSearchBook = {
-  kind: 'word-search', slug: 'test-book', theme: 'garden birds', audience: 'adults', author: 'Sample Author', puzzles: 70,
+  kind: 'word-search', slug: 'test-book', theme: 'garden birds', audience: 'adults', author: 'Ann Lee', puzzles: 70,
   wordsPerPuzzle: 12, gridSize: 15, difficulty: 'medium', trim: '8.5x11', paper: 'cream', seed: 1,
 };
 const plan = {
@@ -54,6 +55,11 @@ test('builds a book that passes every KDP check, and a second build asks Claude 
   const first = fakeClaude();
   assert.deepEqual(await buildBook(folder, first.ask, () => {}), { pageCount: 90, failedChecks: [] });
   assert.equal(first.calls.filter((role) => role === 'plan').length, 1);
+
+  const renamed = await changeAuthor(folder, 'Maria Popescu', fakeClaude().ask, () => {});
+  assert.deepEqual(renamed?.failedChecks, []);
+  const [titlePage] = (await readPdf(new Uint8Array((await folder.readFinished()).interior))).pages;
+  assert.match(titlePage!.texts.map(({ text }) => text).join(' '), /Maria Popescu/);
 
   const second = fakeClaude();
   assert.deepEqual((await buildBook(folder, second.ask, () => {})).failedChecks, []);
