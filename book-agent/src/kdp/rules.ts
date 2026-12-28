@@ -60,6 +60,17 @@ const INSIDE_MARGINS = [
 
 export const MIN_OUTSIDE_MARGIN = 0.25;
 
+/** Measured from the edge of the PDF page, which includes the bleed. */
+export function minOutsideMargin(bleed: boolean): number {
+  return bleed ? MIN_OUTSIDE_MARGIN + BLEED : MIN_OUTSIDE_MARGIN;
+}
+
+/** An inside page in the PDF. Bleed goes on every side except the one at the spine. */
+export function interiorPageSize(trim: TrimName, bleed: boolean): Size {
+  const { width, height } = TRIM_SIZES[trim];
+  return bleed ? { width: width + BLEED, height: height + BLEED * 2 } : { width, height };
+}
+
 /** Inches as PDF points. */
 export function inches(value: number): number {
   return value * POINTS_PER_INCH;

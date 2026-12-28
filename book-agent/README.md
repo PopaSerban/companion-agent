@@ -38,7 +38,7 @@ Copy `.env.example` to `.env`, fill it in, then run:
 node src/cli.ts publish garden-birds
 ```
 
-This uploads the files, the check results and a preview of every page. Publishing again adds a new run to the same book.
+This uploads the files, the check results and a preview of every page. Publishing again replaces the files of the same book.
 
 ## Structure
 
