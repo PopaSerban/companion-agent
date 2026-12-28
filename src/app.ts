@@ -15,7 +15,7 @@ import { SupabaseAuth } from './auth/supabaseAuth.ts';
 import { Billing } from './billing/billing.ts';
 import { billingIsOff, billingRoutes, stripeWebhook } from './billing/routes.ts';
 import type { Config } from './config.ts';
-// Off for now: the model needs up to 9 GB of memory for each picture. The editor uses the AI edit instead.
+// Off for now: the model needs up to 9 GB of memory for each picture. The editor uses a model at fal.ai instead.
 // To turn it on again, bring back every line about `cutout` and `subjects` in this file.
 // import { cutoutRoutes } from './cutout/routes.ts';
 // import { LocalSubjectFinder, type SubjectFinder } from './cutout/subjectFinder.ts';
@@ -25,7 +25,7 @@ import { errorHandler, notFound } from './http/errors.ts';
 import { logRequests } from './http/logging.ts';
 import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts';
 import { FalImageModel, type ImageModel } from './images/imageModel.ts';
-import { A_PLUS_CONTENT, BOOK_COVER, IMAGE_EDIT, aPlusRecipe, coverRecipe, editRecipe } from './images/recipes.ts';
+import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, BOOK_COVER, IMAGE_EDIT, aPlusRecipe, backgroundRecipe, coverRecipe, editRecipe } from './images/recipes.ts';
 import { imageRoutes } from './images/routes.ts';
 import { singlePictureHandler, type PictureRecipe } from './images/singlePicture.ts';
 import { SupabaseJobStore } from './jobs/jobStore.ts';
@@ -82,6 +82,7 @@ export function createWorkers(config: Config, logger: Logger, { files, text, ima
   const handlers = {
     [COLORING_PAGES]: coloringPagesHandler(text, images, files, (batch) => history.rememberBatch(batch), logger),
     [IMAGE_EDIT]: onePicture(editRecipe),
+    [BACKGROUND_REMOVAL]: onePicture(backgroundRecipe),
     [BOOK_COVER]: onePicture(coverRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
     [WORD_LIST]: wordListHandler(text, count, logger),
@@ -119,8 +120,6 @@ export function createApp(config: Config, logger: Logger, { files, images, /* su
   app.use(requireUser(supabase));
   // Saving is free, so this keeps one user from filling the storage. Only POST: the same path also lists the gallery.
   app.post('/api/images', limitPerUser(15, 60));
-  // An edit that fails gives the credits back, but we may have paid for it already.
-  app.use('/api/edit-image-pro', limitPerUser(15, 20));
   // app.use('/api/images/subject-mask', limitPerUser(15, 30));
   app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));

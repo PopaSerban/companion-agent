@@ -26,7 +26,12 @@ export function coloringPageOrder(audience: Audience, prompt: string): ImageOrde
   return { endpoint: 'google/nano-banana-3', input: { prompt, aspect_ratio: '3:4', resolution: '2K' } };
 }
 
-const Result = z.object({ images: z.array(z.object({ url: z.string().url().startsWith('https://') })).min(1) });
+const Picture = z.object({ url: z.string().url().startsWith('https://') });
+/** Models that always make one picture call it `image`. */
+const Result = z.union([
+  z.object({ images: z.array(Picture).min(1) }).transform(({ images }) => images[0]!),
+  z.object({ image: Picture }).transform(({ image }) => image),
+]);
 const LONGEST_WAIT_MS = 10 * 60_000;
 
 function explainRefusal(error: unknown): never {
@@ -49,7 +54,7 @@ export class FalImageModel implements ImageModel {
     await queue.subscribeToStatus(endpoint, { requestId, pollInterval: 3_000, timeout: LONGEST_WAIT_MS, abortSignal: signal });
     const { data } = await queue.result(endpoint, { requestId, abortSignal: signal }).catch(explainRefusal);
 
-    const response = await fetch(Result.parse(data).images[0]!.url, { signal });
+    const response = await fetch(Result.parse(data).url, { signal });
     if (!response.ok) throw new Error(`Could not download the picture (${response.status})`);
     return Buffer.from(await response.arrayBuffer());
   }
