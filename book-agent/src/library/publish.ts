@@ -5,6 +5,8 @@ import type { Check } from '../preflight/check.ts';
 import type { BookFolder, FinishedBook } from '../run/book-folder.ts';
 
 const BUCKET = 'books';
+/** Keeps storage small. Every book can be uploaded again from its folder. */
+const MAX_ONLINE_BOOKS = 4;
 const COVER_WIDTH = 800;
 const PAGE_WIDTH = 600;
 /** A run still open after this long belongs to a program that crashed. */
@@ -20,16 +22,28 @@ type Asset = {
   height_px?: number;
   check_result?: Check[];
 };
+type OnlineBook = { id: string; slug: string; title: string | null; created_at: string };
 type Ids = { owner_id: string; book_id: string; run_id: string };
 
-/** Uploads a built book, so that its owner sees it in the web app. */
+/**
+ * Uploads a built book, so that its owner sees it in the web app. When there are too many books, the oldest
+ * ones go, but only if `hasOriginal` finds them on this computer.
+ */
 export async function publishBook(
   folder: BookFolder,
   database: SupabaseClient,
   ownerId: string,
+  hasOriginal: (slug: string) => Promise<boolean>,
   log: (line: string) => void,
 ): Promise<{ bookId: string; passed: boolean }> {
   const book = await folder.readFinished();
+  const surplus = await findSurplusBooks(database, ownerId, book.settings.slug);
+  for (const { slug, title } of surplus) {
+    if (await hasOriginal(slug)) continue;
+    throw new Error(
+      `Only ${MAX_ONLINE_BOOKS} books stay online, so "${title ?? slug}" would be removed, but its original is not on this computer.`,
+    );
+  }
   const bookId = await saveBook(database, ownerId, book);
   const runId = await startRun(database, ownerId, bookId);
   const ids = { owner_id: ownerId, book_id: bookId, run_id: runId };
@@ -53,6 +67,7 @@ export async function publishBook(
     const passed = [...book.checks.interior, ...book.checks.cover].every((check) => check.passed);
     await finishRun(database, runId, { status: 'succeeded' });
     succeed(await database.from('books').update({ status: passed ? 'ready' : 'failed', page_count: pageCount }).eq('id', bookId));
+    await removeBooks(database, ownerId, surplus, log);
     return { bookId, passed };
   } catch (error) {
     // Keeps the first error, even if the database cannot be reached either.
@@ -60,6 +75,31 @@ export async function publishBook(
     await finishRun(database, runId, { status: 'failed', error: message }).catch(() => {});
     await database.from('books').update({ status: 'failed' }).eq('id', bookId);
     throw error;
+  }
+}
+
+/** The oldest books that must go to make room for this one. */
+async function findSurplusBooks(database: SupabaseClient, ownerId: string, slug: string): Promise<OnlineBook[]> {
+  const others: OnlineBook[] = succeed(
+    await database.from('books').select('id, slug, title, created_at').eq('owner_id', ownerId).neq('slug', slug),
+  );
+  const oldestFirst = others.toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  return oldestFirst.slice(0, Math.max(0, others.length - (MAX_ONLINE_BOOKS - 1)));
+}
+
+/** The files go first: without the book's row, nothing would point to files that are left over. */
+async function removeBooks(
+  database: SupabaseClient, ownerId: string, books: readonly OnlineBook[], log: (line: string) => void,
+): Promise<void> {
+  for (const { id, slug, title } of books) {
+    const name = `"${title ?? slug}"`;
+    try {
+      await removeRunFiles(database, `${ownerId}/${id}`);
+      succeed(await database.from('books').delete().eq('id', id).select('id'));
+      log(`Removed ${name} from the web app to make room. Its original is still in the "${slug}" folder.`);
+    } catch {
+      log(`${name} could not be removed. The next upload tries again.`);
+    }
   }
 }
 
@@ -97,12 +137,15 @@ async function startRun(database: SupabaseClient, ownerId: string, bookId: strin
 
 /** Keeps storage small: the web app only shows the newest files, and older ones can be built again. */
 async function removeEarlierFiles(database: SupabaseClient, { owner_id, book_id, run_id }: Ids): Promise<void> {
+  succeed(await database.from('book_assets').delete().eq('book_id', book_id).neq('run_id', run_id).select('id'));
+  await removeRunFiles(database, `${owner_id}/${book_id}`, run_id);
+}
+
+async function removeRunFiles(database: SupabaseClient, bookPath: string, runToKeep?: string): Promise<void> {
   // The list comes from the storage itself, because an upload that failed left files without rows.
   const bucket = database.storage.from(BUCKET);
-  const bookPath = `${owner_id}/${book_id}`;
-  const earlierRuns = succeed(await bucket.list(bookPath, { limit: 1000 })).filter(({ name }) => name !== run_id);
-  succeed(await database.from('book_assets').delete().eq('book_id', book_id).neq('run_id', run_id).select('id'));
-  for (const { name } of earlierRuns) {
+  const runs = succeed(await bucket.list(bookPath, { limit: 1000 })).filter(({ name }) => name !== runToKeep);
+  for (const { name } of runs) {
     const files = succeed(await bucket.list(`${bookPath}/${name}`, { limit: 1000 }));
     succeed(await bucket.remove(files.map((file) => `${bookPath}/${name}/${file.name}`)));
   }
