@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { after, before, beforeEach, test } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { createLogger } from '../src/http/logging.ts';
-import { FakeImages, FakeSupabase, FakeText, MemoryStorage, listen, tokenFor } from './support.ts';
+import { FakeImages, FakeShop, FakeSupabase, FakeText, MemoryStorage, listen, tokenFor } from './support.ts';
 
 const supabase = new FakeSupabase();
 const servers: Server[] = [];
@@ -25,7 +25,7 @@ before(async () => {
     IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
   });
   const { createApp } = await import('../src/app.ts');
-  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), text: new FakeText(), images: new FakeImages() }));
+  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), text: new FakeText(), images: new FakeImages(), shop: new FakeShop() }));
   servers.push(database.server, server.server);
   api = server.url;
 });
@@ -117,6 +117,14 @@ test('a login does not affect the requests of other users', async () => {
   assert.equal(((await response.json()) as { email: string }).email, 'ana@example.com');
   assert.equal(lastRequest()?.token, 'service');
   assert.match(lastRequest()?.query ?? '', /id=eq\.ana/);
+});
+
+test('a niche report starts one job, and a niche is needed', async () => {
+  supabase.answers['/rest/v1/rpc/start_job'] = [200, { id: 'job-1', status: 'succeeded', result: { niche: 'mazes', verdict: 'go' }, error: null }];
+  const response = await send('POST', '/api/research/niche', { niche: ' mazes ' }, supabase.tokens.ana);
+  assert.deepEqual(await response.json(), { requestId: 'job-1', niche: 'mazes', verdict: 'go' });
+  assert.deepEqual(lastRequest()?.body.p_request, { niche: 'mazes' });
+  assert.equal((await send('POST', '/api/research/niche', {}, supabase.tokens.ana)).status, 400);
 });
 
 test('a password reset needs a token and changes only its owner', async () => {

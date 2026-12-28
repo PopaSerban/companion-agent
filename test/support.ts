@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
 import type { ImageModel, ImageOrder } from '../src/images/imageModel.ts';
+import type { BookFacts, SearchPage } from '../src/research/amazonPages.ts';
+import type { BookShop } from '../src/research/bookShop.ts';
 import type { Question, TextModel } from '../src/text/textModel.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -148,5 +150,26 @@ export class FakeImages implements ImageModel {
     this.orders.push(order);
     if (String(order.input.prompt).includes('broken')) throw new Error('no picture');
     return sharp({ create: { width: 20, height: 30, channels: 3, background: '#111' } }).png().toBuffer();
+  }
+}
+
+/** Ten books that sell for each niche. Every book of a niche has the given number of reviews. */
+export class FakeShop implements BookShop {
+  booksRead: string[] = [];
+  private readonly reviews: Record<string, number>;
+
+  constructor(reviews: Record<string, number> = {}) {
+    this.reviews = reviews;
+  }
+
+  async search(niche: string): Promise<SearchPage> {
+    const book = (index: number) => ({
+      asin: `${niche} ${index}`, title: niche, link: '', image: null, format: 'Paperback', price: 8.99, stars: 4.5, reviews: this.reviews[niche] ?? 0,
+    });
+    return { results: '1,000', books: Array.from({ length: 12 }, (_, index) => book(index)) };
+  }
+  async book(asin: string): Promise<BookFacts> {
+    this.booksRead.push(asin);
+    return { rank: 5000, store: 'Books', publisher: null, published: null, pages: 100 };
   }
 }
