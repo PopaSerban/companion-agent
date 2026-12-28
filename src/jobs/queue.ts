@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Balance } from '../account/balance.ts';
 import { HttpError } from '../http/errors.ts';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
@@ -16,24 +17,22 @@ const notEnough = (credits: number) => new HttpError(402, 'insufficient_credits'
 /** Where routes hand in work and look up how it is going. */
 export class Queue {
   private readonly supabase: SupabaseClient;
-  private readonly topUp: (userId: string, credits: number) => Promise<unknown>;
+  private readonly balance: Balance;
 
-  /** topUp may fill up the balance of an admin. It does not decide whether the job may start. */
-  constructor(supabase: SupabaseClient, topUp: (userId: string, credits: number) => Promise<unknown>) {
+  constructor(supabase: SupabaseClient, balance: Balance) {
     this.supabase = supabase;
-    this.topUp = topUp;
+    this.balance = balance;
   }
 
   /** A first look, before work that costs something without a job. Only start decides. */
   async checkCredits(ownerId: string, credits: number): Promise<void> {
-    await this.topUp(ownerId, credits).catch((error: unknown) => {
-      if ((error as Error).name === 'InsufficientCreditsError') throw notEnough(credits);
-    });
+    if ((await this.balance(ownerId, credits)) < credits) throw notEnough(credits);
   }
 
   /** Reserves the credits and saves the job. The same key gives back the first job for free. */
   async start(ownerId: string, kind: string, request: object, credits: number, key: string = randomUUID()): Promise<JobView> {
-    await this.topUp(ownerId, credits).catch(() => {});
+    // Only fills up the balance of an admin. The database decides whether there are enough credits.
+    await this.balance(ownerId, credits).catch(() => {});
     const { data, error } = await this.supabase.rpc('start_job', {
       p_owner_id: ownerId,
       p_kind: kind,

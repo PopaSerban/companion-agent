@@ -5,6 +5,8 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import Stripe from 'stripe';
+import { balanceIn } from './account/balance.ts';
+import { History } from './account/history.ts';
 import { Profiles } from './account/profiles.ts';
 import { accountRoutes } from './account/routes.ts';
 import { requireUser } from './auth/requireUser.ts';
@@ -26,7 +28,6 @@ import { SupabaseJobStore } from './jobs/jobStore.ts';
 import { Queue } from './jobs/queue.ts';
 import { jobRoutes } from './jobs/routes.ts';
 import { Worker } from './jobs/worker.ts';
-import { countPictures, rememberBatch, topUp } from './legacy.ts';
 import { AmazonShop, type BookShop } from './research/bookShop.ts';
 import { openWithPuppeteer } from './research/browser.ts';
 import { researchHandlers } from './research/research.ts';
@@ -60,16 +61,19 @@ const connectSupabase = ({ supabase }: Config) =>
 
 /** Does the slow work that the routes hand in. */
 export function createWorker(config: Config, logger: Logger, { files, text, images, shop }: Services): Worker {
-  const onePicture = <Request>(recipe: PictureRecipe<Request>) => singlePictureHandler(recipe, images, files, countPictures, logger);
+  const supabase = connectSupabase(config);
+  const history = new History(supabase);
+  const count = history.count.bind(history);
+  const onePicture = <Request>(recipe: PictureRecipe<Request>) => singlePictureHandler(recipe, images, files, count, logger);
   const handlers = {
-    [COLORING_PAGES]: coloringPagesHandler(text, images, files, rememberBatch, logger),
+    [COLORING_PAGES]: coloringPagesHandler(text, images, files, (batch) => history.rememberBatch(batch), logger),
     [IMAGE_EDIT]: onePicture(editRecipe),
     [BOOK_COVER]: onePicture(coverRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
-    [WORD_LIST]: wordListHandler(text, countPictures, logger),
-    ...researchHandlers(text, shop, countPictures, logger),
+    [WORD_LIST]: wordListHandler(text, count, logger),
+    ...researchHandlers(text, shop, count, logger),
   };
-  return new Worker(new SupabaseJobStore(connectSupabase(config)), handlers, logger);
+  return new Worker(new SupabaseJobStore(supabase), handlers, logger);
 }
 
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */
@@ -99,7 +103,7 @@ export function createApp(config: Config, logger: Logger, { files, images, strip
   app.use(requireUser(supabase));
   app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));
-  const queue = new Queue(supabase, topUp);
+  const queue = new Queue(supabase, balanceIn(supabase));
   app.use(jobRoutes(queue));
   app.use(imageRoutes(queue, images));
   app.use(wordRoutes(queue));
