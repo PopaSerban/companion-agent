@@ -37,6 +37,13 @@ test('cleans the background and dirt, and enlarges the drawing to the page', asy
   assert.ok((art.bits[0]! & 0x80) !== 0, 'the corner is white');
 });
 
+test('frames a scene that ends in a straight cut, but not a single shape', async () => {
+  const hasFrame = async (shapes: string) => (await cleanDrawing(await drawing(shapes), { width: 4, height: 6 })).art.bits[0] === 0;
+  const lines = Array.from({ length: 12 }, (_, index) => `<path d="M 20 ${40 + index * 25} H 280"/>`).join('');
+  assert.equal(await hasFrame(lines), true);
+  assert.equal(await hasFrame(CIRCLE), false);
+});
+
 test('finds drawings that cleaning cannot repair', async () => {
   const problemsOf = async (shapes: string) => (await cleanDrawing(await drawing(shapes), { width: 4, height: 6 })).problems;
   assert.deepEqual(await problemsOf('<circle cx="280" cy="200" r="100"/>'), ['the picture runs off its edge']);

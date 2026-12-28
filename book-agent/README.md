@@ -77,7 +77,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 - **Your own drawings** work too: save them as `drawings/01.png`, `drawings/02.png` and so on in the book's folder.
 - **To replace a drawing**, delete its file and build again.
 - **Two image models.** GPT Image draws simple pages, Nano Banana draws the more detailed ones. They did best in a comparison of four models on ten scenes.
-- **Cleaning.** Every drawing becomes pure black on white, loses its dirt and uneven margins, and is enlarged to 600 dots per inch. The build reports drawings with cut edges, shading or large black areas.
+- **Cleaning.** Every drawing becomes pure black on white, loses its dirt and uneven margins, gets a thin frame if its scene ends in a straight cut, and is enlarged to 600 dots per inch. The build reports drawings with cut edges, shading or large black areas.
 
 [kdp-coloring-book-maker](https://github.com/stickmancolorstudio/kdp-coloring-book-maker) gave the page order: one drawing per sheet with an empty back.
 
