@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HttpError } from '../http/errors.ts';
-import type { FileStorage, StoredFile } from './fileStorage.ts';
+import type { FileStorage, StoredFile, UploadedFile } from './fileStorage.ts';
 import { isInside, pathInside, rootFolder, toFolderName } from './paths.ts';
 
 export type FolderTree = { [name: string]: FolderTree };
@@ -68,6 +68,13 @@ export class Gallery {
     const path = pathInside(this.userId, folder);
     if (path === `/${this.root}`) throw new HttpError(400, 'invalid_path', 'Choose a folder to delete.');
     await this.storage.deleteFolder(path);
+  }
+
+  /** Saves exactly these bytes, so a print picture keeps its quality and its 300 DPI. */
+  saveFile(folder: string, name: string, format: string, data: Buffer): Promise<UploadedFile> {
+    const extension = format === 'jpeg' ? 'jpg' : format;
+    const fileName = `${toFolderName(name.replace(/\.(png|jpe?g|webp)$/i, ''))}.${extension}`;
+    return this.storage.upload(pathInside(this.userId, folder), fileName, data, ['edited']);
   }
 
   async moveFile(fileId: string, folder: string): Promise<void> {

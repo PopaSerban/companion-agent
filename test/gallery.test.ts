@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
 import express from 'express';
+import sharp from 'sharp';
 import { requireUser } from '../src/auth/requireUser.ts';
 import { galleryRoutes } from '../src/gallery/routes.ts';
 import { errorHandler } from '../src/http/errors.ts';
@@ -83,4 +84,40 @@ test('a path cannot change the search or the objects of the server', async () =>
 test('the whole user folder cannot be deleted', async () => {
   assert.equal((await asAna('POST', '/api/storage/delete-folder', { path: 'u_ana' })).status, 400);
   assert.equal((await asAna('POST', '/api/storage/delete-folder', { path: '/' })).status, 400);
+});
+
+const drawing = () => sharp({ create: { width: 2, height: 2, channels: 4, background: '#f000' } }).withMetadata({ density: 300 }).png().toBuffer();
+
+async function save(fields: Record<string, string>, picture?: Buffer, type = 'image/png') {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  if (picture) body.append('picture', new Blob([new Uint8Array(picture)], { type }), 'page.png');
+  const response = await fetch(`${api}/api/images`, { method: 'POST', body, headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
+  return { status: response.status, body: (await response.json()) as any };
+}
+
+test('a picture is saved unchanged in a folder of its owner', async () => {
+  const picture = await drawing();
+  const { status, body } = await save({ name: 'My Page!.jpg', folder: '/u_ana/cats' }, picture);
+  assert.equal(status, 201);
+  assert.equal(body.url, 'https://images.example.com/u_ana/cats/my_page.png');
+  assert.deepEqual(storage.data.get('/u_ana/cats/my_page.png'), picture);
+
+  await save({ name: 'top' }, picture);
+  assert.ok(storage.data.has('/u_ana/top.png'));
+  await save({ name: 'theirs', folder: '/u_ben/dogs' }, picture);
+  assert.ok(storage.data.has('/u_ana/u_ben/dogs/theirs.png'));
+});
+
+test('only real pictures of a fair size are saved', async () => {
+  storage.data.clear();
+  const picture = await drawing();
+  assert.equal((await save({ name: 'a' })).body.code, 'no_picture');
+  assert.equal((await save({ name: 'a' }, Buffer.from('<svg/>'))).body.code, 'wrong_file_type');
+  assert.equal((await save({ name: 'a' }, picture, 'text/html')).body.code, 'wrong_file_type');
+  assert.equal((await save({ name: 'a', folder: '../u_ben' }, picture)).body.code, 'invalid_path');
+  assert.equal((await save({}, picture)).body.code, 'validation_error');
+  const tooBig = await save({ name: 'a' }, Buffer.alloc(21 * 1024 * 1024));
+  assert.deepEqual([tooBig.status, tooBig.body.code], [400, 'bad_upload']);
+  assert.equal(storage.data.size, 0);
 });
