@@ -3,13 +3,17 @@ import sharp from 'sharp';
 // 8.5 x 11 inches at the 300 DPI that KDP asks for.
 const WIDTH = 2550;
 const HEIGHT = 3300;
+// KDP wants up to 0.375 inches free at the spine, and either side can be the spine.
+const MARGIN = 113;
 const ALMOST_WHITE = 160;
+const NOTHING = { r: 0, g: 0, b: 0, alpha: 0 };
 
-/** Enlarges a drawing to a full page and makes the paper transparent, so that only the lines remain. */
+/** Enlarges a drawing to a full page with a safe margin and makes the paper transparent, so that only the lines remain. */
 export async function toPrintPage(drawing: Buffer): Promise<Buffer> {
   const { data, info } = await sharp(drawing)
-    .resize(WIDTH, HEIGHT, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .ensureAlpha()
+    .resize(WIDTH - 2 * MARGIN, HEIGHT - 2 * MARGIN, { fit: 'contain', background: NOTHING })
+    .extend({ top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN, background: NOTHING })
     .raw()
     .toBuffer({ resolveWithObject: true });
 

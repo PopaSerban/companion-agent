@@ -12,7 +12,6 @@ export function legacyUserRoutes(): Router {
       '/api',
       load('../routes/kdp/generateKdpCoverRoute'),
       load('../routes/kdp/generateFalBookCoverRoute'),
-      load('../routes/nanoBananaEditRoute'),
       load('../routes/generateWordSearchPuzzlesRoute'),
       load('../routes/generateAPlusContentRoute'),
     )
@@ -28,11 +27,14 @@ export function legacyUserRoutes(): Router {
 export const topUp = (userId: string, amount: number): Promise<unknown> =>
   require('../services/supabase/creditsService').checkCredits({ userId, amount });
 
+/** Adds to the numbers on the dashboard. */
+export const countPictures = (userId: string, count: number): Promise<void> =>
+  require('../services/supabase/usersService').incrementUserGenerations(userId, count);
+
 /** Adds a batch to the user's history and to the numbers on the dashboard. */
 export async function rememberBatch({ userId, folder, scenes, files }: Batch): Promise<void> {
   const history = require('../services/supabase/generationsService');
-  const users = require('../services/supabase/usersService');
-  await users.incrementUserGenerations(userId, files.length);
+  await countPictures(userId, files.length);
   await history.upsertGenerationByUserAndFolder({
     userId,
     folderName: folder,
