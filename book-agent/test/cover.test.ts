@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
+import { readPdf } from '../src/preflight/read-pdf.ts';
 import { COVER_PALETTES, coverGuides, makeCover, type CoverText, type PrintSettings } from '../src/index.ts';
 
 const settings: PrintSettings = {
@@ -32,4 +33,12 @@ test('the guides cover the sheet, and a thin spine has no text area', () => {
   assert.ok(Math.abs(front.x + front.width - (trim.x + trim.width)) < 1e-9);
   assert.ok(safe.spine);
   assert.equal(coverGuides('6x9', 24, 'white').safe.spine, null);
+});
+
+test('keeps line breaks in the back cover text and counts a single maze', async () => {
+  const text = { title: 'Mazes', backCoverText: 'First line\n\nSecond line' };
+  const { pdf, checks } = await makeCover({ ...settings, puzzles: 1 }, text, 24);
+  const printed = (await readPdf(pdf)).pages[0]!.texts.map((item) => item.text);
+  assert.ok(['First line', 'Second line', '1 maze'].every((line) => printed.includes(line)));
+  assert.ok(checks.every(({ passed }) => passed));
 });

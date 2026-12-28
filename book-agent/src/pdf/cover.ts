@@ -105,10 +105,14 @@ function drawFront(
 
 function describeContents(settings: CoverSettings): string {
   switch (settings.kind) {
-    case 'coloring': return `${settings.drawings} drawings to color`;
-    case 'maze': return `${settings.puzzles} mazes`;
-    default: return `${settings.puzzles} ${isLargePrint(settings) ? 'large-print ' : ''}puzzles`;
+    case 'coloring': return `${count(settings.drawings, 'drawing')} to color`;
+    case 'maze': return count(settings.puzzles, 'maze');
+    default: return count(settings.puzzles, isLargePrint(settings) ? 'large-print puzzle' : 'puzzle');
   }
+}
+
+function count(amount: number, thing: string): string {
+  return `${amount} ${thing}${amount === 1 ? '' : 's'}`;
 }
 
 function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: CoverText): void {
