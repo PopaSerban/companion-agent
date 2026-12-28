@@ -1,5 +1,6 @@
 import type {
-  ColoringSettings, CoverText, CrosswordSettings, CryptogramSettings, PrintSettings, PuzzleClues, PuzzleText, PuzzleWords, TitleText, WordSearchSettings,
+  ColoringSettings, CoverText, CrosswordSettings, CryptogramSettings, NumberSearchSettings, PrintSettings, PuzzleClues, PuzzleText, PuzzleWords, TitleText,
+  WordScrambleSettings, WordSearchSettings,
 } from './book.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
@@ -9,6 +10,7 @@ import { cryptogramPages } from './pdf/puzzles/cryptogram.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
 import type { PuzzlePages } from './pdf/puzzles/pages.ts';
 import { sudokuPages } from './pdf/puzzles/sudoku.ts';
+import { wordListPages } from './pdf/puzzles/word-list.ts';
 import { wordSearchPages } from './pdf/puzzles/word-search.ts';
 import { checkCover, checkInterior, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
@@ -20,7 +22,9 @@ import type { Difficulty } from './puzzles/difficulty.ts';
 import { forPuzzle } from './puzzles/error.ts';
 import { createMaze, MAZE_SIZES } from './puzzles/maze.ts';
 import { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
-import { createWordSearch } from './puzzles/word-search.ts';
+import { createWordScramble } from './puzzles/word-scramble.ts';
+import { createNumberSearch, createWordSearch } from './puzzles/word-search.ts';
+import { makeNumbers } from './words/numbers.ts';
 import { findTextProblem } from './words/texts.ts';
 
 export type PrintFile = { pdf: Uint8Array; checks: Check[] };
@@ -43,7 +47,7 @@ const MAX_MADE_SUDOKUS = 1000;
 
 /**
  * Draws the inside of the book and checks it against the KDP rules. The same input
- * always gives the same pages. Word searches need words, crosswords need answers with
+ * always gives the same pages. Word searches and word scrambles need words, number searches may have numbers, crosswords need answers with
  * clues, and cryptograms need texts.
  */
 export async function makeInterior(
@@ -77,7 +81,18 @@ export async function makeCover(
 function createPages(settings: PrintSettings, content: PuzzleContent, onProgress: OnProgress): PuzzlePages {
   if (settings.kind === 'word-search') {
     const lists = content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
-    return wordSearchPages(settings, createWordSearches(settings, lists, onProgress));
+    return wordSearchPages(settings, createSearches(settings, lists, onProgress));
+  }
+  if (settings.kind === 'number-search') {
+    const lists = content.length > 0
+      ? content.map((item) => ('words' in item ? item : { title: item.title, words: [] }))
+      : Array.from({ length: settings.puzzles }, (_, index) =>
+        ({ title: 'Number Search', words: makeNumbers(settings, settings.seed * SEEDS_PER_BOOK + index) }));
+    return wordSearchPages(settings, createSearches(settings, lists, onProgress));
+  }
+  if (settings.kind === 'word-scramble') {
+    const lists = content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
+    return wordListPages(settings, createScrambles(settings, lists, onProgress));
   }
   if (settings.kind === 'crossword') {
     const lists = content.map((item) => ('clues' in item ? item : { title: item.title, clues: [] }));
@@ -114,20 +129,39 @@ function reuseSudoku(difficulty: Difficulty, seed: number): Sudoku {
 }
 
 /** A list may be shorter than the settings say, but a longer one could break the page layout. */
-function createWordSearches(
-  { puzzles, wordsPerPuzzle, gridSize, difficulty, seed, shape }: WordSearchSettings, lists: readonly PuzzleWords[],
+function createSearches(
+  { kind, puzzles, wordsPerPuzzle, gridSize, difficulty, seed, shape }: WordSearchSettings | NumberSearchSettings, lists: readonly PuzzleWords[],
   onProgress: OnProgress,
 ): { title: string; puzzle: ReturnType<typeof createWordSearch> }[] {
   checkListCount(lists, puzzles);
   return lists.map(({ title, words }, index) =>
     forPuzzle(index, () => {
-      if (words.length === 0) throw new Error('This puzzle has no words.');
-      if (words.length > wordsPerPuzzle) throw new Error(`This puzzle has ${words.length} words. The limit is ${wordsPerPuzzle}.`);
-      const puzzle = createWordSearch({ words, size: gridSize, difficulty, seed: seed + index, shape });
+      checkWordCount(words, wordsPerPuzzle);
+      const create = kind === 'number-search' ? createNumberSearch : createWordSearch;
+      const puzzle = create({ words, size: gridSize, difficulty, seed: seed + index, shape });
       onProgress(index + 1, puzzles);
       return { title, puzzle };
     }),
   );
+}
+
+function createScrambles(
+  { puzzles, wordsPerPuzzle, difficulty, seed }: WordScrambleSettings, lists: readonly PuzzleWords[], onProgress: OnProgress,
+): { title: string; puzzle: ReturnType<typeof createWordScramble> }[] {
+  checkListCount(lists, puzzles);
+  return lists.map(({ title, words }, index) =>
+    forPuzzle(index, () => {
+      checkWordCount(words, wordsPerPuzzle);
+      const puzzle = createWordScramble({ words, difficulty, seed: seed * SEEDS_PER_BOOK + index });
+      onProgress(index + 1, puzzles);
+      return { title, puzzle };
+    }),
+  );
+}
+
+function checkWordCount(words: readonly string[], limit: number): void {
+  if (words.length === 0) throw new Error('This puzzle has no words.');
+  if (words.length > limit) throw new Error(`This puzzle has ${words.length} words. The limit is ${limit}.`);
 }
 
 /** Lists may hold spare entries: the ones that fit together best are used. */

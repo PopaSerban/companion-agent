@@ -11,4 +11,5 @@ export { createCrossword, findCrosswordProblems, type Crossword, type PlacedEntr
 export { createCryptogram, findCryptogramProblems, type Cryptogram } from './puzzles/cryptogram.ts';
 export { createMaze, MAZE_SIZES, type Maze } from './puzzles/maze.ts';
 export { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
-export { createWordSearch, type Cell, type Placement, type WordSearch } from './puzzles/word-search.ts';
+export { createWordScramble, findScrambleProblems, type WordTask } from './puzzles/word-scramble.ts';
+export { createNumberSearch, createWordSearch, findGridProblems, type Cell, type Placement, type WordSearch } from './puzzles/word-search.ts';

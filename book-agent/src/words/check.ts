@@ -1,3 +1,4 @@
+import type { PuzzleKind } from '../puzzles/difficulty.ts';
 import { longestWordThatFits, type Shape } from '../puzzles/shapes.ts';
 import { isBlocked } from './blocked.ts';
 import { readsEitherWay, toLetters } from './letters.ts';
@@ -5,14 +6,19 @@ import { readsEitherWay, toLetters } from './letters.ts';
 export type WordRules = {
   minLetters: number;
   maxLetters: number;
+  /** Two words from the same letters would have the same scramble. */
+  noAnagrams?: boolean;
 };
 
 const MIN_LETTERS = 4;
 const MAX_LETTERS = 14;
 
-export function wordRules({ gridSize, shape }: { gridSize: number; shape?: Shape | undefined }): WordRules {
+/** The rules for the words of one kind of book. Only puzzles with a grid limit the length further. */
+export function wordRules(
+  { kind, gridSize = MAX_LETTERS, shape }: { kind?: PuzzleKind; gridSize?: number; shape?: Shape | undefined },
+): WordRules {
   const longest = shape ? longestWordThatFits(shape, gridSize) : gridSize;
-  return { minLetters: MIN_LETTERS, maxLetters: Math.min(MAX_LETTERS, longest) };
+  return { minLetters: MIN_LETTERS, maxLetters: Math.min(MAX_LETTERS, longest), ...(kind === 'word-scramble' && { noAnagrams: true }) };
 }
 
 export type Rejection = { word: string; reason: string };
@@ -46,7 +52,7 @@ export function selectWords(
 
 function findProblem(
   word: string,
-  { minLetters, maxLetters }: WordRules,
+  { minLetters, maxLetters, noAnagrams }: WordRules,
   inBook: ReadonlySet<string>,
   inPuzzle: readonly string[],
 ): string | undefined {
@@ -57,6 +63,10 @@ function findProblem(
   if (letters.length > maxLetters) return `too long, ${maxLetters} letters at most`;
   if (isBlocked(word)) return 'blocked word';
   if (inBook.has(letters)) return 'already used in this book';
+
+  const sorted = [...letters].sort().join('');
+  const anagram = noAnagrams && inPuzzle.find((other) => [...toLetters(other)].sort().join('') === sorted);
+  if (anagram && toLetters(anagram) !== letters) return `has the same letters as "${anagram}"`;
 
   // A word inside another word would be findable in two places.
   const overlap = inPuzzle.find((other) => {

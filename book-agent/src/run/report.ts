@@ -18,6 +18,8 @@ const WRITTEN_BY_CLAUDE = {
   'word-search': 'the title, subtitle, back cover text, puzzle titles and word lists',
   crossword: 'the title, subtitle, back cover text, puzzle titles, answers and clues',
   cryptogram: 'the title, subtitle, back cover text, puzzle titles and hidden texts',
+  'word-scramble': 'the title, subtitle, back cover text, puzzle titles and word lists',
+  'number-search': 'the title, subtitle and back cover text',
   sudoku: 'the title, subtitle and back cover text',
   maze: 'the title, subtitle and back cover text',
   'connect-dots': 'the title, subtitle and back cover text',

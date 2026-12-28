@@ -1,8 +1,8 @@
 /** What a settings form needs. Draws nothing, so it loads without the fonts and the PDF code. */
 export {
-  connectDotsSettingsSchema, coverTextSchema, crosswordSettingsSchema, MAX_TEXT_LENGTHS, cryptogramSettingsSchema, mazeSettingsSchema, printSettingsSchema, PUZZLES_PER_PAGE, puzzleCluesSchema, puzzleTextSchema, puzzleWordsSchema, sudokuSettingsSchema,
+  numberSearchSettingsSchema, wordScrambleSettingsSchema, connectDotsSettingsSchema, coverTextSchema, crosswordSettingsSchema, MAX_TEXT_LENGTHS, cryptogramSettingsSchema, mazeSettingsSchema, printSettingsSchema, PUZZLES_PER_PAGE, puzzleCluesSchema, puzzleTextSchema, puzzleWordsSchema, sudokuSettingsSchema,
   titleTextSchema, wordSearchSettingsSchema,
-  type ConnectDotsSettings, type CoverText, type CrosswordSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type PuzzleClues, type PuzzleText, type PuzzleWords, type SudokuSettings, type TitleText,
+  type NumberSearchSettings, type WordScrambleSettings, type ConnectDotsSettings, type CoverText, type CrosswordSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type PuzzleClues, type PuzzleText, type PuzzleWords, type SudokuSettings, type TitleText,
   type WordSearchSettings,
 } from './book.ts';
 export { interiorPageCount } from './pdf/layout.ts';
@@ -14,4 +14,5 @@ export { SHAPES, wordsThatFit, type Shape } from './puzzles/shapes.ts';
 export type { CrosswordEntry } from './puzzles/crossword.ts';
 export { answerRules, MAX_CLUE_LENGTH, selectClues } from './words/clues.ts';
 export { findTextProblem, MAX_TEXT_LENGTH, MIN_TEXT_LETTERS, selectTexts } from './words/texts.ts';
+export { numberRules, selectNumbers } from './words/numbers.ts';
 export { selectWords, wordRules, type ExistingWords, type Rejection, type WordRules } from './words/check.ts';

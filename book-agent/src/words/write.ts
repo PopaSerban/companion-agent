@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { WordSearchBook, PuzzleTheme, PuzzleWords } from '../book.ts';
+import type { WordListBook, PuzzleTheme, PuzzleWords } from '../book.ts';
 import { tag, type AskClaude } from '../claude.ts';
 import { selectWords, wordRules } from './check.ts';
 import { toLetters } from './letters.ts';
@@ -30,7 +30,7 @@ type Draft = { number: number; theme: PuzzleTheme; words: string[] };
  * interrupted book continues where it stopped.
  */
 export async function writeWords(
-  settings: WordSearchBook,
+  settings: WordListBook,
   themes: readonly PuzzleTheme[],
   finished: readonly PuzzleWords[],
   prompts: WordPrompts,
@@ -47,7 +47,7 @@ export async function writeWords(
 }
 
 async function writeBatch(
-  settings: WordSearchBook,
+  settings: WordListBook,
   themes: readonly PuzzleTheme[],
   earlier: readonly PuzzleWords[],
   prompts: WordPrompts,
@@ -98,7 +98,7 @@ async function writeBatch(
 }
 
 async function requestWords(
-  settings: WordSearchBook,
+  settings: WordListBook,
   drafts: readonly Draft[],
   usedWords: readonly string[],
   instructions: string,
@@ -130,7 +130,7 @@ async function requestWords(
 
 /** Returns the flagged words as "puzzle number:LETTERS". */
 async function reviewWords(
-  settings: WordSearchBook,
+  settings: WordListBook,
   checked: readonly { draft: Draft; words: string[] }[],
   instructions: string,
   ask: AskClaude,

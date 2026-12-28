@@ -1,12 +1,12 @@
 import {
   coloringPlanSchema, coverPlanSchema, themedPlanSchema, type BookPlan, type ColoringBook, type CrosswordBook, type PuzzleBook,
-  type WordSearchBook,
+  type WordListBook,
 } from '../book.ts';
 import { tag, type AskClaude } from '../claude.ts';
 
 /** The cover text and one theme per puzzle. */
 export async function planThemedBook(
-  settings: WordSearchBook | CrosswordBook, largePrint: boolean, instructions: string, ask: AskClaude,
+  settings: WordListBook | CrosswordBook, largePrint: boolean, instructions: string, ask: AskClaude,
 ): Promise<BookPlan> {
   const schema = themedPlanSchema.refine(({ puzzleThemes }) => puzzleThemes.length === settings.puzzles, {
     message: `Return exactly ${settings.puzzles} puzzle themes.`,

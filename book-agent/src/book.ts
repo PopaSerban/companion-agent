@@ -32,6 +32,11 @@ export const wordSearchSettingsSchema = z.strictObject({
   gridSize: z.int().min(10).max(20),
   shape: z.enum(SHAPES).optional(),
 });
+/** The same grid with digits. Without a list, the numbers are made up. */
+export const numberSearchSettingsSchema = wordSearchSettingsSchema.extend({ kind: z.literal('number-search') });
+export const wordScrambleSettingsSchema = z.strictObject({
+  kind: z.literal('word-scramble'), ...common, largePrint, wordsPerPuzzle: z.int().min(MIN_WORDS).max(24),
+});
 export const crosswordSettingsSchema = z.strictObject({
   kind: z.literal('crossword'),
   ...common,
@@ -51,10 +56,12 @@ export const connectDotsSettingsSchema = z.strictObject({ kind: z.literal('conne
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema, crosswordSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema, cryptogramSettingsSchema,
-  connectDotsSettingsSchema,
+  connectDotsSettingsSchema, numberSearchSettingsSchema, wordScrambleSettingsSchema,
 ]);
 export type PrintSettings = z.infer<typeof printSettingsSchema>;
 export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
+export type NumberSearchSettings = z.infer<typeof numberSearchSettingsSchema>;
+export type WordScrambleSettings = z.infer<typeof wordScrambleSettingsSchema>;
 export type CrosswordSettings = z.infer<typeof crosswordSettingsSchema>;
 export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
 export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
@@ -84,12 +91,14 @@ const request = {
 /** What the person asks for. Saved as book.json in the book's folder. */
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema.extend(request), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
-  cryptogramSettingsSchema.extend(request), connectDotsSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
+  cryptogramSettingsSchema.extend(request), connectDotsSettingsSchema.extend(request),
+  numberSearchSettingsSchema.extend(request), wordScrambleSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
 export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
-export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
+/** Books for which Claude writes word lists. */
+export type WordListBook = Extract<BookSettings, { kind: 'word-search' | 'word-scramble' }>;
 export type CryptogramBook = Extract<BookSettings, { kind: 'cryptogram' }>;
 export type CrosswordBook = Extract<BookSettings, { kind: 'crossword' }>;
 
