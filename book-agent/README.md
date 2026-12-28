@@ -87,7 +87,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 ## Where the puzzles come from
 
 - **Word searches** come from our own engine, which proves that every word is in the grid exactly once.
-- **Crosswords** come from our own engine. It makes 30 layouts and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
+- **Crosswords** come from our own engine. It makes 30 layouts, or up to 600 when the words are hard to join, and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
 - **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
 - **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.
 
