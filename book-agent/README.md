@@ -28,6 +28,16 @@ Each book is a folder in `books/`:
 
 Building again skips finished steps. Edit `plan.json` or `words.json` to change the text, or delete one to have it written again. If you delete `plan.json`, delete `words.json` too.
 
+## Show a book in the web app
+
+Copy `.env.example` to `.env`, fill it in, then run:
+
+```bash
+node src/cli.ts publish garden-birds
+```
+
+This uploads the files, the check results and a preview of every page. Publishing again adds a new run to the same book.
+
 ## Structure
 
 | Folder | Job |
@@ -38,6 +48,7 @@ Building again skips finished steps. Edit `plan.json` or `words.json` to change 
 | `src/pdf` | Drawing the interior and the cover |
 | `src/preflight` | Reading the finished files back and checking them |
 | `src/run` | The book folder and the report |
+| `src/library` | Uploading finished books |
 | `prompts`, `skills` | What the models are told |
 
 ## Development

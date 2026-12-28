@@ -53,7 +53,7 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: (line: 
   };
   await folder.write('interior.pdf', interiorBytes);
   await folder.write('cover.pdf', coverBytes);
-  await folder.write('checks.json', `${JSON.stringify(checks, null, 2)}\n`);
+  await folder.saveChecks(checks);
   const calls = await folder.readCalls();
   await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, calls }));
   return { pageCount, failedChecks: [...checks.interior, ...checks.cover].filter(({ passed }) => !passed) };
