@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import multer, { MulterError } from 'multer';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { HttpError } from '../http/errors.ts';
 
 const MOST_FILES = 8;
@@ -37,7 +37,7 @@ export async function inspectPicture(buffer: Buffer): Promise<{ format: string; 
   // This reads only the header, so a huge picture is refused before it is unpacked.
   const { format, hasAlpha = false, width = 0, height = 0 } = await sharp(buffer, { limitInputPixels: false })
     .metadata()
-    .catch((): Partial<sharp.Metadata> => ({}));
+    .catch((): Partial<Metadata> => ({}));
   if (!format || !ALLOWED.has(`image/${format}`)) throw wrongType();
   if (width * height > MOST_PIXELS) throw new HttpError(400, 'picture_too_large', 'Use pictures of up to 40 megapixels.');
   return { format, hasAlpha };
