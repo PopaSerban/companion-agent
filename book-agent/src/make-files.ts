@@ -1,6 +1,9 @@
-import type { ColoringSettings, CoverText, PrintSettings, PuzzleWords, TitleText, WordSearchSettings } from './book.ts';
+import type {
+  ColoringSettings, CoverText, CrosswordSettings, PrintSettings, PuzzleClues, PuzzleWords, TitleText, WordSearchSettings,
+} from './book.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
+import { crosswordPages } from './pdf/puzzles/crossword.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
 import type { PuzzlePages } from './pdf/puzzles/pages.ts';
 import { sudokuPages } from './pdf/puzzles/sudoku.ts';
@@ -8,6 +11,7 @@ import { wordSearchPages } from './pdf/puzzles/word-search.ts';
 import { checkCover, checkInterior, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
 import { readPdf } from './preflight/read-pdf.ts';
+import { createCrossword } from './puzzles/crossword.ts';
 import type { Difficulty } from './puzzles/difficulty.ts';
 import { forPuzzle } from './puzzles/error.ts';
 import { createMaze, MAZE_SIZES } from './puzzles/maze.ts';
@@ -15,6 +19,9 @@ import { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
 import { createWordSearch } from './puzzles/word-search.ts';
 
 export type PrintFile = { pdf: Uint8Array; checks: Check[] };
+
+/** What the puzzles are made of. Sudokus and mazes need nothing. */
+export type PuzzleContent = readonly PuzzleWords[] | readonly PuzzleClues[];
 
 /** Called after each puzzle is made. Drawing the pages comes after the last one. */
 export type OnProgress = (done: number, total: number) => void;
@@ -28,13 +35,14 @@ const MAX_MADE_SUDOKUS = 1000;
 
 /**
  * Draws the inside of the book and checks it against the KDP rules. The same input
- * always gives the same pages. Only word searches need word lists.
+ * always gives the same pages. Word searches need
+ * words, and crosswords need answers with clues.
  */
 export async function makeInterior(
-  settings: PrintSettings, text: TitleText, words: readonly PuzzleWords[] = [],
+  settings: PrintSettings, text: TitleText, content: PuzzleContent = [],
   { onProgress = () => {} }: { onProgress?: OnProgress } = {},
 ): Promise<PrintFile & { pageCount: number }> {
-  const pdf = await drawInterior(settings, text, createPages(settings, words, onProgress));
+  const pdf = await drawInterior(settings, text, createPages(settings, content, onProgress));
   const file = await readPdf(pdf);
   return { pdf, pageCount: file.pages.length, checks: checkInterior(file, settings, text) };
 }
@@ -43,8 +51,8 @@ export async function makeInterior(
  * The title page, the how-to page, the first puzzle and its solution, exactly as in the finished book.
  * Fast enough to draw again whenever a setting changes. It is not checked, so it is not for upload.
  */
-export function makePreview(settings: PrintSettings, text: TitleText, words: readonly PuzzleWords[] = []): Promise<Uint8Array> {
-  const firstPuzzle = createPages({ ...settings, puzzles: 1 }, words.slice(0, 1), () => {});
+export function makePreview(settings: PrintSettings, text: TitleText, content: PuzzleContent = []): Promise<Uint8Array> {
+  const firstPuzzle = createPages({ ...settings, puzzles: 1 }, content.slice(0, 1) as PuzzleContent, () => {});
   // The margins depend on the length of the whole book, so the real settings are used here.
   return drawInterior(settings, text, firstPuzzle);
 }
@@ -57,8 +65,15 @@ export async function makeCover(
   return { pdf, checks: checkCover(await readPdf(pdf), await readImages(pdf), settings, text, pageCount) };
 }
 
-function createPages(settings: PrintSettings, words: readonly PuzzleWords[], onProgress: OnProgress): PuzzlePages {
-  if (settings.kind === 'word-search') return wordSearchPages(settings, createWordSearches(settings, words, onProgress));
+function createPages(settings: PrintSettings, content: PuzzleContent, onProgress: OnProgress): PuzzlePages {
+  if (settings.kind === 'word-search') {
+    const lists = content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
+    return wordSearchPages(settings, createWordSearches(settings, lists, onProgress));
+  }
+  if (settings.kind === 'crossword') {
+    const lists = content.map((item) => ('clues' in item ? item : { title: item.title, clues: [] }));
+    return crosswordPages(settings, createCrosswords(settings, lists, onProgress));
+  }
 
   const { puzzles, difficulty, seed } = settings;
   const createAll = <T>(create: (seed: number) => T): T[] =>
@@ -85,9 +100,7 @@ function createWordSearches(
   { puzzles, wordsPerPuzzle, gridSize, difficulty, seed }: WordSearchSettings, lists: readonly PuzzleWords[],
   onProgress: OnProgress,
 ): { title: string; puzzle: ReturnType<typeof createWordSearch> }[] {
-  if (lists.length !== puzzles) {
-    throw new Error(`The settings ask for ${puzzles} puzzles, but there are ${lists.length} word lists.`);
-  }
+  checkListCount(lists, puzzles);
   return lists.map(({ title, words }, index) =>
     forPuzzle(index, () => {
       if (words.length === 0) throw new Error('This puzzle has no words.');
@@ -97,4 +110,25 @@ function createWordSearches(
       return { title, puzzle };
     }),
   );
+}
+
+/** Lists may hold spare entries: the ones that fit together best are used. */
+function createCrosswords(
+  { puzzles, wordsPerPuzzle, gridSize, seed }: CrosswordSettings, lists: readonly PuzzleClues[], onProgress: OnProgress,
+): { title: string; puzzle: ReturnType<typeof createCrossword> }[] {
+  checkListCount(lists, puzzles);
+  return lists.map(({ title, clues }, index) =>
+    forPuzzle(index, () => {
+      if (clues.length < 2) throw new Error('A crossword needs at least two answers.');
+      const count = Math.min(wordsPerPuzzle, clues.length);
+      const puzzle = createCrossword({ entries: clues, count, maxSize: gridSize, seed: seed + index });
+      onProgress(index + 1, puzzles);
+      return { title, puzzle };
+    }),
+  );
+}
+
+function checkListCount(lists: PuzzleContent, puzzles: number): void {
+  if (lists.length === puzzles) return;
+  throw new Error(`The settings ask for ${puzzles} puzzles, but there are ${lists.length} lists.`);
 }

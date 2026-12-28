@@ -94,7 +94,7 @@ export function fitTextSize(text: string, font: PDFFont, box: Box, max: number, 
 }
 
 /** Keeps the line breaks that are in the text. */
-function wrapText(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrapText(text: string, font: PDFFont, size: number, width: number): string[] {
   return text.split(/\r?\n/).flatMap((line) => wrapLine(line.trim(), font, size, width));
 }
 

@@ -19,15 +19,23 @@ export const wordSearchSettingsSchema = z.strictObject({
   wordsPerPuzzle: z.int().min(6).max(24),
   gridSize: z.int().min(10).max(20),
 });
+export const crosswordSettingsSchema = z.strictObject({
+  kind: z.literal('crossword'),
+  ...common,
+  wordsPerPuzzle: z.int().min(6).max(24),
+  /** The most cells per side. */
+  gridSize: z.int().min(10).max(20),
+});
 export const sudokuSettingsSchema = z.strictObject({ kind: z.literal('sudoku'), ...common });
 export const mazeSettingsSchema = z.strictObject({ kind: z.literal('maze'), ...common });
 
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [
-  wordSearchSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema,
+  wordSearchSettingsSchema, crosswordSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema,
 ]);
 export type PrintSettings = z.infer<typeof printSettingsSchema>;
 export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
+export type CrosswordSettings = z.infer<typeof crosswordSettingsSchema>;
 export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
 export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
 
@@ -53,13 +61,14 @@ const request = {
 
 /** What the person asks for. Saved as book.json in the book's folder. */
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
-  wordSearchSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
+  wordSearchSettingsSchema.extend(request), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
   coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
 export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
 export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
+export type CrosswordBook = Extract<BookSettings, { kind: 'crossword' }>;
 
 /** The most characters that fit each place. */
 export const MAX_TEXT_LENGTHS = { title: 80, subtitle: 120, backCoverText: 600 } as const;
@@ -89,10 +98,11 @@ const drawings = z.array(
 );
 /** What Claude writes is always complete. */
 export const coverPlanSchema = z.strictObject(coverText).refine(fitsTitleLimit, titleLimit);
-export const wordSearchPlanSchema = z.strictObject({ ...coverText, puzzleThemes }).refine(fitsTitleLimit, titleLimit);
+/** For word searches and crosswords. */
+export const themedPlanSchema = z.strictObject({ ...coverText, puzzleThemes }).refine(fitsTitleLimit, titleLimit);
 export const coloringPlanSchema = z.strictObject({ ...coverText, drawings }).refine(fitsTitleLimit, titleLimit);
 
-/** The words on the cover, one theme per word search and one scene per drawing. */
+/** The words on the cover, one theme per word search or crossword and one scene per drawing. */
 export const bookPlanSchema = z
   .strictObject({ ...coverText, puzzleThemes: puzzleThemes.default([]), drawings: drawings.default([]) })
   .refine(fitsTitleLimit, titleLimit);
@@ -102,3 +112,8 @@ export type Drawing = BookPlan['drawings'][number];
 
 export const puzzleWordsSchema = z.array(z.strictObject({ title: z.string(), words: z.array(z.string()) }));
 export type PuzzleWords = z.infer<typeof puzzleWordsSchema>[number];
+
+export const puzzleCluesSchema = z.array(
+  z.strictObject({ title: z.string(), clues: z.array(z.strictObject({ answer: z.string(), clue: z.string() })) }),
+);
+export type PuzzleClues = z.infer<typeof puzzleCluesSchema>[number];

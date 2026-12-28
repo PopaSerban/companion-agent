@@ -107,6 +107,7 @@ function describeContents(settings: CoverSettings): string {
   switch (settings.kind) {
     case 'coloring': return `${count(settings.drawings, 'drawing')} to color`;
     case 'maze': return count(settings.puzzles, 'maze');
+    case 'crossword': return count(settings.puzzles, 'crossword');
     default: return count(settings.puzzles, isLargePrint(settings) ? 'large-print puzzle' : 'puzzle');
   }
 }
@@ -152,8 +153,16 @@ function drawPattern(page: PDFPage, area: Box, { bold }: Fonts, { pattern }: Pal
   const characters = [...(kind === 'sudoku' ? '123456789' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')];
   const columns = Math.floor(area.width / PATTERN_CELL);
   const rows = Math.floor(area.height / PATTERN_CELL);
+  const [width, height] = [area.width / columns, area.height / rows];
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
+      if (kind === 'crossword') {
+        // Two crossing sets of empty lines leave a woven grid of boxes.
+        if (row % 2 === 1 && column % 2 === 1) continue;
+        page.drawRectangle({
+          x: area.x + column * width, y: area.y + row * height, width, height, borderColor: pattern, borderWidth: 1.5,
+        });
+      }
       const x = area.x + (area.width / columns) * (column + 0.5);
       const y = area.y + (area.height / rows) * (row + 0.5);
       drawCentered(page, pick(characters, random), x, y - 8, { font: bold, size: 22, color: pattern });

@@ -2,7 +2,8 @@ import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
-  bookPlanSchema, bookSettingsSchema, puzzleWordsSchema, type BookPlan, type BookSettings, type PuzzleWords,
+  bookPlanSchema, bookSettingsSchema, puzzleCluesSchema, puzzleWordsSchema, type BookPlan, type BookSettings, type PuzzleClues,
+  type PuzzleWords,
 } from '../book.ts';
 import type { CallRecord } from '../claude.ts';
 import { checkSchema } from '../preflight/check.ts';
@@ -75,6 +76,14 @@ export class BookFolder {
 
   saveWords(words: PuzzleWords[]): Promise<void> {
     return this.#writeJson('words.json', words);
+  }
+
+  async readClues(): Promise<PuzzleClues[]> {
+    return (await this.#readJson('clues.json', puzzleCluesSchema)) ?? [];
+  }
+
+  saveClues(clues: PuzzleClues[]): Promise<void> {
+    return this.#writeJson('clues.json', clues);
   }
 
   recordCall(call: CallRecord): Promise<void> {

@@ -1,23 +1,23 @@
 ---
 name: puzzle-book
-description: Builds a print-ready word search, sudoku, maze or coloring book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
+description: Builds a print-ready word search, crossword, sudoku, maze or coloring book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
 ---
 
 # Puzzle book
 
 The tool in `book-agent/` does the work. Run its commands from that folder, and run `npm ci` first if `node_modules` is missing.
 
-1. Settle the theme and the author name. Both must come from the person. Use the defaults for everything else unless they ask: adults, 60 puzzles, 18 words in each word search, 8.5 x 11 inches, white paper.
+1. Settle the theme and the author name. Both must come from the person. Use the defaults for everything else unless they ask: adults, 60 puzzles, 18 words in each word search, 16 in each crossword, 8.5 x 11 inches, white paper.
 2. Pick a short name with hyphens and create the book:
 
    ```bash
    node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
    ```
 
-   Add `--kind sudoku` or `--kind maze` for those books. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
+   Add `--kind crossword`, `--kind sudoku` or `--kind maze` for those books. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
    Its first build stops and says what the drawings may cost. Tell the person that amount and wait for their yes before you build with `--max-cost`.
 
-3. Build it. Sixty word searches take roughly 10 minutes, so run it in the background. Sudoku and maze books take about a minute:
+3. Build it. Sixty word searches take roughly 10 minutes and sixty crosswords about 20, so run it in the background. Sudoku and maze books take about a minute:
 
    ```bash
    node src/cli.ts build garden-birds
@@ -25,6 +25,6 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
 
 4. Read `books/<name>/report.md`. Tell the person whether every check passed, where `interior.pdf` and `cover.pdf` are, and what to declare to KDP about AI.
 
-If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json` or `plan.json` and build again. Never edit the PDFs.
+If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json`, `clues.json` or `plan.json` and build again. Never edit the PDFs.
 
 To show a finished book in the web app, run `node src/cli.ts publish <name>`. Do this only when the person asks for it. The web app keeps four books, so a fifth removes the oldest one there. Tell the person which book was removed. It needs `book-agent/.env`, which the person fills in. Never read or print that file.

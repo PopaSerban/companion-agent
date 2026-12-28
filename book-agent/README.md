@@ -1,6 +1,6 @@
 # Book agent
 
-Builds print-ready books for Amazon KDP from the command line. It makes word search, sudoku, maze and coloring books.
+Builds print-ready books for Amazon KDP from the command line. It makes word search, crossword, sudoku, maze and coloring books.
 
 ## Requirements
 
@@ -15,20 +15,21 @@ node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
 node src/cli.ts build garden-birds
 ```
 
-For another kind of puzzle, add `--kind sudoku` or `--kind maze`. Run `node src/cli.ts` to see every option.
+For another kind of puzzle, add `--kind crossword`, `--kind sudoku` or `--kind maze`. Run `node src/cli.ts` to see every option.
 
 Each book is a folder in `books/`:
 
 | File | Content |
 |---|---|
 | `book.json` | The settings from `new` |
-| `plan.json` | Title, subtitle, back cover text and, for word searches, puzzle themes |
+| `plan.json` | Title, subtitle, back cover text and, for word searches and crosswords, puzzle themes |
 | `words.json` | The words of each finished word search |
+| `clues.json` | The answers and clues of each finished crossword, with a few spare ones |
 | `interior.pdf`, `cover.pdf` | The files to upload to KDP |
 | `report.md`, `checks.json` | The KDP checks, for people and for programs |
 | `calls.jsonl` | Model, tokens and cost of each call |
 
-Building again skips finished steps. Edit `plan.json` or `words.json` to change the text, or delete one to have it written again. If you delete `plan.json`, delete `words.json` too.
+Building again skips finished steps. Edit `plan.json`, `words.json` or `clues.json` to change the text, or delete one to have it written again. If you delete `plan.json`, delete `words.json` or `clues.json` too.
 
 ## Show a book in the web app
 
@@ -86,6 +87,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 ## Where the puzzles come from
 
 - **Word searches** come from our own engine, which proves that every word is in the grid exactly once.
+- **Crosswords** come from our own engine. It makes 30 layouts and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
 - **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
 - **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.
 
@@ -97,6 +99,6 @@ npm test
 npm run install-skill
 ```
 
-The last command installs the word-writing skill for every project on your computer. Run `git config core.hooksPath .githooks` once per clone.
+The last command installs the two writing skills, `puzzle-words` and `puzzle-clues`, for every project on your computer. Run `git config core.hooksPath .githooks` once per clone.
 
 Database tables live in `../supabase/migrations`. Their access rules are tested against a local Postgres in `test/migration.test.ts`.
