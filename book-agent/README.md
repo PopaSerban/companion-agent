@@ -20,6 +20,10 @@ For another kind of puzzle, add `--kind crossword`, `--kind sudoku` or `--kind m
 
 To put another name on one book, add `--author "Pen Name"` to `new`. To change a book you already have, run `node src/cli.ts author "Pen Name" --book garden-birds`. It makes the files again and keeps the words, the drawings and the puzzles. A book with a placeholder such as "Sample Author" fails its KDP checks.
 
+**Shorter books.** `--per-page 2` or `--per-page 4` puts more sudokus or mazes on a page. Eighty sudokus take 102 pages one by one, and 42 pages four by four. Each page adds to the printing cost.
+
+**Large print.** `--large-print` refuses a word search or sudoku whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
+
 Each book is a folder in `books/`:
 
 | File | Content |

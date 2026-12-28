@@ -15,9 +15,16 @@ const common = {
   paper: z.enum(paperNames),
   seed: z.int().min(0),
 };
+/** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
+const largePrint = z.boolean().optional();
+/** One puzzle fills the page. Two or four make a shorter book that costs less to print. */
+export const PUZZLES_PER_PAGE = [1, 2, 4] as const;
+const puzzlesPerPage = z.literal(PUZZLES_PER_PAGE).optional();
+
 export const wordSearchSettingsSchema = z.strictObject({
   kind: z.literal('word-search'),
   ...common,
+  largePrint,
   wordsPerPuzzle: z.int().min(6).max(24),
   gridSize: z.int().min(10).max(20),
 });
@@ -28,8 +35,8 @@ export const crosswordSettingsSchema = z.strictObject({
   /** The most cells per side. */
   gridSize: z.int().min(10).max(20),
 });
-export const sudokuSettingsSchema = z.strictObject({ kind: z.literal('sudoku'), ...common });
-export const mazeSettingsSchema = z.strictObject({ kind: z.literal('maze'), ...common });
+export const sudokuSettingsSchema = z.strictObject({ kind: z.literal('sudoku'), ...common, puzzlesPerPage, largePrint });
+export const mazeSettingsSchema = z.strictObject({ kind: z.literal('maze'), ...common, puzzlesPerPage });
 
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [

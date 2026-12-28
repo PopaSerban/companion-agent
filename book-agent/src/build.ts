@@ -4,7 +4,7 @@ import { drawMissing, type Spending } from './coloring/draw.ts';
 import { makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
 import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
-import { isLargePrint } from './pdf/interior.ts';
+import { findSizeProblem, isLargePrint } from './pdf/interior.ts';
 import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
@@ -28,7 +28,7 @@ type PrintFiles = { interior: PrintFile & { pageCount: number }; cover: PrintFil
 export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, spending?: Spending): Promise<BuildResult> {
   const settings = await folder.readSettings();
   const largePrint = settings.kind !== 'coloring' && isLargePrint(settings);
-  checkPageCount(settings);
+  checkSizes(settings);
 
   let plan = await folder.readPlan();
   if (!plan) {
@@ -100,8 +100,10 @@ async function writeContent(
 }
 
 /** Fails before anything is written or paid for, not after. */
-function checkPageCount(settings: BookSettings): void {
+export function checkSizes(settings: BookSettings): void {
   const pages = bookPageCount(settings);
+  const sizeProblem = settings.kind !== 'coloring' && findSizeProblem(settings);
+  if (sizeProblem) throw new Error(sizeProblem);
   const { min, max } = pageLimits(settings.trim, settings.paper);
   if (pages < min || pages > max) {
     const [amount, unit] = settings.kind === 'coloring' ? [settings.drawings, 'drawings'] : [settings.puzzles, 'puzzles'];

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { authorSchema, bookSettingsSchema, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
-import { buildBook } from './build.ts';
+import { buildBook, checkSizes } from './build.ts';
 import { changeAuthor } from './change-author.ts';
 import { createAskClaude } from './claude.ts';
 import { makeListing } from './listing/make.ts';
@@ -41,6 +41,8 @@ Options for "new":
   --puzzles     number of puzzles                  (60)
   --words       words per puzzle, 6 to 24          (18, crosswords 16)
   --grid        most letters per side, 10 to 20    (15)
+  --per-page    sudokus or mazes on a page: 1, 2 or 4 (1)
+  --large-print refuse settings whose puzzle text is under 16 pt (word search, sudoku)
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -80,6 +82,8 @@ async function main(): Promise<void> {
       trim: { type: 'string', default: '8.5x11' },
       paper: { type: 'string', default: 'white' },
       seed: { type: 'string' },
+      'per-page': { type: 'string' },
+      'large-print': { type: 'boolean' },
     },
   });
   const [command, slug] = positionals;
@@ -97,6 +101,12 @@ async function main(): Promise<void> {
   if (command === 'new') {
     const author = values.author ?? (await readDefaultAuthor(booksRoot));
     if (!author) throw new Error('Whose name goes on the book? Save it once with: node src/cli.ts author "Your Name"');
+    if (values['per-page'] && !['sudoku', 'maze'].includes(values.kind)) {
+      throw new Error('--per-page is for sudoku and maze books. Other books have one puzzle or drawing on a page.');
+    }
+    if (values['large-print'] && !['word-search', 'sudoku'].includes(values.kind)) {
+      throw new Error('--large-print is for word search and sudoku books.');
+    }
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
@@ -105,6 +115,8 @@ async function main(): Promise<void> {
       ...(['word-search', 'crossword'].includes(values.kind) && {
         wordsPerPuzzle: Number(values.words ?? (values.kind === 'crossword' ? 16 : 18)), gridSize: Number(values.grid),
       }),
+      ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),
+      ...(values['large-print'] && { largePrint: true }),
       slug,
       theme: values.theme,
       author,
@@ -115,6 +127,7 @@ async function main(): Promise<void> {
       seed: values.seed === undefined ? randomInt(1_000_000) : Number(values.seed),
     });
     if (!settings.success) throw new Error(z.prettifyError(settings.error));
+    checkSizes(settings.data);
     const folder = new BookFolder(booksRoot, settings.data.slug);
     await folder.create(settings.data);
     console.log(`Created ${folder.path}`);

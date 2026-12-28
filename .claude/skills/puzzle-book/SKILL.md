@@ -15,7 +15,7 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
    ```
 
    Add `--author "Pen Name"` only when this book needs another name than the saved one.
-   Add `--kind crossword`, `--kind sudoku` or `--kind maze` for those books. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
+   Add `--kind crossword`, `--kind sudoku` or `--kind maze` for those books. For a sudoku or maze book, `--per-page 2` or `4` makes it shorter and cheaper to print. Add `--large-print` when the person wants large print. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
    Its first build stops and says what the drawings may cost. Tell the person that amount and wait for their yes before you build with `--max-cost`.
 
 3. Build it. Sixty word searches take roughly 10 minutes and sixty crosswords about 20, so run it in the background. Sudoku and maze books take about a minute:

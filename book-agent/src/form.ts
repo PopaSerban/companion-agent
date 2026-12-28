@@ -1,6 +1,6 @@
 /** What a settings form needs. Draws nothing, so it loads without the fonts and the PDF code. */
 export {
-  coverTextSchema, crosswordSettingsSchema, MAX_TEXT_LENGTHS, mazeSettingsSchema, printSettingsSchema, puzzleCluesSchema, puzzleWordsSchema, sudokuSettingsSchema,
+  coverTextSchema, crosswordSettingsSchema, MAX_TEXT_LENGTHS, mazeSettingsSchema, printSettingsSchema, PUZZLES_PER_PAGE, puzzleCluesSchema, puzzleWordsSchema, sudokuSettingsSchema,
   titleTextSchema, wordSearchSettingsSchema,
   type CoverText, type CrosswordSettings, type MazeSettings, type PrintSettings, type PuzzleClues, type PuzzleWords, type SudokuSettings, type TitleText,
   type WordSearchSettings,
