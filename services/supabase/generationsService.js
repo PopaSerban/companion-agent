@@ -1,5 +1,5 @@
 // services/supabase/generationsService.js
-const supabase = require('./supabaseClient');
+const supabase = require('./supabaseAdmin');
 
 function normalizeStringArray(arr) {
   if (!Array.isArray(arr)) return [];

@@ -1,4 +1,4 @@
-const supabase = require('./supabaseClient');
+const supabase = require('./supabaseAdmin');
 
 /**
  * Default tags that all users should have

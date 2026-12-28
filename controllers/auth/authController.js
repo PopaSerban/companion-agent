@@ -1,22 +1,20 @@
 // controllers/auth/authController.js
-const supabase = require('../../services/supabase/supabaseClient');
+const { createAuthClient } = require('../../services/supabase/authClient');
 const supabaseAdmin = require('../../services/supabase/supabaseAdmin');
-const { USER_ROLES } = require('../../models/User');
 const { DEFAULT_TAGS } = require('../../services/supabase/userTagsService');
+
+const NEW_USER_ROLE = 'basic'; // Higher roles come from billing, never from the request.
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true' || false;
 
 // POST /signup
 async function signup(req, res, next) {
   try {
-    const { email, password, name, surname, dateOfBirth, role } = req.body;
-    if (!email || !password || !name || !surname || !dateOfBirth || !role) {
+    const { email, password, name, surname, dateOfBirth } = req.body;
+    if (!email || !password || !name || !surname || !dateOfBirth) {
       return res.status(400).json({ error: 'All fields are required.' });
     }
-    if (!USER_ROLES.includes(role)) {
-      return res.status(400).json({ error: 'Invalid role.' });
-    }
 
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    const { data: authData, error: authError } = await createAuthClient().auth.signUp({
       email,
       password,
     });
@@ -35,7 +33,7 @@ async function signup(req, res, next) {
     const { data: userData, error: userError } = await supabaseAdmin
       .from('users')
       .insert([
-        { id: authData.user.id, email, name, surname, date_of_birth: dateOfBirth, role, credits: { total: 0, lifetimeSpent: 0, lastUpdated: new Date() }, tags: DEFAULT_TAGS }
+        { id: authData.user.id, email, name, surname, date_of_birth: dateOfBirth, role: NEW_USER_ROLE, credits: { total: 0, lifetimeSpent: 0, lastUpdated: new Date() }, tags: DEFAULT_TAGS }
       ]).select();
 
     if (userError) {
@@ -98,7 +96,7 @@ async function login(req, res, next) {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await createAuthClient().auth.signInWithPassword({
       email,
       password,
     });
@@ -107,7 +105,7 @@ async function login(req, res, next) {
       return res.status(error.status || 401).json({ error: error.message });
     }
     
-    const { data: user, error: userError } = await supabase
+    const { data: user, error: userError } = await supabaseAdmin
         .from('users')
         .select('id, role')
         .eq('id', data.user.id)
@@ -115,6 +113,9 @@ async function login(req, res, next) {
 
     if (userError) {
         return res.status(500).json({ error: userError.message });
+    }
+    if (!user) {
+      return res.status(403).json({ error: 'This account has no profile.' });
     }
 
     res.json({ id: data.user.id, role: user.role, token: data.session.access_token });

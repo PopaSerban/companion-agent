@@ -1,5 +1,5 @@
 // services/supabase/creditsService.js
-const supabase = require('./supabaseClient');
+const supabase = require('./supabaseAdmin');
 
 class InsufficientCreditsError extends Error {
   constructor(message = 'Insufficient credits') {

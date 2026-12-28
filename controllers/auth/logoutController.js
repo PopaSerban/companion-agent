@@ -1,9 +1,14 @@
 // controllers/auth/logoutController.js
-const supabase = require('../../services/supabase/supabaseClient');
+const supabaseAdmin = require('../../services/supabase/supabaseAdmin');
+const { getBearerToken } = require('../../utils/bearerToken');
 
 async function logout(req, res, next) {
   try {
-    const { error } = await supabase.auth.signOut();
+    const token = getBearerToken(req);
+    if (!token) return res.status(401).json({ error: 'Unauthorized' });
+
+    // 'local' ends this session only and leaves the user's other devices signed in.
+    const { error } = await supabaseAdmin.auth.admin.signOut(token, 'local');
 
     if (error) {
       // Even if there's an error, we can attempt to clear the client-side session

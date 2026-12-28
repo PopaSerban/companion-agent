@@ -1,5 +1,5 @@
 // controllers/auth/passwordRecoveryController.js
-const supabase = require('../../services/supabase/supabaseClient');
+const { createAuthClient, updateOwnAccount } = require('../../services/supabase/authClient');
 
 const FRONTEND_RESET_URL = process.env.FRONTEND_RESET_URL || 'http://localhost:3001/recoverPassword';
 
@@ -10,7 +10,7 @@ async function requestRecovery(req, res, next) {
       return res.status(200).json({ message: 'If an account with that email exists, a password reset link will be sent.' });
     }
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await createAuthClient().auth.resetPasswordForEmail(email, {
       redirectTo: FRONTEND_RESET_URL,
     });
 
@@ -27,10 +27,9 @@ async function requestRecovery(req, res, next) {
 
 async function confirmRecovery(req, res, next) {
   try {
-    const { newPassword } = req.body || {};
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    const { token, newPassword } = req.body || {};
 
-    if (userError || !user) {
+    if (!token || typeof token !== 'string') {
       return res.status(401).json({ error: 'Unauthorized or invalid token' });
     }
 
@@ -38,10 +37,13 @@ async function confirmRecovery(req, res, next) {
       return res.status(400).json({ error: 'A new password is required and must be at least 8 characters long.' });
     }
 
-    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+    const { error } = await updateOwnAccount(token, { password: newPassword });
 
-    if (updateError) {
-      return res.status(500).json({ error: updateError.message });
+    if (error) {
+      const isBadToken = error.status === 401 || error.status === 403;
+      return res
+        .status(isBadToken ? 401 : error.status)
+        .json({ error: isBadToken ? 'Unauthorized or invalid token' : error.message });
     }
 
     return res.status(200).json({ message: 'Password has been reset successfully.' });

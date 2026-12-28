@@ -5,7 +5,7 @@
 
 const ImageKit = require('imagekit');
 const { getProfileById } = require('../supabase/usersService');
-const supabase = require('../supabase/supabaseClient');
+const supabase = require('../supabase/supabaseAdmin');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true';
 let imagekit = null;
 if (USE_IMAGEKIT) {

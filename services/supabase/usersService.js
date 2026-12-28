@@ -1,5 +1,5 @@
 // services/supabase/usersService.js
-const supabase = require('./supabaseClient');
+const supabase = require('./supabaseAdmin');
 const { USER_ROLES } = require('../../models/User');
 
 async function findUserById(userId) {
@@ -64,13 +64,15 @@ async function updateUserById(userId, update) {
   const { data, error } = await supabase
     .from('users')
     .update(update)
-    .eq('id', userId);
+    .eq('id', userId)
+    .select()
+    .maybeSingle();
 
   if (error) {
     console.error('[usersService.updateUserById] Error:', error.message);
     return null;
   }
-  return data && data[0];
+  return data;
 }
 
 async function incrementUserGenerations(userId, count = 1) {
