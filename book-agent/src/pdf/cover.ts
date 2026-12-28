@@ -1,0 +1,114 @@
+import { cmyk, type Color, type PDFPage } from '@cantoo/pdf-lib';
+import type { BookPlan, BookSettings } from '../book.ts';
+import {
+  BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
+  SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
+} from '../kdp/rules.ts';
+import { createRandom, pick } from '../random.ts';
+import {
+  addPage, createDocument, drawCentered, drawDownwards, drawParagraph, fitTextSize, inches, WHITE, type Box, type Fonts,
+} from './canvas.ts';
+import { isLargePrint } from './interior.ts';
+
+type Palette = { background: Color; pattern: Color; accent: Color };
+
+const PALETTES: Palette[] = [
+  { background: cmyk(0.85, 0.35, 0.55, 0.35), pattern: cmyk(0.8, 0.3, 0.5, 0.22), accent: cmyk(0, 0.2, 0.85, 0) },
+  { background: cmyk(0.9, 0.7, 0.2, 0.25), pattern: cmyk(0.82, 0.6, 0.12, 0.12), accent: cmyk(0, 0.35, 0.8, 0) },
+  { background: cmyk(0.45, 0.85, 0.3, 0.35), pattern: cmyk(0.4, 0.78, 0.25, 0.22), accent: cmyk(0, 0.12, 0.6, 0) },
+];
+
+const SAFE_MARGIN = inches(COVER_SAFE_MARGIN + 0.15);
+const PATTERN_CELL = 36;
+
+/** Back cover, spine and front cover on one page, sized from the real interior page count. */
+export async function drawCover(settings: BookSettings, plan: BookPlan, pageCount: number): Promise<Uint8Array> {
+  const { document, fonts } = await createDocument();
+  const page = addPage(document, coverSize(settings.trim, pageCount, settings.paper));
+  const palette = PALETTES[settings.seed % PALETTES.length]!;
+  const trim = TRIM_SIZES[settings.trim];
+  const spine = inches(spineWidth(pageCount, settings.paper));
+  const panel = { y: inches(BLEED), width: inches(trim.width), height: inches(trim.height) };
+  const back = { ...panel, x: inches(BLEED) };
+  const front = { ...panel, x: back.x + back.width + spine };
+
+  page.drawRectangle({ x: 0, y: 0, width: page.getWidth(), height: page.getHeight(), color: palette.background });
+  drawLetterPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings.seed);
+  drawFront(page, inset(front, SAFE_MARGIN), fonts, palette, settings, plan);
+  drawBack(page, inset(back, SAFE_MARGIN), fonts, plan);
+  if (pageCount >= MIN_PAGES_FOR_SPINE_TEXT) {
+    drawSpine(page, { ...panel, x: back.x + back.width, width: spine }, fonts, settings, plan);
+  }
+  return document.save();
+}
+
+function drawFront(
+  page: PDFPage, area: Box, { bold, regular }: Fonts, palette: Palette, settings: BookSettings, plan: BookPlan,
+): void {
+  const panel = { ...area, y: area.y + area.height * 0.36, height: area.height * 0.5 };
+  page.drawRectangle({ ...panel, color: palette.background, borderColor: palette.accent, borderWidth: 4 });
+
+  const text = inset(panel, 24);
+  const titleBox = { ...text, y: text.y + text.height * 0.4, height: text.height * 0.6 };
+  const titleSize = fitTextSize(plan.title, bold, titleBox, 64, 24);
+  drawParagraph(page, plan.title, titleBox, { font: bold, size: titleSize, color: WHITE });
+  const subtitleBox = { ...text, height: text.height * 0.34 };
+  const subtitleSize = fitTextSize(plan.subtitle, regular, subtitleBox, 24, 12);
+  drawParagraph(page, plan.subtitle, subtitleBox, { font: regular, size: subtitleSize, color: palette.accent });
+
+  const badge = { x: area.x + area.width * 0.2, y: area.y + area.height * 0.17, width: area.width * 0.6, height: 54 };
+  page.drawRectangle({ ...badge, color: palette.accent });
+  const badgeText = `${settings.puzzles} ${isLargePrint(settings) ? 'large-print ' : ''}puzzles`;
+  const badgeSize = fitTextSize(badgeText, bold, { ...inset(badge, 8), height: 38 }, 24, 10);
+  drawCentered(page, badgeText, badge.x + badge.width / 2, badge.y + badge.height / 2 - badgeSize * 0.35, {
+    font: bold, size: badgeSize, color: palette.background,
+  });
+
+  const authorStrip = { x: area.x + area.width * 0.2, y: area.y, width: area.width * 0.6, height: 40 };
+  page.drawRectangle({ ...authorStrip, color: palette.background });
+  drawCentered(page, settings.author, area.x + area.width / 2, area.y + 14, { font: regular, size: 18, color: WHITE });
+}
+
+function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: BookPlan): void {
+  const barcodeTop = area.y + inches(BARCODE_AREA.height) + 24;
+  const text = { ...area, y: barcodeTop, height: area.y + area.height - barcodeTop - 40 };
+  const headingSize = fitTextSize(plan.title, bold, { ...text, height: text.height * 0.3 }, 28, 14);
+  const headingBottom = drawParagraph(page, plan.title, text, { font: bold, size: headingSize, color: WHITE });
+  const body = { ...text, height: headingBottom - 20 - text.y };
+  const bodySize = fitTextSize(plan.backCoverText, regular, body, 20, 10);
+  drawParagraph(page, plan.backCoverText, body, { font: regular, size: bodySize, color: WHITE });
+}
+
+function drawSpine(page: PDFPage, spine: Box, { bold }: Fonts, settings: BookSettings, plan: BookPlan): void {
+  const text = `${plan.title}   ·   ${settings.author}`;
+  const availableLength = spine.height - SAFE_MARGIN * 2;
+  // Letters are about one em tall, so the size itself must fit between the clearances.
+  const maxSize = Math.floor(Math.min(spine.width - inches(SPINE_TEXT_CLEARANCE) * 2, 24));
+  if (maxSize < MIN_FONT_POINTS) return;
+  let size = maxSize;
+  while (size > MIN_FONT_POINTS && bold.widthOfTextAtSize(text, size) > availableLength) size--;
+  const width = bold.widthOfTextAtSize(text, size);
+  if (width > availableLength) return;
+  const top = spine.y + spine.height / 2 + width / 2;
+  // A letter reaches further above the baseline than below it, by about half the size.
+  drawDownwards(page, text, spine.x + spine.width / 2 - size * 0.25, top, { font: bold, size, color: WHITE });
+}
+
+/** Stays inside the safe area, because KDP rejects covers with letters cut at the edge. */
+function drawLetterPattern(page: PDFPage, area: Box, { bold }: Fonts, palette: Palette, seed: number): void {
+  const random = createRandom(seed);
+  const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const columns = Math.floor(area.width / PATTERN_CELL);
+  const rows = Math.floor(area.height / PATTERN_CELL);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = area.x + (area.width / columns) * (column + 0.5);
+      const y = area.y + (area.height / rows) * (row + 0.5);
+      drawCentered(page, pick(alphabet, random), x, y - 8, { font: bold, size: 22, color: palette.pattern });
+    }
+  }
+}
+
+function inset(box: Box, amount: number): Box {
+  return { x: box.x + amount, y: box.y + amount, width: box.width - amount * 2, height: box.height - amount * 2 };
+}
