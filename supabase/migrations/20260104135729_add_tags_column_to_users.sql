@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN IF NOT EXISTS tags TEXT[] DEFAULT ARRAY['cover', 'batch', 'word-search', 'a-plus-content'];
