@@ -101,6 +101,8 @@ export function createApp(config: Config, logger: Logger, { files, images, strip
 
   app.use(['/api/auth/login', '/api/auth/signup'], limitPerAddress(15, 20));
   app.use('/api/auth/recover', limitPerAddress(15, 5));
+  // Saving is free, so this keeps one user from filling the storage. Only POST: the same path also lists the gallery.
+  app.post('/api/images', limitPerAddress(15, 60));
   app.use(authRoutes(auth, supabase, profiles));
 
   app.use(requireUser(supabase));
