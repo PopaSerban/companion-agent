@@ -1,6 +1,6 @@
 import type { BookPlan, BookSettings } from '../book.ts';
 import { tag, type AskClaude } from '../claude.ts';
-import { isLargePrint } from '../pdf/interior.ts';
+import { isLargePrint } from '../pdf/sizes.ts';
 import { bookPageCount } from '../pdf/layout.ts';
 import { checkListing } from './check.ts';
 import { bookFacts, listingSchema, type ListedBook, type Listing } from './listing.ts';

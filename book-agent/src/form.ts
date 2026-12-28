@@ -6,6 +6,7 @@ export {
   type WordSearchSettings,
 } from './book.ts';
 export { interiorPageCount } from './pdf/layout.ts';
+export { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
 export { COVER_PALETTES, type PaletteName } from './pdf/palettes.ts';
 export { DIFFICULTIES, DIFFICULTY_TEXT, type Difficulty, type PuzzleKind } from './puzzles/difficulty.ts';
 export type { CrosswordEntry } from './puzzles/crossword.ts';

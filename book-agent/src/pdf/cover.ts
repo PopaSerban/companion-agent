@@ -9,7 +9,7 @@ import { createRandom, pick } from '../random.ts';
 import {
   addPage, createDocument, drawCentered, drawDownwards, drawInMiddle, drawParagraph, fitTextSize, WHITE, type Box, type Fonts,
 } from './canvas.ts';
-import { isLargePrint } from './interior.ts';
+import { isLargePrint } from './sizes.ts';
 import { drawLineArt, type LineArt } from './line-art.ts';
 import { choosePalette, type PaletteName } from './palettes.ts';
 import { fillWithPhoto } from './photo.ts';
