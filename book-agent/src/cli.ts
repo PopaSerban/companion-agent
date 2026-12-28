@@ -35,15 +35,17 @@ in dollars with --max-cost. You can also put your own drawings in the book's fol
 whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
-  --kind        word-search, crossword, sudoku, maze or coloring (word-search)
+  --kind        word-search, crossword, sudoku, maze, cryptogram or
+                coloring                           (word-search)
   --author      another author name for this book
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
   --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes 12)
   --grid        most letters per side, 10 to 20    (15, shapes 20)
   --shape       circle, heart, star, tree or diamond, for word searches (square)
-  --per-page    sudokus or mazes on a page: 1, 2 or 4 (1)
-  --large-print refuse settings whose puzzle text is under 16 pt (word search, sudoku)
+  --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
+  --large-print refuse settings whose puzzle text is under 16 pt (word search, sudoku,
+                cryptogram)
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -103,11 +105,11 @@ async function main(): Promise<void> {
   if (command === 'new') {
     const author = values.author ?? (await readDefaultAuthor(booksRoot));
     if (!author) throw new Error('Whose name goes on the book? Save it once with: node src/cli.ts author "Your Name"');
-    if (values['per-page'] && !['sudoku', 'maze'].includes(values.kind)) {
-      throw new Error('--per-page is for sudoku and maze books. Other books have one puzzle or drawing on a page.');
+    if (values['per-page'] && !['sudoku', 'maze', 'cryptogram'].includes(values.kind)) {
+      throw new Error('--per-page is for sudoku, maze and cryptogram books. Other books have one puzzle or drawing on a page.');
     }
-    if (values['large-print'] && !['word-search', 'sudoku'].includes(values.kind)) {
-      throw new Error('--large-print is for word search and sudoku books.');
+    if (values['large-print'] && !['word-search', 'sudoku', 'cryptogram'].includes(values.kind)) {
+      throw new Error('--large-print is for word search, sudoku and cryptogram books.');
     }
     if (values.shape && values.kind !== 'word-search') throw new Error('--shape is for word search books.');
     const defaultWords = values.shape ? 12 : values.kind === 'crossword' ? 16 : 18;

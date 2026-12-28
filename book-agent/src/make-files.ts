@@ -1,9 +1,10 @@
 import type {
-  ColoringSettings, CoverText, CrosswordSettings, PrintSettings, PuzzleClues, PuzzleWords, TitleText, WordSearchSettings,
+  ColoringSettings, CoverText, CrosswordSettings, CryptogramSettings, PrintSettings, PuzzleClues, PuzzleText, PuzzleWords, TitleText, WordSearchSettings,
 } from './book.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
 import { crosswordPages } from './pdf/puzzles/crossword.ts';
+import { cryptogramPages } from './pdf/puzzles/cryptogram.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
 import type { PuzzlePages } from './pdf/puzzles/pages.ts';
 import { sudokuPages } from './pdf/puzzles/sudoku.ts';
@@ -12,19 +13,24 @@ import { checkCover, checkInterior, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
 import { readPdf } from './preflight/read-pdf.ts';
 import { createCrossword } from './puzzles/crossword.ts';
+import { createCryptogram, type Cryptogram } from './puzzles/cryptogram.ts';
 import type { Difficulty } from './puzzles/difficulty.ts';
 import { forPuzzle } from './puzzles/error.ts';
 import { createMaze, MAZE_SIZES } from './puzzles/maze.ts';
 import { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
 import { createWordSearch } from './puzzles/word-search.ts';
+import { findTextProblem } from './words/texts.ts';
 
 export type PrintFile = { pdf: Uint8Array; checks: Check[] };
 
 /** What the puzzles are made of. Sudokus and mazes need nothing. */
-export type PuzzleContent = readonly PuzzleWords[] | readonly PuzzleClues[];
+export type PuzzleContent = readonly PuzzleWords[] | readonly PuzzleClues[] | readonly PuzzleText[];
 
 /** Called after each puzzle is made. Drawing the pages comes after the last one. */
 export type OnProgress = (done: number, total: number) => void;
+
+/** How many letters of a cryptogram are filled in. */
+const GIVEN_LETTERS: Record<Difficulty, number> = { easy: 4, medium: 2, hard: 0 };
 
 /** More than the most puzzles in a book, so books with different seeds share no puzzle. */
 const SEEDS_PER_BOOK = 1000;
@@ -35,8 +41,8 @@ const MAX_MADE_SUDOKUS = 1000;
 
 /**
  * Draws the inside of the book and checks it against the KDP rules. The same input
- * always gives the same pages. Word searches need
- * words, and crosswords need answers with clues.
+ * always gives the same pages. Word searches need words, crosswords need answers with
+ * clues, and cryptograms need texts.
  */
 export async function makeInterior(
   settings: PrintSettings, text: TitleText, content: PuzzleContent = [],
@@ -74,6 +80,10 @@ function createPages(settings: PrintSettings, content: PuzzleContent, onProgress
   if (settings.kind === 'crossword') {
     const lists = content.map((item) => ('clues' in item ? item : { title: item.title, clues: [] }));
     return crosswordPages(settings, createCrosswords(settings, lists, onProgress));
+  }
+  if (settings.kind === 'cryptogram') {
+    const texts = content.map((item) => ('text' in item ? item : { title: item.title, text: '' }));
+    return cryptogramPages(settings, createCryptograms(settings, texts, onProgress));
   }
 
   const { puzzles, difficulty, seed } = settings;
@@ -123,6 +133,21 @@ function createCrosswords(
       if (clues.length < 2) throw new Error('A crossword needs at least two answers.');
       const count = Math.min(wordsPerPuzzle, clues.length);
       const puzzle = createCrossword({ entries: clues, count, maxSize: gridSize, seed: seed + index });
+      onProgress(index + 1, puzzles);
+      return { title, puzzle };
+    }),
+  );
+}
+
+function createCryptograms(
+  { puzzles, difficulty, seed }: CryptogramSettings, texts: readonly PuzzleText[], onProgress: OnProgress,
+): { title: string; puzzle: Cryptogram }[] {
+  checkListCount(texts, puzzles);
+  return texts.map(({ title, text }, index) =>
+    forPuzzle(index, () => {
+      const problem = findTextProblem(text);
+      if (problem) throw new Error(`This text ${problem}.`);
+      const puzzle = createCryptogram({ text, given: GIVEN_LETTERS[difficulty], seed: seed * SEEDS_PER_BOOK + index });
       onProgress(index + 1, puzzles);
       return { title, puzzle };
     }),

@@ -10,6 +10,9 @@ export const loadReviewPrompt = () => readFile(new URL('prompts/review-words.md'
 
 export const loadClueReviewPrompt = () => readFile(new URL('prompts/review-clues.md', root), 'utf8');
 
+export const loadTextsPrompt = () => readFile(new URL('prompts/write-texts.md', root), 'utf8');
+export const loadTextReviewPrompt = () => readFile(new URL('prompts/review-texts.md', root), 'utf8');
+
 export const loadWordsPrompt = () => loadSkill('puzzle-words');
 export const loadCluesPrompt = () => loadSkill('puzzle-clues');
 

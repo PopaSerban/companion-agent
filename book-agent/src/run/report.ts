@@ -17,6 +17,7 @@ export type Report = {
 const WRITTEN_BY_CLAUDE = {
   'word-search': 'the title, subtitle, back cover text, puzzle titles and word lists',
   crossword: 'the title, subtitle, back cover text, puzzle titles, answers and clues',
+  cryptogram: 'the title, subtitle, back cover text, puzzle titles and hidden texts',
   sudoku: 'the title, subtitle and back cover text',
   maze: 'the title, subtitle and back cover text',
   coloring: 'the title, subtitle and back cover text',
@@ -48,7 +49,7 @@ ${formatAiAnswers(settings.kind)}
 
 ${settings.kind === 'coloring' ? '' : 'The puzzles and solutions are made by ordinary code.\n\n'}## Before you publish
 
-- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'crossword' ? '\n- Read every clue. A model wrote and checked them, and it can be wrong about facts. Correct them in clues.json and build again.' : ''}${settings.kind === 'coloring' ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
+- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'crossword' ? '\n- Read every clue. A model wrote and checked them, and it can be wrong about facts. Correct them in clues.json and build again.' : ''}${settings.kind === 'cryptogram' ? '\n- Read every text in texts.json. A model wrote them as new texts and another call looked for known quotes, but it can miss one. Search the web for any sentence that sounds familiar. Correct it in texts.json and build again.' : ''}${settings.kind === 'coloring' ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
 - Search the title for existing trademarks.
 - Enter the title, subtitle and author in KDP exactly as printed.
 - Compare the cover size with KDP's cover calculator.

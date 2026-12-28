@@ -1,6 +1,7 @@
 /** How large the puzzles come out in print. Draws nothing, so a settings form can use it. */
-import { MIN_WORDS, type MazeSettings, type PrintSettings, type SudokuSettings, type WordSearchSettings } from '../book.ts';
+import { MIN_WORDS, type CryptogramSettings, type MazeSettings, type PrintSettings, type SudokuSettings, type WordSearchSettings } from '../book.ts';
 import { MIN_FONT_POINTS, type Size } from '../kdp/rules.ts';
+import { MAX_TEXT_LENGTH } from '../words/texts.ts';
 import { MAZE_SIZES } from '../puzzles/maze.ts';
 import { wordsThatFit } from '../puzzles/shapes.ts';
 import { bookPageCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, printArea, puzzleArea, solutionLayout } from './layout.ts';
@@ -18,6 +19,15 @@ export const WORD_COLUMNS = 3;
 export const WORD_LINE_HEIGHT = 1.5;
 export const GAP_BELOW_GRID = 20;
 
+/** A coded letter takes a square cell, and a line of them also has room to write above it. */
+export const LETTER_SIZE_IN_CODE = 0.75;
+export const CODED_LINE_HEIGHT = 2.3;
+export const KEY_TABLE_HEIGHT = 110;
+const MAX_CODE_CELL = 26;
+const MIN_CODE_CELL = 14;
+/** Words are never split, so lines are not full. */
+const FILLED_PART_OF_LINE = 0.8;
+
 /** Why these settings make puzzles that are too small or too full, before any page is drawn. */
 export function findSizeProblem(settings: PrintSettings): string | undefined {
   const advice = 'Put fewer puzzles on a page or choose a larger page size.';
@@ -26,6 +36,9 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
   }
   if (settings.kind === 'maze' && mazeCellSize(settings) < MIN_MAZE_CELL) {
     return `The paths would be too narrow for a pencil. ${advice} An easier maze also has wider paths.`;
+  }
+  if (settings.kind === 'cryptogram' && !codedLayout(settings)) {
+    return `There would be too little room to write. ${advice}`;
   }
   if (settings.kind === 'word-search' && settings.gridSize > largestGrid(settings)) {
     return `With more than ${largestGrid(settings)} letters per side, the solutions would be too small for KDP. Use a smaller grid or a larger page size.`;
@@ -38,6 +51,7 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
       : `${size} has room for ${room} words. Use fewer words or a larger grid.`;
   }
   if ('largePrint' in settings && settings.largePrint && !isLargePrint(settings)) {
+    if (settings.kind === 'cryptogram') return `Large print needs letters of 16 pt. ${advice}`;
     return settings.kind === 'sudoku'
       ? `Large print needs digits of 16 pt, and these would be ${digitSize(settings).toFixed(1)} pt. ${advice}`
       : 'Large print needs letters and words of 16 pt. Use a smaller grid, fewer words or a larger page size.';
@@ -50,6 +64,7 @@ export function isLargePrint(settings: PrintSettings): boolean {
   switch (settings.kind) {
     case 'word-search': return hasLargeLetters(settings);
     case 'sudoku': return digitSize(settings) >= LARGE_PRINT_SIZE;
+    case 'cryptogram': return (codedLayout(settings)?.cell ?? 0) * LETTER_SIZE_IN_CODE >= LARGE_PRINT_SIZE;
     // Clues and cell numbers are smaller than 16 pt.
     case 'crossword': return false;
     case 'maze': return false;
@@ -73,6 +88,32 @@ function largestGrid(settings: WordSearchSettings): number {
   const { width, height } = printArea(pageMargins(settings.trim, bookPageCount(settings)));
   const { side } = solutionLayout({ width, height: height - PAGE_NUMBER_SPACE });
   return Math.floor((side * LETTER_SIZE_IN_CELL) / MIN_FONT_POINTS);
+}
+
+type CodedLayout = { cell: number; columns: number; rows: number; hasKeyTable: boolean };
+
+/** The largest letters at which the longest text fits. All puzzles of a book use the same size. */
+export function codedLayout(settings: CryptogramSettings): CodedLayout | undefined {
+  const { width, height } = puzzleArea(settings);
+  const hasKeyTable = settings.puzzlesPerPage !== 2;
+  for (let cell = MAX_CODE_CELL; cell >= MIN_CODE_CELL; cell--) {
+    const columns = Math.floor(width / cell);
+    const rows = Math.floor((height - (hasKeyTable ? KEY_TABLE_HEIGHT : 0)) / (cell * CODED_LINE_HEIGHT));
+    if (MAX_TEXT_LENGTH / (columns * FILLED_PART_OF_LINE) <= rows) return { cell, columns, rows, hasKeyTable };
+  }
+  return undefined;
+}
+
+/** Breaks a text between words into lines of at most this many characters. */
+export function wrapCoded(text: string, columns: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const current = lines.at(-1);
+    if (word.length > columns) throw new Error(`"${word}" is too long for one line.`);
+    if (current !== undefined && current.length + 1 + word.length <= columns) lines[lines.length - 1] = `${current} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
 }
 
 /** Whether both the grid letters and the word lists are at least 16 pt. */

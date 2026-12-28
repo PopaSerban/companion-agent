@@ -1,6 +1,6 @@
 ---
 name: puzzle-book
-description: Builds a print-ready word search, crossword, sudoku, maze or coloring book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
+description: Builds a print-ready word search, crossword, sudoku, maze, cryptogram or coloring book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
 ---
 
 # Puzzle book
@@ -15,7 +15,7 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
    ```
 
    Add `--author "Pen Name"` only when this book needs another name than the saved one.
-   Add `--kind crossword`, `--kind sudoku` or `--kind maze` for those books. For a word search in a shape, add `--shape heart` (or circle, star, tree, diamond). For a sudoku or maze book, `--per-page 2` or `4` makes it shorter and cheaper to print. Add `--large-print` when the person wants large print. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
+   Add `--kind crossword`, `--kind sudoku`, `--kind maze` or `--kind cryptogram` for those books. For cryptograms, ask the person to read `texts.json` before they publish: the texts are new, but a check can miss a known quote. Never add quotes to it unless the person has checked the wording, the source and the rights. For a word search in a shape, add `--shape heart` (or circle, star, tree, diamond). For a sudoku or maze book, `--per-page 2` or `4` makes it shorter and cheaper to print. Add `--large-print` when the person wants large print. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
    Its first build stops and says what the drawings may cost. Tell the person that amount and wait for their yes before you build with `--max-cost`.
 
 3. Build it. Sixty word searches take roughly 10 minutes and sixty crosswords about 20, so run it in the background. Sudoku and maze books take about a minute:
@@ -28,7 +28,7 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
 
 5. When the person wants to upload the book, run `node src/cli.ts listing <name>` and give them `books/<name>/listing.md`. It holds the description, keywords and other answers for KDP's form. They upload the book themselves.
 
-If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json`, `clues.json` or `plan.json` and build again. Never edit the PDFs.
+If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json`, `clues.json`, `texts.json` or `plan.json` and build again. Never edit the PDFs.
 
 To change the author of a book, run `node src/cli.ts author "New Name" --book <name>`. It makes the files and the listing again.
 
