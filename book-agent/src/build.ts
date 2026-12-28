@@ -72,7 +72,7 @@ async function makeColoringFiles(
   await drawMissing(settings, plan.drawings, folder, spending, log);
   log('Cleaning the drawings, making the files and checking them against the KDP rules');
   const interior = await makeColoringInterior(settings, plan, await folder.readDrawings(settings.drawings));
-  return { interior, cover: await makeCover(settings, plan, interior.pageCount, interior.firstDrawing) };
+  return { interior, cover: await makeCover(settings, plan, interior.pageCount, { drawing: interior.firstDrawing }) };
 }
 
 async function writeAllWords(

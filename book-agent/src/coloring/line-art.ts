@@ -1,8 +1,7 @@
 import sharp, { type Region, type Sharp } from 'sharp';
 import type { Size } from '../kdp/rules.ts';
+import type { LineArt } from '../pdf/line-art.ts';
 
-/** A black and white picture, one bit per dot. Each row starts on a new byte, and a 1 is white. */
-export type LineArt = Size & { bits: Uint8Array };
 export type CleanDrawing = { art: LineArt; problems: string[] };
 
 /** KDP asks for 300. Twice that keeps pure black and white lines smooth. */

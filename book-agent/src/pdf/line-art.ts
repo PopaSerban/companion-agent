@@ -1,8 +1,11 @@
 import {
   concatTransformationMatrix, drawObject, PDFName, popGraphicsState, pushGraphicsState, type PDFPage,
 } from '@cantoo/pdf-lib';
-import type { LineArt } from '../coloring/line-art.ts';
+import type { Size } from '../kdp/rules.ts';
 import type { Box } from './canvas.ts';
+
+/** A black and white picture, one bit per dot. Each row starts on a new byte, and a 1 is white. */
+export type LineArt = Size & { bits: Uint8Array };
 
 /** Draws the picture as large as fits, in the middle of the area. */
 export function drawLineArt(page: PDFPage, { width, height, bits }: LineArt, area: Box): void {

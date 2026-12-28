@@ -1,6 +1,5 @@
-import { cmyk, LineCapStyle, type Color, type PDFPage } from '@cantoo/pdf-lib';
+import { cmyk, LineCapStyle, type Color, type PDFDocument, type PDFImage, type PDFPage } from '@cantoo/pdf-lib';
 import type { ColoringSettings, CoverText, PrintSettings } from '../book.ts';
-import type { LineArt } from '../coloring/line-art.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, inches, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
@@ -8,33 +7,36 @@ import {
 import { createMaze, type Maze } from '../puzzles/maze.ts';
 import { createRandom, pick } from '../random.ts';
 import {
-  addPage, createDocument, drawCentered, drawDownwards, drawParagraph, fitTextSize, WHITE, type Box, type Fonts,
+  addPage, createDocument, drawCentered, drawDownwards, drawInMiddle, drawParagraph, fitTextSize, WHITE, type Box, type Fonts,
 } from './canvas.ts';
 import { isLargePrint } from './interior.ts';
-import { drawLineArt } from './line-art.ts';
+import { drawLineArt, type LineArt } from './line-art.ts';
+import { choosePalette, type PaletteName } from './palettes.ts';
+import { fillWithPhoto } from './photo.ts';
 
 type CoverSettings = PrintSettings | ColoringSettings;
 type Palette = { background: Color; pattern: Color; accent: Color };
-
-const PALETTES: Palette[] = [
-  { background: cmyk(0.85, 0.35, 0.55, 0.35), pattern: cmyk(0.8, 0.3, 0.5, 0.22), accent: cmyk(0, 0.2, 0.85, 0) },
-  { background: cmyk(0.9, 0.7, 0.2, 0.25), pattern: cmyk(0.82, 0.6, 0.12, 0.12), accent: cmyk(0, 0.35, 0.8, 0) },
-  { background: cmyk(0.45, 0.85, 0.3, 0.35), pattern: cmyk(0.4, 0.78, 0.25, 0.22), accent: cmyk(0, 0.12, 0.6, 0) },
-];
+/** How the cover looks. */
+export type CoverDesign = {
+  /** Without a name, the seed of the book picks one. */
+  palette?: PaletteName | undefined;
+  /** A JPEG file that fills the front. JPEG has no see-through parts, which KDP does not accept. */
+  picture?: Uint8Array | undefined;
+  /** A drawing from the inside, shown on white paper. */
+  drawing?: LineArt | undefined;
+};
 
 const SAFE_MARGIN = inches(COVER_SAFE_MARGIN + 0.15);
 const PATTERN_CELL = 36;
 
-/**
- * Back cover, spine and front cover on one page, sized from the real interior page count.
- * A coloring book shows a drawing on the front.
- */
+/** Back cover, spine and front cover on one page, sized from the real interior page count. */
 export async function drawCover(
-  settings: CoverSettings, plan: CoverText, pageCount: number, drawing?: LineArt,
+  settings: CoverSettings, plan: CoverText, pageCount: number, design: CoverDesign = {},
 ): Promise<Uint8Array> {
   const { document, fonts } = await createDocument();
   const page = addPage(document, coverSize(settings.trim, pageCount, settings.paper));
-  const palette = PALETTES[settings.seed % PALETTES.length]!;
+  const inks = choosePalette(design.palette, settings.seed);
+  const palette = { background: cmyk(...inks.background), pattern: cmyk(...inks.pattern), accent: cmyk(...inks.accent) };
   const trim = TRIM_SIZES[settings.trim];
   const spine = inches(spineWidth(pageCount, settings.paper));
   const panel = { y: inches(BLEED), width: inches(trim.width), height: inches(trim.height) };
@@ -42,8 +44,11 @@ export async function drawCover(
   const front = { ...panel, x: back.x + back.width + spine };
 
   page.drawRectangle({ x: 0, y: 0, width: page.getWidth(), height: page.getHeight(), color: palette.background });
-  if (settings.kind !== 'coloring') drawPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings);
-  drawFront(page, inset(front, SAFE_MARGIN), fonts, palette, settings, plan, drawing);
+  if (design.picture) {
+    const picture = await embedJpeg(document, design.picture);
+    fillWithPhoto(page, picture, { x: front.x, y: 0, width: page.getWidth() - front.x, height: page.getHeight() });
+  } else if (settings.kind !== 'coloring') drawPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings);
+  drawFront(page, inset(front, SAFE_MARGIN), fonts, palette, settings, plan, design);
   drawBack(page, inset(back, SAFE_MARGIN), fonts, plan);
   if (pageCount >= MIN_PAGES_FOR_SPINE_TEXT) {
     drawSpine(page, { ...panel, x: back.x + back.width, width: spine }, fonts, settings, plan);
@@ -51,14 +56,21 @@ export async function drawCover(
   return document.save();
 }
 
+async function embedJpeg(document: PDFDocument, file: Uint8Array): Promise<PDFImage> {
+  if (file[0] !== 0xff || file[1] !== 0xd8) throw new Error('The cover picture must be a JPEG file.');
+  return document.embedJpg(file);
+}
+
 function drawFront(
   page: PDFPage, area: Box, { bold, regular }: Fonts, palette: Palette, settings: CoverSettings, plan: CoverText,
-  drawing: LineArt | undefined,
+  { picture, drawing }: CoverDesign,
 ): void {
-  const panel = drawing
+  // A picture or drawing gets most of the cover, so the title moves to the top.
+  const hasArt = picture !== undefined || drawing !== undefined;
+  const panel = hasArt
     ? { ...area, y: area.y + area.height * 0.68, height: area.height * 0.32 }
     : { ...area, y: area.y + area.height * 0.36, height: area.height * 0.5 };
-  if (drawing) {
+  if (drawing && !picture) {
     const paper = { ...area, y: area.y + area.height * 0.17, height: area.height * 0.48 };
     page.drawRectangle({ ...paper, color: WHITE });
     drawLineArt(page, drawing, inset(paper, 14));
@@ -66,15 +78,17 @@ function drawFront(
   page.drawRectangle({ ...panel, color: palette.background, borderColor: palette.accent, borderWidth: 4 });
 
   const text = inset(panel, 24);
-  const titleBox = { ...text, y: text.y + text.height * 0.4, height: text.height * 0.6 };
-  const titleSize = fitTextSize(plan.title, bold, titleBox, 64, 24);
-  drawParagraph(page, plan.title, titleBox, { font: bold, size: titleSize, color: WHITE });
-  const subtitleBox = { ...text, height: text.height * 0.34 };
-  const subtitleSize = fitTextSize(plan.subtitle, regular, subtitleBox, 24, 12);
-  drawParagraph(page, plan.subtitle, subtitleBox, { font: regular, size: subtitleSize, color: palette.accent });
+  const titleBox = plan.subtitle ? { ...text, y: text.y + text.height * 0.4, height: text.height * 0.6 } : text;
+  const titleSize = fitTextSize(plan.title, bold, titleBox, 64, 14);
+  drawInMiddle(page, plan.title, titleBox, { font: bold, size: titleSize, color: WHITE });
+  if (plan.subtitle) {
+    const subtitleBox = { ...text, height: text.height * 0.34 };
+    const subtitleSize = fitTextSize(plan.subtitle, regular, subtitleBox, 24, 9);
+    drawParagraph(page, plan.subtitle, subtitleBox, { font: regular, size: subtitleSize, color: palette.accent });
+  }
 
   const badge = {
-    x: area.x + area.width * 0.2, y: area.y + area.height * (drawing ? 0.07 : 0.17), width: area.width * 0.6, height: 54,
+    x: area.x + area.width * 0.2, y: area.y + area.height * (hasArt ? 0.07 : 0.17), width: area.width * 0.6, height: 54,
   };
   page.drawRectangle({ ...badge, color: palette.accent });
   const badgeText = describeContents(settings);
@@ -85,7 +99,8 @@ function drawFront(
 
   const authorStrip = { x: area.x + area.width * 0.2, y: area.y, width: area.width * 0.6, height: 40 };
   page.drawRectangle({ ...authorStrip, color: palette.background });
-  drawCentered(page, settings.author, area.x + area.width / 2, area.y + 14, { font: regular, size: 18, color: WHITE });
+  const authorSize = fitTextSize(settings.author, regular, inset(authorStrip, 4), 18, 7);
+  drawInMiddle(page, settings.author, inset(authorStrip, 4), { font: regular, size: authorSize, color: WHITE });
 }
 
 function describeContents(settings: CoverSettings): string {
@@ -101,6 +116,7 @@ function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: Cove
   const text = { ...area, y: barcodeTop, height: area.y + area.height - barcodeTop - 40 };
   const headingSize = fitTextSize(plan.title, bold, { ...text, height: text.height * 0.3 }, 28, 14);
   const headingBottom = drawParagraph(page, plan.title, text, { font: bold, size: headingSize, color: WHITE });
+  if (!plan.backCoverText) return;
   const body = { ...text, height: headingBottom - 20 - text.y };
   const bodySize = fitTextSize(plan.backCoverText, regular, body, 20, 10);
   drawParagraph(page, plan.backCoverText, body, { font: regular, size: bodySize, color: WHITE });

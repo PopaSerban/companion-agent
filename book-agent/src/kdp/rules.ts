@@ -37,6 +37,8 @@ export const PAPERS = {
 export type TrimName = keyof typeof TRIM_SIZES;
 export type PaperName = keyof typeof PAPERS;
 export type Size = { width: number; height: number };
+/** Measured from the top left corner. */
+export type Rectangle = Size & { x: number; y: number };
 
 const MIN_PAGES = 24;
 
@@ -89,4 +91,45 @@ export function coverSize(trim: TrimName, pages: number, paper: PaperName): Size
     width: BLEED + width + spineWidth(pages, paper) + width + BLEED,
     height: BLEED + height + BLEED,
   };
+}
+
+export type CoverGuides = {
+  /** Where the sheet is cut. */
+  trim: Rectangle;
+  front: Rectangle;
+  back: Rectangle;
+  spine: Rectangle;
+  barcode: Rectangle;
+  /** Text must stay inside these. A thin spine has none, because KDP allows no text on it. */
+  safe: { front: Rectangle; back: Rectangle; spine: Rectangle | null };
+};
+
+/** The parts of the cover sheet, in inches. */
+export function coverGuides(trim: TrimName, pages: number, paper: PaperName): CoverGuides {
+  const { width, height } = TRIM_SIZES[trim];
+  const sheet = coverSize(trim, pages, paper);
+  const back = { x: BLEED, y: BLEED, width, height };
+  const spine = { ...back, x: back.x + width, width: spineWidth(pages, paper) };
+  const front = { ...back, x: spine.x + spine.width };
+  const safeBack = shrink(back, COVER_SAFE_MARGIN, COVER_SAFE_MARGIN);
+  return {
+    trim: { ...back, width: sheet.width - BLEED * 2 },
+    front,
+    back,
+    spine,
+    barcode: {
+      ...BARCODE_AREA,
+      x: safeBack.x + safeBack.width - BARCODE_AREA.width,
+      y: safeBack.y + safeBack.height - BARCODE_AREA.height,
+    },
+    safe: {
+      front: shrink(front, COVER_SAFE_MARGIN, COVER_SAFE_MARGIN),
+      back: safeBack,
+      spine: pages < MIN_PAGES_FOR_SPINE_TEXT ? null : shrink(spine, SPINE_TEXT_CLEARANCE, COVER_SAFE_MARGIN),
+    },
+  };
+}
+
+function shrink({ x, y, width, height }: Rectangle, sides: number, ends: number): Rectangle {
+  return { x: x + sides, y: y + ends, width: width - sides * 2, height: height - ends * 2 };
 }
