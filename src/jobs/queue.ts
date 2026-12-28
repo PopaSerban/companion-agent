@@ -8,6 +8,14 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 /** What the owner of a job may see. */
 export type JobView = { id: string; status: JobStatus; result: unknown; error: string | null };
 
+export type Work = {
+  kind: string;
+  request: object;
+  credits: number;
+  /** How many open jobs of these kinds a user may have, this one included. */
+  limit?: { kinds: string[]; mostOpen: number; refusal: () => HttpError };
+};
+
 const VISIBLE = 'id, status, result, error';
 const CHECK_MS = 1_500;
 const isDone = ({ status }: JobView) => status === 'succeeded' || status === 'failed';
@@ -30,34 +38,24 @@ export class Queue {
   }
 
   /** Reserves the credits and saves the job. The same key gives back the first job for free. */
-  async start(ownerId: string, kind: string, request: object, credits: number, key: string = randomUUID()): Promise<JobView> {
+  async start(ownerId: string, { kind, request, credits, limit }: Work, key: string = randomUUID()): Promise<JobView> {
     // Only fills up the balance of an admin. The database decides whether there are enough credits.
     await this.balance(ownerId, credits).catch(() => {});
-    const { data, error } = await this.supabase.rpc('start_job', {
+    const { data, error } = await this.supabase.rpc(limit ? 'start_limited_job' : 'start_job', {
       p_owner_id: ownerId,
       p_kind: kind,
       p_idempotency_key: key,
       p_request: request,
       p_credits: credits,
+      ...(limit && { p_limited_kinds: limit.kinds, p_most_open: limit.mostOpen }),
     });
     if (error?.message.includes('Insufficient credits')) {
       throw notEnough(credits);
     }
+    if (limit && error?.message.includes('Too many open jobs')) throw limit.refusal();
     if (error) throw error;
     const { id, status, result, error: problem } = data as JobView;
     return { id, status, result, error: problem };
-  }
-
-  /** How many of these jobs a user has that are not done yet. */
-  async countOpen(ownerId: string, kinds: string[]): Promise<number> {
-    const { count, error } = await this.supabase
-      .from('jobs')
-      .select('id', { count: 'exact', head: true })
-      .eq('owner_id', ownerId)
-      .in('kind', kinds)
-      .in('status', ['queued', 'running']);
-    if (error) throw error;
-    return count ?? 0;
   }
 
   async find(ownerId: string, id: string): Promise<JobView> {

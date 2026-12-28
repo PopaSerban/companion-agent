@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { userOf } from '../auth/requireUser.ts';
 import { HttpError } from '../http/errors.ts';
-import type { JobView, Queue } from './queue.ts';
+import type { JobView, Queue, Work } from './queue.ts';
 
 const Key = z.string().trim().min(1).max(200).optional();
 const JobId = z.string().uuid();
@@ -14,15 +14,13 @@ function whenClosed(res: Response): AbortSignal {
   return gone.signal;
 }
 
-type Work = { kind: string; request: object; credits: number };
-
 /**
  * Hands in work that takes minutes. A client can send "Prefer: respond-async" to get the job at
  * once and ask for it later. Without that, the answer comes when the work is done.
  */
 export async function answerWithJob(queue: Queue, req: Request, res: Response, work: Work, toAnswer: (job: JobView) => object) {
   const { id: userId } = userOf(req);
-  const started = await queue.start(userId, work.kind, work.request, work.credits, Key.parse(req.get('idempotency-key')));
+  const started = await queue.start(userId, work, Key.parse(req.get('idempotency-key')));
   if (req.get('prefer') === 'respond-async') return void res.status(202).json(started);
 
   const signal = whenClosed(res);

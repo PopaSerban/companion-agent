@@ -114,3 +114,35 @@ test('a job cannot store a picture', async () => {
   await assert.rejects(database.query(`select public.start_job($1, 'image', 'big', $2, 1)`, [ANA, picture]), /jobs_stay_small/);
   assert.equal(await balance(), 10);
 });
+
+test('open jobs of some kinds have a limit for each user', async () => {
+  const report = (key: string, user = ANA) => one<{ id: string }>(
+    `select * from public.start_limited_job($1, 'report', $2, '{}', 0, '{report,suggestion}', 3)`, [user, key],
+  );
+  await start('picture', 1);
+  const first = await report('1');
+  await report('2');
+  await report('3');
+  await assert.rejects(report('4'), /Too many open jobs/);
+  assert.equal((await report('1')).id, first.id, 'a repeated request gets its job');
+  await report('4', BEN);
+  await finish(first.id, true, 0);
+  await report('4');
+});
+
+test('a picture counts for the week it is made in', async () => {
+  const count = async (stats: object | null, amount = 2) => {
+    await database.query('update public.users set generation_stats = $1 where id = $2', [stats, ANA]);
+    await database.query('select public.increment_user_generations($1, $2)', [ANA, amount]);
+    const { generation_stats: now } = await one<{ generation_stats: Record<string, number> }>('select generation_stats from public.users where id = $1', [ANA]);
+    return [now.current_week_count, now.previous_week_count, now.total_generations];
+  };
+  // Weeks start on Sunday at midnight UTC, as on the dashboard.
+  const today = new Date();
+  const sunday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - today.getUTCDay());
+  const saved = (time: number) => ({ current_week_count: 5, previous_week_count: 1, total_generations: 9, last_updated_at: new Date(time).toISOString() });
+  assert.deepEqual(await count(saved(sunday)), [7, 1, 11], 'this week');
+  assert.deepEqual(await count(saved(sunday - 1)), [2, 5, 11], 'last week');
+  assert.deepEqual(await count(saved(sunday - 8 * 24 * 3600 * 1000)), [2, 0, 11], 'long ago');
+  assert.deepEqual(await count(null), [2, 0, 2], 'the first picture');
+});

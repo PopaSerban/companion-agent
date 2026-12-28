@@ -121,16 +121,15 @@ test('a login does not affect the requests of other users', async () => {
 });
 
 test('a niche report starts one job, and a niche is needed', async () => {
-  supabase.answers['/rest/v1/rpc/start_job'] = [200, { id: 'job-1', status: 'succeeded', result: { niche: 'mazes', verdict: 'go' }, error: null }];
+  supabase.answers['/rest/v1/rpc/start_limited_job'] = [200, { id: 'job-1', status: 'succeeded', result: { niche: 'mazes', verdict: 'go' }, error: null }];
   const response = await send('POST', '/api/research/niche', { niche: ' mazes ' }, supabase.tokens.ana);
   assert.deepEqual(await response.json(), { requestId: 'job-1', niche: 'mazes', verdict: 'go' });
   assert.deepEqual(lastRequest()?.body.p_request, { niche: 'mazes' });
   assert.equal((await send('POST', '/api/research/niche', {}, supabase.tokens.ana)).status, 400);
 
-  supabase.rowCount = 3;
+  supabase.answers['/rest/v1/rpc/start_limited_job'] = [400, { message: 'Too many open jobs' }];
   assert.equal((await send('POST', '/api/research/niche', { niche: 'mazes' }, supabase.tokens.ana)).status, 429);
   assert.equal((await send('POST', '/api/research/ideas', {}, supabase.tokens.ana)).status, 200);
-  supabase.rowCount = 0;
 });
 
 test('a password reset needs a token and changes only its owner', async () => {
