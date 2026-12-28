@@ -4,7 +4,7 @@ import { readPdf } from '../src/preflight/read-pdf.ts';
 import { makeInterior, makePreview, PuzzleError, titleTextSchema, type PrintSettings } from '../src/index.ts';
 
 const settings: PrintSettings = {
-  kind: 'word-search', author: 'Sample Author', puzzles: 24, wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '6x9', paper: 'white', seed: 1,
+  kind: 'word-search', author: 'Ann Lee', puzzles: 24, wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '6x9', paper: 'white', seed: 1,
 };
 const text = { title: 'My Birds', subtitle: 'Words I typed myself' };
 const words = ['Robin', 'Finch', 'Heron', 'Swift', 'Eagle', 'Raven'];

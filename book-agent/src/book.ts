@@ -5,8 +5,10 @@ import { DIFFICULTIES } from './puzzles/difficulty.ts';
 const trimNames = Object.keys(TRIM_SIZES) as [TrimName, ...TrimName[]];
 const paperNames = Object.keys(PAPERS) as [PaperName, ...PaperName[]];
 
+export const authorSchema = z.string().trim().min(1).max(80);
+
 const common = {
-  author: z.string().trim().min(1).max(80),
+  author: authorSchema,
   puzzles: z.int().min(1).max(200),
   difficulty: z.enum(DIFFICULTIES),
   trim: z.enum(trimNames),

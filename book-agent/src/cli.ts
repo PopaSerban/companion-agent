@@ -3,22 +3,28 @@ import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { bookSettingsSchema, slugSchema } from './book.ts';
+import { authorSchema, bookSettingsSchema, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
 import { buildBook } from './build.ts';
+import { changeAuthor } from './change-author.ts';
 import { createAskClaude } from './claude.ts';
 import { makeListing } from './listing/make.ts';
 import type { Spending } from './coloring/draw.ts';
 import { createFalImageModel, type ImageModel } from './coloring/image-model.ts';
 import { publishBook } from './library/publish.ts';
 import type { Check } from './preflight/check.ts';
+import { isPlaceholderAuthor } from './kdp/rules.ts';
 import { BookFolder } from './run/book-folder.ts';
+import { readDefaultAuthor, saveDefaultAuthor } from './run/default-author.ts';
 
 const USAGE = `Usage:
-  node src/cli.ts new <name> --theme "garden birds" --author "Your Name" [options]
+  node src/cli.ts author "Your Name" [--book <name>]
+  node src/cli.ts new <name> --theme "garden birds" [options]
   node src/cli.ts build <name> [--max-cost 3.00]
   node src/cli.ts listing <name>
   node src/cli.ts publish <name>
+
+"author" saves your name for every new book. With --book it changes one existing book and makes its files again.
 
 A coloring book needs drawings. "build" says what they may cost and pays for nothing until you give a limit
 in dollars with --max-cost. You can also put your own drawings in the book's folder.
@@ -30,6 +36,7 @@ whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
   --kind        word-search, crossword, sudoku, maze or coloring (word-search)
+  --author      another author name for this book
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
   --words       words per puzzle, 6 to 24          (18, crosswords 16)
@@ -41,7 +48,7 @@ Options for "new":
   --paper       white or cream                     (white)
   --seed        changes the puzzles and cover color (random)`;
 
-const COMMANDS = ['new', 'build', 'listing', 'publish'];
+const COMMANDS = ['author', 'new', 'build', 'listing', 'publish'];
 
 const publishEnvironment = z.object({
   SUPABASE_URL: z.url(),
@@ -61,6 +68,7 @@ async function main(): Promise<void> {
       kind: { type: 'string', default: 'word-search' },
       theme: { type: 'string' },
       author: { type: 'string' },
+      book: { type: 'string' },
       audience: { type: 'string', default: 'adults' },
       puzzles: { type: 'string', default: '60' },
       words: { type: 'string' },
@@ -81,7 +89,14 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'author') {
+    await setAuthor(slug, values.book);
+    return;
+  }
+
   if (command === 'new') {
+    const author = values.author ?? (await readDefaultAuthor(booksRoot));
+    if (!author) throw new Error('Whose name goes on the book? Save it once with: node src/cli.ts author "Your Name"');
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
@@ -92,7 +107,7 @@ async function main(): Promise<void> {
       }),
       slug,
       theme: values.theme,
-      author: values.author,
+      author,
       audience: values.audience,
       trim: values.trim,
       paper: values.paper,
@@ -123,10 +138,28 @@ async function main(): Promise<void> {
   console.log(`Ready: ${pageCount} pages, all checks passed. See ${folder.path}/report.md`);
 }
 
+async function setAuthor(name: string, book: string | undefined): Promise<void> {
+  const author = authorSchema.parse(name);
+  if (isPlaceholderAuthor(author)) throw new Error(`"${author}" is a placeholder. Use the name that goes on your books.`);
+  if (book === undefined) {
+    await saveDefaultAuthor(booksRoot, author);
+    console.log(`New books will be by ${author}. To change an existing one, add --book <name>.`);
+    return;
+  }
+  const folder = new BookFolder(booksRoot, slugSchema.parse(book));
+  const result = await changeAuthor(folder, author, createAskClaude((call) => folder.recordCall(call)), console.log);
+  if (!result) console.log(`${book} is now by ${author}. Build it to make its files.`);
+  else if (!reportFailures(result.failedChecks, 'The files are not ready for KDP:')) {
+    console.log(`${book} is now by ${author}, and all checks passed. Publish it again to update the web app.`);
+  }
+}
+
 function reportFailures(failed: readonly Check[], heading: string): boolean {
   if (failed.length === 0) return false;
   console.error(heading);
-  for (const { name, detail } of failed) console.error(`- ${name}: ${detail}`);
+  // The inside and the cover can fail for the same reason.
+  const lines = failed.map(({ name, detail, fix }) => `- ${name}: ${detail}${fix ? `. ${fix}` : ''}`);
+  for (const line of new Set(lines)) console.error(line);
   process.exitCode = 1;
   return true;
 }

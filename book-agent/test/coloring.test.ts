@@ -12,7 +12,7 @@ import { cleanDrawing } from '../src/coloring/line-art.ts';
 import { BookFolder } from '../src/run/book-folder.ts';
 
 const settings: ColoringBook = {
-  kind: 'coloring', slug: 'farm', theme: 'farm animals', audience: 'kids', author: 'Sample Author',
+  kind: 'coloring', slug: 'farm', theme: 'farm animals', audience: 'kids', author: 'Ann Lee',
   drawings: 10, detail: 'simple', trim: '6x9', paper: 'white', seed: 1,
 };
 const plan = {

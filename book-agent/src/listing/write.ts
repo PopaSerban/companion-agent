@@ -8,15 +8,15 @@ import { bookFacts, listingSchema, type ListedBook, type Listing } from './listi
 /** The book as the listing may describe it. */
 export function describeBook(settings: BookSettings, plan: BookPlan): ListedBook {
   const largePrint = settings.kind !== 'coloring' && isLargePrint(settings);
-  return { cover: plan, facts: bookFacts(settings, bookPageCount(settings), largePrint) };
+  return { cover: plan, author: settings.author, facts: bookFacts(settings, bookPageCount(settings), largePrint) };
 }
 
 /** Claude sees every rule its answer breaks and gets one chance to correct it. */
 export function writeListing(settings: BookSettings, plan: BookPlan, instructions: string, ask: AskClaude): Promise<Listing> {
   const book = describeBook(settings, plan);
   const schema = listingSchema.superRefine((listing, context) => {
-    // The title is printed on the cover already, so a new answer cannot change it.
-    const failed = checkListing(listing, book).filter(({ name, passed }) => !passed && !name.startsWith('Title'));
+    // The title and author are printed on the cover already, so a new answer cannot change them.
+    const failed = checkListing(listing, book).filter(({ name, passed }) => !passed && !/^(Title|Author)/.test(name));
     for (const { name, detail, fix } of failed) context.addIssue({ code: 'custom', message: `${name}: ${detail}. ${fix}` });
   });
   const contents = [...plan.puzzleThemes, ...plan.drawings].map(({ title }) => title).join('; ');

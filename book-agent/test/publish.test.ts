@@ -14,7 +14,7 @@ import { startSupabase } from '../testing/supabase-server.ts';
 
 const OWNER = '00000000-0000-4000-8000-00000000000a';
 const settings: BookSettings = {
-  kind: 'word-search', slug: 'birds', theme: 'garden birds', audience: 'adults', author: 'Sample Author', puzzles: 1,
+  kind: 'word-search', slug: 'birds', theme: 'garden birds', audience: 'adults', author: 'Ann Lee', puzzles: 1,
   wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '8.5x11', paper: 'white', seed: 1,
 };
 const plan = {
