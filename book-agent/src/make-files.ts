@@ -3,6 +3,7 @@ import type {
 } from './book.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
+import { connectDotsPages } from './pdf/puzzles/connect-dots.ts';
 import { crosswordPages } from './pdf/puzzles/crossword.ts';
 import { cryptogramPages } from './pdf/puzzles/cryptogram.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
@@ -12,6 +13,7 @@ import { wordSearchPages } from './pdf/puzzles/word-search.ts';
 import { checkCover, checkInterior, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
 import { readPdf } from './preflight/read-pdf.ts';
+import { createConnectDots } from './puzzles/connect-dots.ts';
 import { createCrossword } from './puzzles/crossword.ts';
 import { createCryptogram, type Cryptogram } from './puzzles/cryptogram.ts';
 import type { Difficulty } from './puzzles/difficulty.ts';
@@ -23,7 +25,7 @@ import { findTextProblem } from './words/texts.ts';
 
 export type PrintFile = { pdf: Uint8Array; checks: Check[] };
 
-/** What the puzzles are made of. Sudokus and mazes need nothing. */
+/** What the puzzles are made of. Sudokus, mazes and connect-the-dots pictures need nothing. */
 export type PuzzleContent = readonly PuzzleWords[] | readonly PuzzleClues[] | readonly PuzzleText[];
 
 /** Called after each puzzle is made. Drawing the pages comes after the last one. */
@@ -87,6 +89,11 @@ function createPages(settings: PrintSettings, content: PuzzleContent, onProgress
   }
 
   const { puzzles, difficulty, seed } = settings;
+  if (settings.kind === 'connect-dots') {
+    const pictures = createConnectDots({ difficulty, count: puzzles, seed });
+    onProgress(puzzles, puzzles);
+    return connectDotsPages(settings, pictures);
+  }
   const createAll = <T>(create: (seed: number) => T): T[] =>
     Array.from({ length: puzzles }, (_, index) => {
       const puzzle = create(seed * SEEDS_PER_BOOK + index);

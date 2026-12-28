@@ -1,6 +1,6 @@
 # Book agent
 
-Builds print-ready books for Amazon KDP from the command line. It makes word search, crossword, sudoku, maze and coloring books.
+Builds print-ready books for Amazon KDP from the command line. It makes word search, crossword, sudoku, maze, cryptogram, connect-the-dots and coloring books.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ node src/cli.ts new garden-birds --theme "garden birds"
 node src/cli.ts build garden-birds
 ```
 
-For another kind of puzzle, add `--kind crossword`, `--kind sudoku` or `--kind maze`. Run `node src/cli.ts` to see every option.
+For another kind of puzzle, add `--kind crossword`, `--kind sudoku`, `--kind maze`, `--kind cryptogram` or `--kind connect-dots`. Run `node src/cli.ts` to see every option.
 
 To put another name on one book, add `--author "Pen Name"` to `new`. To change a book you already have, run `node src/cli.ts author "Pen Name" --book garden-birds`. It makes the files again and keeps the words, the drawings and the puzzles. A book with a placeholder such as "Sample Author" fails its KDP checks.
 
@@ -25,6 +25,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 **Shapes.** `--shape heart` puts the letters of a word search in a heart. Circle, star, tree and diamond work too. A shape has less room than a square, so it starts with 20 letters per side and 12 words. The agent says so when the words would not fit.
 
 **Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
+
+**Connect the dots.** `--kind connect-dots` hides a different animal on each page. There are 69 animals for easy books, 80 for medium and 84 for hard ones, so two books of the same difficulty share most of them. You cannot choose the animals, and the theme only sets the tone of the cover. Pick one that names no group, such as "friendly animals" and not "farm animals".
 
 **Large print.** `--large-print` refuses a word search or sudoku whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
 
@@ -112,6 +114,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 
 - **Word searches** come from our own engine, which proves that every word is in the grid exactly once. For a shape, one outline decides where letters may go and is also the printed border, so no letter can cross it. The idea of a mask comes from [word-search-generator](https://github.com/joshbduncan/word-search-generator).
 - **Cryptograms** come from our own engine. Every letter gets another one from a shuffled circle, so none stands for itself. A separate check reads the printed puzzle back against its solution. Open-source projects we compared, such as [cryptograms](https://github.com/crystalreef22/cryptograms), take their texts from quote websites or shift the alphabet, which one solved letter gives away.
+- **Connect-the-dots pictures** are traced from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), whose MIT License allows them in products that are sold. The license is printed in the book. `scripts/trace-pictures.ts` traces them once into `pictures.json`. Our own code places the dots and the numbers, and a separate check measures the result: no number touches a line, a dot or another number, and the finished lines look like the animal. We compared [Connect-The-Dots-Generator](https://github.com/cuSTEMized/Connect-The-Dots-Generator), where a person moves the numbers by hand, and [dot-to-dot](https://github.com/ostenbom/dot-to-dot), which makes huge puzzles from photos.
 - **Crosswords** come from our own engine. It makes 30 layouts, or up to 600 when the words are hard to join, and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
 - **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
 - **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.

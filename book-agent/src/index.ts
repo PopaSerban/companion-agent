@@ -6,6 +6,7 @@ export type { CoverDesign } from './pdf/cover.ts';
 export type { Check, InteriorFormat } from './preflight/check.ts';
 export { checkInteriorPdf } from './preflight/check-interior-pdf.ts';
 export { PuzzleError } from './puzzles/error.ts';
+export { createConnectDots, findConnectDotsProblems, type ConnectDots } from './puzzles/connect-dots.ts';
 export { createCrossword, findCrosswordProblems, type Crossword, type PlacedEntry } from './puzzles/crossword.ts';
 export { createCryptogram, findCryptogramProblems, type Cryptogram } from './puzzles/cryptogram.ts';
 export { createMaze, MAZE_SIZES, type Maze } from './puzzles/maze.ts';

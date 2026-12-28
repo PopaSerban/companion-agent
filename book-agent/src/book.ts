@@ -45,16 +45,20 @@ export const mazeSettingsSchema = z.strictObject({ kind: z.literal('maze'), ...c
 export const cryptogramSettingsSchema = z.strictObject({
   kind: z.literal('cryptogram'), ...common, puzzlesPerPage: z.literal([1, 2]).optional(), largePrint,
 });
+/** Every picture is a different animal and fills a page. */
+export const connectDotsSettingsSchema = z.strictObject({ kind: z.literal('connect-dots'), ...common, largePrint });
 
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema, crosswordSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema, cryptogramSettingsSchema,
+  connectDotsSettingsSchema,
 ]);
 export type PrintSettings = z.infer<typeof printSettingsSchema>;
 export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
 export type CrosswordSettings = z.infer<typeof crosswordSettingsSchema>;
 export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
 export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
+export type ConnectDotsSettings = z.infer<typeof connectDotsSettingsSchema>;
 export type CryptogramSettings = z.infer<typeof cryptogramSettingsSchema>;
 
 export const DETAILS = ['simple', 'medium', 'detailed'] as const;
@@ -80,7 +84,7 @@ const request = {
 /** What the person asks for. Saved as book.json in the book's folder. */
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema.extend(request), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
-  cryptogramSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
+  cryptogramSettingsSchema.extend(request), connectDotsSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;

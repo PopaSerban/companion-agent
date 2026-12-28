@@ -1,6 +1,6 @@
 export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
-export type PuzzleKind = 'word-search' | 'crossword' | 'sudoku' | 'maze' | 'cryptogram';
+export type PuzzleKind = 'word-search' | 'crossword' | 'sudoku' | 'maze' | 'cryptogram' | 'connect-dots';
 
 /** What each difficulty means. The how-to page and the web app show the same words. */
 export const DIFFICULTY_TEXT: Record<PuzzleKind, Record<Difficulty, string>> = {
@@ -23,6 +23,11 @@ export const DIFFICULTY_TEXT: Record<PuzzleKind, Record<Difficulty, string>> = {
     easy: 'Many digits are given. Each next digit is easy to spot.',
     medium: 'Fewer digits are given. Rule out digits to find the next one.',
     hard: 'Few digits are given. Write down candidates and look for pairs.',
+  },
+  'connect-dots': {
+    easy: 'Up to 40 dots in each picture.',
+    medium: 'Up to 65 dots in each picture.',
+    hard: 'Up to 99 dots in each picture, with smaller numbers.',
   },
   maze: {
     easy: 'Small mazes with wide paths.',
