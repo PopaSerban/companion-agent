@@ -1,5 +1,10 @@
 // services/supabase/creditsService.js
+const { randomUUID } = require('node:crypto');
 const supabase = require('./supabaseAdmin');
+
+// Admins test the app, so their balance fills up again before it runs low.
+const ADMIN_LOW = 100;
+const ADMIN_FULL = 500;
 
 class InsufficientCreditsError extends Error {
   constructor(message = 'Insufficient credits') {
@@ -28,6 +33,17 @@ async function spendCredits({ userId, amount, reason }) {
   }
 }
 
+async function topUp(userId, from, to) {
+  const { error } = await supabase.rpc('grant_credits', {
+    p_user_id: userId,
+    p_amount: to - from,
+    p_reason: 'pack_purchase',
+    p_source: `admin-top-up:${randomUUID()}`,
+  });
+  if (error) throw new Error(error.message);
+  return to;
+}
+
 async function checkCredits({ userId, amount }) {
   if (!userId || typeof amount !== 'number' || amount < 0) {
     throw new Error('userId and a non-negative amount are required.');
@@ -35,7 +51,7 @@ async function checkCredits({ userId, amount }) {
 
   const { data, error } = await supabase
     .from('users')
-    .select('credits')
+    .select('role, credits')
     .eq('id', userId)
     .maybeSingle();
 
@@ -44,7 +60,10 @@ async function checkCredits({ userId, amount }) {
     throw new Error(error.message);
   }
 
-  const total = data?.credits?.total ?? 0;
+  let total = data?.credits?.total ?? 0;
+  if (data?.role === 'admin' && total - amount < ADMIN_LOW) {
+    total = await topUp(userId, total, ADMIN_FULL + amount);
+  }
   if (total < amount) {
     throw new InsufficientCreditsError();
   }
