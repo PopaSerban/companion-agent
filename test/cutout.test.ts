@@ -106,11 +106,13 @@ test('whoever leaves the line is let go at once, and the others keep their order
   const task = (name: string) => async () => void done.push(name);
   const first = line.run(() => new Promise<void>((resolve) => { finish = resolve; }), never);
   const leaving = new AbortController();
-  const others = [line.run(task('b'), never), line.run(task('left'), leaving.signal), line.run(task('c'), never)];
+  const second = line.run(task('b'), never);
+  const left = line.run(task('left'), leaving.signal);
+  const third = line.run(task('c'), never);
   leaving.abort();
-  await assert.rejects(others[1], { name: 'AbortError' });
+  await assert.rejects(left, { name: 'AbortError' });
   finish();
-  await Promise.all([first, others[0], others[2]]);
+  await Promise.all([first, second, third]);
   assert.deepEqual(done, ['b', 'c']);
   await assert.rejects(line.run(() => Promise.reject(new Error('failed')), never), /failed/);
   await line.run(task('d'), never);
