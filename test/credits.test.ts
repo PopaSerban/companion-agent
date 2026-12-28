@@ -73,3 +73,44 @@ test('users read only their own jobs and cannot call the credit functions', asyn
   await assert.rejects(asBen(`select public.grant_credits('${BEN}', 99, 'pack_purchase', 'me')`), /permission denied/);
   await assert.rejects(asBen(`update public.jobs set credits_used = 0`), /permission denied/);
 });
+
+const claim = async () =>
+  (await database.query<{ id: string; attempts: number }>(`select * from public.claim_job('{image}', 60)`)).rows[0];
+const loseServer = (id: string) => database.query(`update public.jobs set lease_until = now() - interval '1 second' where id = $1`, [id]);
+
+test('each job goes to one server, and nobody can fill the whole queue', async () => {
+  await database.exec(`update public.users set credits = '{"total": 10}'`);
+  const jobs = [];
+  for (const key of ['a', 'b', 'c']) jobs.push((await start(key, 1)).id);
+  const forBen = await start('a', 1, BEN);
+
+  const claimed = [await claim(), await claim(), await claim(), await claim()].map((job) => job?.id);
+  assert.deepEqual(claimed, [jobs[0], jobs[1], forBen.id, undefined], 'the third job of Ana waits');
+  await finish(jobs[0]!, true, 1);
+  assert.equal((await claim())?.id, jobs[2]);
+});
+
+test('a job survives one dead server, and gives its credits back after two', async () => {
+  const { id } = await start('unlucky', 4);
+  assert.equal((await claim())?.attempts, 1);
+  await loseServer(id);
+  assert.equal((await claim())?.attempts, 2);
+
+  const renew = async (attempt: number) => (await one<{ kept: boolean }>(`select public.renew_job($1, $2, 60) as kept`, [id, attempt])).kept;
+  assert.equal(await renew(1), false, 'the first server has lost it');
+  assert.equal(await renew(2), true);
+  const end = await one<{ ended: boolean }>(`select public.end_job($1, 1, false, 0, null, 'late') as ended`, [id]);
+  assert.equal(end.ended, false, 'and cannot end it or return its credits');
+  assert.equal(await balance(), 6);
+
+  await loseServer(id);
+  assert.equal(await claim(), undefined);
+  assert.equal((await one<{ status: string }>('select status from public.jobs')).status, 'failed');
+  assert.equal(await balance(), 10);
+});
+
+test('a job cannot store a picture', async () => {
+  const picture = JSON.stringify({ image: 'x'.repeat(70_000) });
+  await assert.rejects(database.query(`select public.start_job($1, 'image', 'big', $2, 1)`, [ANA, picture]), /jobs_stay_small/);
+  assert.equal(await balance(), 10);
+});
