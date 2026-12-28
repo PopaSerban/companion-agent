@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { after, before, beforeEach, test } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { createLogger } from '../src/http/logging.ts';
-import { FakeImages, FakeSupabase, FakeWriter, MemoryStorage, listen, tokenFor } from './support.ts';
+import { FakeImages, FakeSupabase, FakeText, MemoryStorage, listen, tokenFor } from './support.ts';
 
 const supabase = new FakeSupabase();
 const servers: Server[] = [];
@@ -25,7 +25,7 @@ before(async () => {
     IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
   });
   const { createApp } = await import('../src/app.ts');
-  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), writer: new FakeWriter(), images: new FakeImages() }));
+  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), text: new FakeText(), images: new FakeImages() }));
   servers.push(database.server, server.server);
   api = server.url;
 });
@@ -95,6 +95,17 @@ test('a missing setting stops the start and names the setting, not its value', (
 test('without Stripe settings only billing is off, and half of them stop the start', async () => {
   assert.equal((await send('POST', '/billing/portal', {}, supabase.tokens.ana)).status, 503);
   assert.throws(() => loadConfig({ ...process.env, STRIPE_SECRET_KEY: 'sk_test' }), /STRIPE_WEBHOOK_SECRET/);
+});
+
+test('a word list starts one job for one credit', async () => {
+  const result = { words: ['oak'], warning: 'We found 1' };
+  supabase.answers['/rest/v1/rpc/start_job'] = [200, { id: 'job', status: 'succeeded', result, error: null }];
+  // The same body as the React app sends.
+  const body = { description: 'forest', puzzles: 10, wordsPerPuzzle: 15, nsfw: false, language: 'romanian' };
+  const response = await send('POST', '/api/generate-word-search-puzzles', body, supabase.tokens.ana);
+  assert.deepEqual(await response.json(), { requestId: 'job', ...result });
+  const { p_credits, p_request } = supabase.requests.find(({ path }) => path === '/rest/v1/rpc/start_job')!.body;
+  assert.deepEqual([p_credits, p_request], [1, { description: 'forest', puzzles: 10, wordsPerPuzzle: 15, language: 'romanian' }]);
 });
 
 test('a login does not affect the requests of other users', async () => {

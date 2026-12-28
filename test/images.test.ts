@@ -16,7 +16,8 @@ import { aPlusRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
 import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
 import type { Job } from '../src/jobs/jobStore.ts';
 import { Queue } from '../src/jobs/queue.ts';
-import { FakeImages, FakeSupabase, FakeWriter, MemoryStorage, listen } from './support.ts';
+import { jobRoutes } from '../src/jobs/routes.ts';
+import { FakeImages, FakeSupabase, FakeText, MemoryStorage, listen } from './support.ts';
 
 const supabase = new FakeSupabase();
 const logger = createLogger('silent');
@@ -29,7 +30,7 @@ before(async () => {
   const client = createClient(database.url, 'service', { auth: { persistSession: false } });
   const app = express();
   const queue = new Queue(client, () => Promise.reject(Object.assign(new Error(), { name: topUpProblem })));
-  app.use(logRequests(logger), express.json(), requireUser(client), imageRoutes(queue, new FakeImages()), errorHandler);
+  app.use(logRequests(logger), express.json(), requireUser(client), jobRoutes(queue), imageRoutes(queue, new FakeImages()), errorHandler);
   const server = await listen(app);
   servers.push(database.server, server.server);
   api = server.url;
@@ -56,7 +57,7 @@ test('a batch costs only the pages that worked, and lands in the folder of its o
   const batches: Batch[] = [];
   const remember = async (batch: Batch) => { batches.push(batch); throw new Error('history is down'); };
   const images = new FakeImages();
-  const { result, creditsUsed } = await coloringPagesHandler(new FakeWriter(), images, storage, remember, logger)(job, signal);
+  const { result, creditsUsed } = await coloringPagesHandler(new FakeText({ scenes: ['a cat', 'a broken dog', 'a bird'] }), images, storage, remember, logger)(job, signal);
 
   assert.equal(creditsUsed, 2);
   assert.equal((result as { failed: number }).failed, 1);
@@ -66,9 +67,8 @@ test('a batch costs only the pages that worked, and lands in the folder of its o
 });
 
 test('a batch without any page fails, so all credits come back', async () => {
-  const writer = new FakeWriter();
-  writer.scenes = ['broken'];
-  await assert.rejects(coloringPagesHandler(writer, new FakeImages(), new MemoryStorage(), async () => {}, logger)(job, signal), /could not draw/);
+  const text = new FakeText({ scenes: ['broken 1', 'broken 2', 'broken 3'] });
+  await assert.rejects(coloringPagesHandler(text, new FakeImages(), new MemoryStorage(), async () => {}, logger)(job, signal), /could not draw/);
 });
 
 test('the largest batch fits in the database, so its credits are never given back by mistake', async () => {
@@ -78,10 +78,9 @@ test('the largest batch fits in the database, so its credits are never given bac
   const uuid = '00000000-0000-4000-8000-000000000001';
   const storage = new MemoryStorage();
   storage.upload = async (path, name) => ({ fileId: 'i'.repeat(24), url: `https://ik.imagekit.io/account${path}/${name}_123456789`, thumbnailUrl: 't'.repeat(300) });
-  const writer = new FakeWriter();
-  writer.scenes = Array.from({ length: 100 }, (_, page) => `scene ${page}`);
+  const text = new FakeText({ scenes: Array.from({ length: 100 }, (_, page) => `scene ${page}`) });
   const images = new FakeImages();
-  const handler = coloringPagesHandler(writer, images, storage, async () => {}, logger);
+  const handler = coloringPagesHandler(text, images, storage, async () => {}, logger);
   const { result } = await handler({ ...job, owner_id: uuid, request: { ...request, folder, count: 100, category: 2 } }, signal);
   assert.ok(JSON.stringify(result).length < 32_000);
   assert.match(images.orders[0]!.endpoint, /nano-banana/, 'fine detail for adults');

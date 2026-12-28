@@ -3,14 +3,6 @@
 
 const { z } = require('zod');
 
-// Schema for word search puzzle generation
-const wordSearchSchema = z.object({
-  description: z.string().min(1, 'Description is required'),
-  puzzles: z.number().int().min(1).max(200).optional(),
-  wordsPerPuzzle: z.number().int().min(1).max(50).optional(),
-  nsfw: z.boolean().optional().default(false)
-});
-
 // Schema for getNicheData and suggestCategory controllers
 const getNicheDataSchema = z.object({
   niche: z.string().min(1).optional(),
@@ -20,6 +12,5 @@ const getNicheDataSchema = z.object({
 });
 
 module.exports = {
-  wordSearchSchema,
   getNicheDataSchema
 };
