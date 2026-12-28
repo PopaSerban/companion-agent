@@ -48,6 +48,18 @@ export class Queue {
     return { id, status, result, error: problem };
   }
 
+  /** How many of these jobs a user has that are not done yet. */
+  async countOpen(ownerId: string, kinds: string[]): Promise<number> {
+    const { count, error } = await this.supabase
+      .from('jobs')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', ownerId)
+      .in('kind', kinds)
+      .in('status', ['queued', 'running']);
+    if (error) throw error;
+    return count ?? 0;
+  }
+
   async find(ownerId: string, id: string): Promise<JobView> {
     const { data, error } = await this.supabase.from('jobs').select(VISIBLE).eq('id', id).eq('owner_id', ownerId).maybeSingle();
     if (error) throw error;

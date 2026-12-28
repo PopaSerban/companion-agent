@@ -126,6 +126,11 @@ test('a niche report starts one job, and a niche is needed', async () => {
   assert.deepEqual(await response.json(), { requestId: 'job-1', niche: 'mazes', verdict: 'go' });
   assert.deepEqual(lastRequest()?.body.p_request, { niche: 'mazes' });
   assert.equal((await send('POST', '/api/research/niche', {}, supabase.tokens.ana)).status, 400);
+
+  supabase.rowCount = 3;
+  assert.equal((await send('POST', '/api/research/niche', { niche: 'mazes' }, supabase.tokens.ana)).status, 429);
+  assert.equal((await send('POST', '/api/research/ideas', {}, supabase.tokens.ana)).status, 200);
+  supabase.rowCount = 0;
 });
 
 test('a password reset needs a token and changes only its owner', async () => {

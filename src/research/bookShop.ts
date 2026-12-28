@@ -5,6 +5,8 @@ import type { OpenPage } from './browser.ts';
 
 /** Where the research gets its numbers. A paid data service could take this place. */
 export interface BookShop {
+  /** Throws while the shop does not answer, so nobody starts work that must fail. */
+  mustBeOpen(): void;
   search(keyword: string, signal: AbortSignal): Promise<SearchPage>;
   book(asin: string, signal: AbortSignal): Promise<BookFacts>;
 }
@@ -40,6 +42,13 @@ export class AmazonShop implements BookShop {
     return this.read(`https://www.amazon.com/dp/${encodeURIComponent(asin)}`, readBook, signal);
   }
 
+  mustBeOpen(): void {
+    const minutes = Math.ceil((this.restUntil - Date.now()) / 60_000);
+    if (minutes > 0) {
+      throw new HttpError(503, 'amazon_blocked', `Amazon does not want more questions right now. Try again in ${minutes} minutes. Your credits are back.`);
+    }
+  }
+
   /** Everybody waits in one line, so many users do not mean many pages at once. */
   private read<T>(url: string, parse: (html: string) => T, signal: AbortSignal): Promise<T> {
     const turn = this.line.then(() => this.take(url, parse, signal));
@@ -51,26 +60,19 @@ export class AmazonShop implements BookShop {
     signal.throwIfAborted();
     const known = this.known.get(url);
     if (known && known.until > Date.now()) return known.value as T;
-    this.stopIfResting();
+    this.mustBeOpen();
 
     await sleep(Math.max(0, this.nextPageAt - Date.now()), undefined, { signal });
     const { status, html } = await this.open(url, signal).finally(() => {
       this.nextPageAt = Date.now() + this.options.betweenPagesMs;
     });
     if (isBlocked(status, html)) this.restUntil = Date.now() + this.options.restMs;
-    this.stopIfResting();
+    this.mustBeOpen();
     if (status !== 200) throw new HttpError(502, 'amazon_unavailable', 'Amazon did not answer. Your credits are back.');
 
     const value = parse(html);
     this.remember(url, value);
     return value;
-  }
-
-  private stopIfResting() {
-    const minutes = Math.ceil((this.restUntil - Date.now()) / 60_000);
-    if (minutes > 0) {
-      throw new HttpError(503, 'amazon_blocked', `Amazon does not want more questions right now. Try again in ${minutes} minutes. Your credits are back.`);
-    }
   }
 
   private remember(url: string, value: unknown) {

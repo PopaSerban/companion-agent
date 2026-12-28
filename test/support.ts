@@ -36,6 +36,8 @@ export class FakeSupabase {
   databaseIsDown = false;
   /** Status and body for single paths, instead of the row above. */
   answers: Record<string, [number, unknown]> = {};
+  /** What a request that only counts rows gets. */
+  rowCount = 0;
   readonly tokens = { ana: tokenFor('ana'), ben: tokenFor('ben') };
 
   readonly listener: RequestListener = async (req, res) => {
@@ -47,7 +49,8 @@ export class FakeSupabase {
     this.requests.push({ method: req.method ?? '', path, query, token, body });
 
     const [status, answer] = this.answer(path, token, body);
-    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
+    const headers = { 'Content-Type': 'application/json', ...(req.method === 'HEAD' && { 'Content-Range': `*/${this.rowCount}` }) };
+    res.writeHead(status, headers).end(JSON.stringify(answer));
   };
 
   private answer(path: string, token: string, body: any): [number, unknown] {
@@ -162,6 +165,7 @@ export class FakeShop implements BookShop {
     this.reviews = reviews;
   }
 
+  mustBeOpen() {}
   async search(niche: string): Promise<SearchPage> {
     const book = (index: number) => ({
       asin: `${niche} ${index}`, title: niche, link: '', image: null, format: 'Paperback', price: 8.99, stars: 4.5, reviews: this.reviews[niche] ?? 0,

@@ -30,7 +30,7 @@ import { jobRoutes } from './jobs/routes.ts';
 import { Worker } from './jobs/worker.ts';
 import { AmazonShop, type BookShop } from './research/bookShop.ts';
 import { openWithPuppeteer } from './research/browser.ts';
-import { researchHandlers } from './research/research.ts';
+import { NICHE_IDEAS, researchHandlers } from './research/research.ts';
 import { researchRoutes } from './research/routes.ts';
 import { OpenAiTextModel, type TextModel } from './text/textModel.ts';
 import { wordRoutes } from './words/routes.ts';
@@ -59,21 +59,24 @@ export const connectServices = ({ imageKit, openAi, falKey, stripe }: Config): S
 const connectSupabase = ({ supabase }: Config) =>
   createClient(supabase.url, supabase.serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
-/** Does the slow work that the routes hand in. */
-export function createWorker(config: Config, logger: Logger, { files, text, images, shop }: Services): Worker {
+/** Do the slow work that the routes hand in. */
+export function createWorkers(config: Config, logger: Logger, { files, text, images, shop }: Services): Worker[] {
   const supabase = connectSupabase(config);
   const history = new History(supabase);
   const count = history.count.bind(history);
   const onePicture = <Request>(recipe: PictureRecipe<Request>) => singlePictureHandler(recipe, images, files, count, logger);
+  const { [NICHE_IDEAS]: ideas, ...amazonWork } = researchHandlers(text, shop, count, logger);
   const handlers = {
     [COLORING_PAGES]: coloringPagesHandler(text, images, files, (batch) => history.rememberBatch(batch), logger),
     [IMAGE_EDIT]: onePicture(editRecipe),
     [BOOK_COVER]: onePicture(coverRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
     [WORD_LIST]: wordListHandler(text, count, logger),
-    ...researchHandlers(text, shop, count, logger),
+    [NICHE_IDEAS]: ideas,
   };
-  return new Worker(new SupabaseJobStore(supabase), handlers, logger);
+  const store = new SupabaseJobStore(supabase);
+  // Amazon pages come slowly, one at a time. With places of its own, this work cannot hold up the pictures.
+  return [new Worker(store, handlers, logger), new Worker(store, amazonWork, logger, { concurrency: 1 })];
 }
 
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */

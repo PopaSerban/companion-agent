@@ -1,4 +1,4 @@
-import { connectServices, createApp, createWorker } from './app.ts';
+import { connectServices, createApp, createWorkers } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createLogger } from './http/logging.ts';
 
@@ -9,11 +9,11 @@ const config = loadConfig(process.env);
 const logger = createLogger(config.logLevel);
 
 const services = connectServices(config);
-const worker = createWorker(config, logger, services);
+const workers = createWorkers(config, logger, services);
 
 const server = createApp(config, logger, services).listen(config.port, (error) => {
   if (error) throw error;
-  worker.start();
+  workers.forEach((worker) => worker.start());
   logger.info(`Server running at http://localhost:${config.port}`);
 });
 
@@ -25,7 +25,7 @@ function shutDown(signal: string) {
   logger.info(`${signal} received, finishing open work`);
   setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
   const closed = new Promise((resolve) => server.close(resolve));
-  void Promise.all([closed, worker.stop()]).then(() => process.exit(0));
+  void Promise.all([closed, ...workers.map((worker) => worker.stop())]).then(() => process.exit(0));
 }
 
 process.once('SIGTERM', shutDown);
