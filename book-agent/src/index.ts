@@ -7,6 +7,7 @@ export type { Check, InteriorFormat } from './preflight/check.ts';
 export { checkInteriorPdf } from './preflight/check-interior-pdf.ts';
 export { PuzzleError } from './puzzles/error.ts';
 export { createCrossword, findCrosswordProblems, type Crossword, type PlacedEntry } from './puzzles/crossword.ts';
+export { createCryptogram, findCryptogramProblems, type Cryptogram } from './puzzles/cryptogram.ts';
 export { createMaze, MAZE_SIZES, type Maze } from './puzzles/maze.ts';
 export { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
 export { createWordSearch, type Cell, type Placement, type WordSearch } from './puzzles/word-search.ts';

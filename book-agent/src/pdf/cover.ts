@@ -107,6 +107,7 @@ function describeContents(settings: CoverSettings): string {
   switch (settings.kind) {
     case 'coloring': return `${count(settings.drawings, 'drawing')} to color`;
     case 'maze': return count(settings.puzzles, 'maze');
+    case 'cryptogram': return count(settings.puzzles, isLargePrint(settings) ? 'large-print cryptogram' : 'cryptogram');
     case 'crossword': return count(settings.puzzles, 'crossword');
     default: return count(settings.puzzles, isLargePrint(settings) ? 'large-print puzzle' : 'puzzle');
   }

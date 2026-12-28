@@ -41,16 +41,21 @@ export const crosswordSettingsSchema = z.strictObject({
 });
 export const sudokuSettingsSchema = z.strictObject({ kind: z.literal('sudoku'), ...common, puzzlesPerPage, largePrint });
 export const mazeSettingsSchema = z.strictObject({ kind: z.literal('maze'), ...common, puzzlesPerPage });
+/** Four texts on a page would leave no room to write. */
+export const cryptogramSettingsSchema = z.strictObject({
+  kind: z.literal('cryptogram'), ...common, puzzlesPerPage: z.literal([1, 2]).optional(), largePrint,
+});
 
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [
-  wordSearchSettingsSchema, crosswordSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema,
+  wordSearchSettingsSchema, crosswordSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema, cryptogramSettingsSchema,
 ]);
 export type PrintSettings = z.infer<typeof printSettingsSchema>;
 export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
 export type CrosswordSettings = z.infer<typeof crosswordSettingsSchema>;
 export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
 export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
+export type CryptogramSettings = z.infer<typeof cryptogramSettingsSchema>;
 
 export const DETAILS = ['simple', 'medium', 'detailed'] as const;
 export const coloringSettingsSchema = z.strictObject({
@@ -75,12 +80,13 @@ const request = {
 /** What the person asks for. Saved as book.json in the book's folder. */
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema.extend(request), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
-  coloringSettingsSchema.extend(request),
+  cryptogramSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
 export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
 export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
+export type CryptogramBook = Extract<BookSettings, { kind: 'cryptogram' }>;
 export type CrosswordBook = Extract<BookSettings, { kind: 'crossword' }>;
 
 /** The most characters that fit each place. */
@@ -130,3 +136,7 @@ export const puzzleCluesSchema = z.array(
   z.strictObject({ title: z.string(), clues: z.array(z.strictObject({ answer: z.string(), clue: z.string() })) }),
 );
 export type PuzzleClues = z.infer<typeof puzzleCluesSchema>[number];
+
+/** The hidden text of one cryptogram, with a hint above it. */
+export const puzzleTextSchema = z.strictObject({ title: z.string().trim().min(2).max(32), text: z.string() });
+export type PuzzleText = z.infer<typeof puzzleTextSchema>;

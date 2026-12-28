@@ -41,6 +41,7 @@ export function categoryIdeas({ kind, audience }: Pick<BookSettings, 'kind' | 'a
   const own = {
     'word-search': ['Word Search', 'Word Games'],
     crossword: ['Crossword Puzzles', 'Word Games'],
+    cryptogram: ['Cryptograms', 'Word Games'],
     sudoku: ['Sudoku', 'Logic & Brain Teasers'],
     maze: ['Mazes', 'Logic & Brain Teasers'],
     coloring: ['Coloring Books', 'Drawing'],

@@ -24,6 +24,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Shapes.** `--shape heart` puts the letters of a word search in a heart. Circle, star, tree and diamond work too. A shape has less room than a square, so it starts with 20 letters per side and 12 words. The agent says so when the words would not fit.
 
+**Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
+
 **Large print.** `--large-print` refuses a word search or sudoku whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
 
 Each book is a folder in `books/`:
@@ -33,6 +35,7 @@ Each book is a folder in `books/`:
 | `book.json` | The settings from `new` |
 | `plan.json` | Title, subtitle, back cover text and, for word searches and crosswords, puzzle themes |
 | `words.json` | The words of each finished word search |
+| `texts.json` | The hidden text and hint of each finished cryptogram |
 | `clues.json` | The answers and clues of each finished crossword, with a few spare ones |
 | `interior.pdf`, `cover.pdf` | The files to upload to KDP |
 | `report.md`, `checks.json` | The KDP checks, for people and for programs |
@@ -108,6 +111,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 ## Where the puzzles come from
 
 - **Word searches** come from our own engine, which proves that every word is in the grid exactly once. For a shape, one outline decides where letters may go and is also the printed border, so no letter can cross it. The idea of a mask comes from [word-search-generator](https://github.com/joshbduncan/word-search-generator).
+- **Cryptograms** come from our own engine. Every letter gets another one from a shuffled circle, so none stands for itself. A separate check reads the printed puzzle back against its solution. Open-source projects we compared, such as [cryptograms](https://github.com/crystalreef22/cryptograms), take their texts from quote websites or shift the alphabet, which one solved letter gives away.
 - **Crosswords** come from our own engine. It makes 30 layouts, or up to 600 when the words are hard to join, and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
 - **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
 - **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.

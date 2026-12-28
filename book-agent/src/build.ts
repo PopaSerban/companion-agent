@@ -9,12 +9,13 @@ import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
   loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt,
-  loadWordsPrompt,
+  loadTextReviewPrompt, loadTextsPrompt, loadWordsPrompt,
 } from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatReport } from './run/report.ts';
 import { planColoringBook, planCover, planThemedBook } from './words/plan.ts';
 import { writeClues } from './words/write-clues.ts';
+import { writeTexts } from './words/write-texts.ts';
 import { writeWords } from './words/write.ts';
 
 export type BuildResult = { pageCount: number; failedChecks: Check[] };
@@ -94,6 +95,13 @@ async function writeContent(
     return writeClues(settings, plan.puzzleThemes, await folder.readClues(), prompts, ask, async (done) => {
       await folder.saveClues(done);
       log(`Clues ready for ${done.length} of ${settings.puzzles} puzzles`);
+    });
+  }
+  if (settings.kind === 'cryptogram') {
+    const prompts = { write: await loadTextsPrompt(), review: await loadTextReviewPrompt() };
+    return writeTexts(settings, await folder.readTexts(), prompts, ask, async (done) => {
+      await folder.saveTexts(done);
+      log(`Texts ready for ${done.length} of ${settings.puzzles} puzzles`);
     });
   }
   return [];
