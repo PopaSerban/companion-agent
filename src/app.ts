@@ -6,6 +6,8 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { requireUser } from './auth/requireUser.ts';
 import type { Config } from './config.ts';
+import { ImageKitStorage, type FileStorage } from './gallery/fileStorage.ts';
+import { galleryRoutes } from './gallery/routes.ts';
 import { errorHandler, notFound } from './http/errors.ts';
 import { logRequests } from './http/logging.ts';
 import { legacyPublicRoutes, legacyStripeWebhook, legacyUserRoutes } from './legacy.ts';
@@ -19,8 +21,13 @@ const limitPerAddress = (minutes: number, limit: number) =>
     message: { error: 'Too many requests, please try again later.', code: 'rate_limited' },
   });
 
+/** Outside services that tests replace. */
+export type Services = { files: FileStorage };
+
+export const connectServices = (config: Config): Services => ({ files: new ImageKitStorage(config.imageKit) });
+
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */
-export function createApp(config: Config, logger: Logger): Express {
+export function createApp(config: Config, logger: Logger, services: Services): Express {
   const supabase = createClient(config.supabase.url, config.supabase.serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -41,6 +48,7 @@ export function createApp(config: Config, logger: Logger): Express {
   app.use(legacyPublicRoutes());
 
   app.use(requireUser(supabase));
+  app.use(galleryRoutes(services.files, supabase));
   app.use(legacyUserRoutes());
 
   app.use(notFound);

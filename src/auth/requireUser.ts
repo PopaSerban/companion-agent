@@ -1,5 +1,5 @@
 import { isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { HttpError, unauthorized } from '../http/errors.ts';
 
 export type SignedInUser = { id: string; email?: string };
@@ -10,6 +10,12 @@ declare global {
       user?: SignedInUser;
     }
   }
+}
+
+/** The signed-in user of a request that has passed requireUser. */
+export function userOf(req: Request): SignedInUser {
+  if (!req.user) throw unauthorized();
+  return req.user;
 }
 
 const BEARER = /^Bearer (\S+)$/;

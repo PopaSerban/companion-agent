@@ -10,6 +10,9 @@ const EnvSchema = z.object({
   SUPABASE_URL: url,
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  IMAGEKIT_PUBLIC_KEY: z.string().min(1),
+  IMAGEKIT_PRIVATE_KEY: z.string().min(1),
+  IMAGEKIT_URL_ENDPOINT: url,
   FRONTEND_URL: url.default('http://localhost:3001'),
   DISABLE_CORS: flag,
   // How many proxies stand in front of the server. Wrong values let clients fake their IP address.
@@ -24,6 +27,7 @@ export type Config = {
   allowedOrigin: string;
   trustedProxies: number;
   supabase: { url: string; anonKey: string; serviceRoleKey: string };
+  imageKit: { publicKey: string; privateKey: string; urlEndpoint: string };
 };
 
 /** Reads the settings once, so a missing one stops the start instead of a later request. */
@@ -49,6 +53,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       url: settings.SUPABASE_URL,
       anonKey: settings.SUPABASE_ANON_KEY,
       serviceRoleKey: settings.SUPABASE_SERVICE_ROLE_KEY,
+    },
+    imageKit: {
+      publicKey: settings.IMAGEKIT_PUBLIC_KEY,
+      privateKey: settings.IMAGEKIT_PRIVATE_KEY,
+      urlEndpoint: settings.IMAGEKIT_URL_ENDPOINT,
     },
   };
 }

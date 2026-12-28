@@ -30,10 +30,7 @@ export function legacyUserRoutes(): Router {
       load('../routes/nanoBananaEditRoute'),
       load('../routes/generateWordSearchPuzzlesRoute'),
       load('../routes/generateAPlusContentRoute'),
-      load('../routes/storage/storageRoute'),
       load('../routes/dashboard/dashboardRoute'),
-      load('../routes/projects/projectsRoute'),
-      load('../routes/images/imagesRoute'),
     )
     .use('/api/user', load('../routes/user/userProfileRoute'))
     .use(

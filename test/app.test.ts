@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { after, before, beforeEach, test } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { createLogger } from '../src/http/logging.ts';
-import { FakeSupabase, listen, tokenFor } from './support.ts';
+import { FakeSupabase, MemoryStorage, listen, tokenFor } from './support.ts';
 
 const supabase = new FakeSupabase();
 const servers: Server[] = [];
@@ -24,7 +24,7 @@ before(async () => {
     IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
   });
   const { createApp } = await import('../src/app.ts');
-  const server = await listen(createApp(loadConfig(process.env), createLogger('silent')));
+  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage() }));
   servers.push(database.server, server.server);
   api = server.url;
 });

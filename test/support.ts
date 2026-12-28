@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import http, { type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const KEY_ID = 'test-key';
@@ -61,4 +62,46 @@ export async function listen(listener: RequestListener): Promise<{ server: Serve
   const server = http.createServer(listener).listen(0, '127.0.0.1');
   await once(server, 'listening');
   return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+}
+
+/** A file store that behaves like ImageKit, without the network. */
+export class MemoryStorage implements FileStorage {
+  files = new Map<string, StoredFile>();
+  folders = new Set<string>();
+
+  add(fileId: string, filePath: string, tags: string[] = []) {
+    const name = filePath.slice(filePath.lastIndexOf('/') + 1);
+    this.files.set(fileId, { fileId, name, filePath, tags, url: `https://images.example.com${filePath}`, thumbnail: '', createdAt: '' });
+  }
+
+  async listFiles(folder: string) {
+    return [...this.files.values()].filter(({ filePath, name }) => filePath === `${folder}/${name}`);
+  }
+  async listAllFiles(folder: string) {
+    return [...this.files.values()].filter(({ filePath }) => filePath.startsWith(`${folder}/`));
+  }
+  async listAllFolders(folder: string) {
+    return [...this.folders].filter((path) => path.startsWith(`${folder}/`));
+  }
+  async createFolder(parent: string, name: string) {
+    this.folders.add(`${parent}/${name}`);
+  }
+  async deleteFolder(path: string) {
+    this.folders.delete(path);
+  }
+  async findFile(fileId: string) {
+    return this.files.get(fileId) ?? null;
+  }
+  async moveFile(path: string, toFolder: string) {
+    const file = [...this.files.values()].find(({ filePath }) => filePath === path);
+    if (file) file.filePath = `${toFolder}/${file.name}`;
+  }
+  async setTags(fileId: string, tags: string[]) {
+    const file = { ...this.files.get(fileId)!, tags };
+    this.files.set(fileId, file);
+    return file;
+  }
+  async deleteFile(fileId: string) {
+    this.files.delete(fileId);
+  }
 }
