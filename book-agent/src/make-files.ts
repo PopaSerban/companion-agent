@@ -1,4 +1,5 @@
-import type { CoverText, PrintSettings, PuzzleWords, TitleText, WordSearchSettings } from './book.ts';
+import type { ColoringSettings, CoverText, PrintSettings, PuzzleWords, TitleText, WordSearchSettings } from './book.ts';
+import type { LineArt } from './coloring/line-art.ts';
 import { drawCover } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
@@ -49,8 +50,10 @@ export function makePreview(settings: PrintSettings, text: TitleText, words: rea
 }
 
 /** Draws the cover for a finished interior, whose page count decides the width of the spine. */
-export async function makeCover(settings: PrintSettings, text: CoverText, pageCount: number): Promise<PrintFile> {
-  const pdf = await drawCover(settings, text, pageCount);
+export async function makeCover(
+  settings: PrintSettings | ColoringSettings, text: CoverText, pageCount: number, drawing?: LineArt,
+): Promise<PrintFile> {
+  const pdf = await drawCover(settings, text, pageCount, drawing);
   return { pdf, checks: checkCover(await readPdf(pdf), settings, text, pageCount) };
 }
 

@@ -1,50 +1,82 @@
-import type { BookPlan, BookSettings, PuzzleWords, WordSearchBook } from './book.ts';
+import type { BookPlan, BookSettings, ColoringBook, PuzzleBook, PuzzleWords, WordSearchBook } from './book.ts';
 import type { AskClaude } from './claude.ts';
-import { makeCover, makeInterior } from './make-files.ts';
+import { drawMissing, type Spending } from './coloring/draw.ts';
+import { makeColoringInterior } from './coloring/make.ts';
+import { pageLimits } from './kdp/rules.ts';
+import { makeCover, makeInterior, type PrintFile } from './make-files.ts';
 import { isLargePrint } from './pdf/interior.ts';
-import { interiorPageCount } from './pdf/layout.ts';
+import { coloringPageCount, interiorPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
-import { loadCoverPrompt, loadPlanPrompt, loadReviewPrompt, loadWordsPrompt } from './prompts.ts';
+import {
+  loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt, loadWordsPrompt,
+} from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatReport } from './run/report.ts';
-import { pageLimits } from './kdp/rules.ts';
-import { planCover, planWordSearchBook } from './words/plan.ts';
+import { planColoringBook, planCover, planWordSearchBook } from './words/plan.ts';
 import { writeWords } from './words/write.ts';
 
 export type BuildResult = { pageCount: number; failedChecks: Check[] };
+type Log = (line: string) => void;
+type PrintFiles = { interior: PrintFile & { pageCount: number }; cover: PrintFile };
 
-/** Takes a book from its settings to checked print files. Safe to run again at any point. */
-export async function buildBook(folder: BookFolder, ask: AskClaude, log: (line: string) => void): Promise<BuildResult> {
+/**
+ * Takes a book from its settings to checked print files. Safe to run again at any point.
+ * Without `spending` no picture is ever paid for.
+ */
+export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, spending?: Spending): Promise<BuildResult> {
   const settings = await folder.readSettings();
-  const largePrint = isLargePrint(settings);
+  const largePrint = settings.kind !== 'coloring' && isLargePrint(settings);
   checkPageCount(settings);
 
   let plan = await folder.readPlan();
   if (!plan) {
     log('Planning the book');
-    plan = settings.kind === 'word-search'
-      ? await planWordSearchBook(settings, largePrint, await loadPlanPrompt(), ask)
-      : await planCover(settings, largePrint, await loadCoverPrompt(), ask);
+    plan = await planBook(settings, largePrint, ask);
     await folder.savePlan(plan);
   }
 
-  const words = settings.kind === 'word-search' ? await writeAllWords(settings, plan, folder, ask, log) : [];
-
-  log('Drawing the interior and the cover, and checking them against the KDP rules');
-  const interior = await makeInterior(settings, plan, words);
-  const cover = await makeCover(settings, plan, interior.pageCount);
+  const { interior, cover } = settings.kind === 'coloring'
+    ? await makeColoringFiles(settings, plan, folder, log, spending)
+    : await makePuzzleFiles(settings, plan, folder, ask, log);
   const checks = { interior: interior.checks, cover: cover.checks };
   await folder.write('interior.pdf', interior.pdf);
   await folder.write('cover.pdf', cover.pdf);
   await folder.saveChecks(checks);
   const calls = await folder.readCalls();
+  const imageOrders = await folder.readImageOrders();
   const { pageCount } = interior;
-  await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, calls }));
+  await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, calls, imageOrders }));
   return { pageCount, failedChecks: [...checks.interior, ...checks.cover].filter(({ passed }) => !passed) };
 }
 
+async function planBook(settings: BookSettings, largePrint: boolean, ask: AskClaude): Promise<BookPlan> {
+  switch (settings.kind) {
+    case 'word-search': return planWordSearchBook(settings, largePrint, await loadPlanPrompt(), ask);
+    case 'coloring': return planColoringBook(settings, await loadColoringPlanPrompt(), ask);
+    default: return planCover(settings, largePrint, await loadCoverPrompt(), ask);
+  }
+}
+
+async function makePuzzleFiles(
+  settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
+): Promise<PrintFiles> {
+  const words = settings.kind === 'word-search' ? await writeAllWords(settings, plan, folder, ask, log) : [];
+  log('Drawing the interior and the cover, and checking them against the KDP rules');
+  const interior = await makeInterior(settings, plan, words);
+  return { interior, cover: await makeCover(settings, plan, interior.pageCount) };
+}
+
+async function makeColoringFiles(
+  settings: ColoringBook, plan: BookPlan, folder: BookFolder, log: Log, spending: Spending | undefined,
+): Promise<PrintFiles> {
+  await drawMissing(settings, plan.drawings, folder, spending, log);
+  log('Cleaning the drawings, making the files and checking them against the KDP rules');
+  const interior = await makeColoringInterior(settings, plan, await folder.readDrawings(settings.drawings));
+  return { interior, cover: await makeCover(settings, plan, interior.pageCount, interior.firstDrawing) };
+}
+
 async function writeAllWords(
-  settings: WordSearchBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: (line: string) => void,
+  settings: WordSearchBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
 ): Promise<PuzzleWords[]> {
   const prompts = { write: await loadWordsPrompt(), review: await loadReviewPrompt() };
   return writeWords(settings, plan.puzzleThemes, await folder.readWords(), prompts, ask, async (done) => {
@@ -53,11 +85,12 @@ async function writeAllWords(
   });
 }
 
-/** Fails before any words are written, not after. */
-function checkPageCount({ puzzles, trim, paper }: BookSettings): void {
-  const pages = interiorPageCount(puzzles);
-  const { min, max } = pageLimits(trim, paper);
+/** Fails before anything is written or paid for, not after. */
+function checkPageCount(settings: BookSettings): void {
+  const pages = settings.kind === 'coloring' ? coloringPageCount(settings.drawings) : interiorPageCount(settings.puzzles);
+  const { min, max } = pageLimits(settings.trim, settings.paper);
   if (pages < min || pages > max) {
-    throw new Error(`${puzzles} puzzles make ${pages} pages. KDP accepts ${min} to ${max}, so change the number of puzzles.`);
+    const [amount, unit] = settings.kind === 'coloring' ? [settings.drawings, 'drawings'] : [settings.puzzles, 'puzzles'];
+    throw new Error(`${amount} ${unit} make ${pages} pages. KDP accepts ${min} to ${max}, so change the number of ${unit}.`);
   }
 }

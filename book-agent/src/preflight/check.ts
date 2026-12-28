@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import type { PrintSettings, TitleText } from '../book.ts';
+import type { TitleText } from '../book.ts';
 import {
-  BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_OUTSIDE_MARGIN, minInsideMargin,
-  pageLimits, SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES, type Size,
+  BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_OUTSIDE_MARGIN, MIN_IMAGE_DPI, minInsideMargin,
+  pageLimits, SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES, type PaperName, type Size, type TrimName,
 } from '../kdp/rules.ts';
+import type { PlacedImage } from './read-images.ts';
 import type { PdfFile, PlacedText } from './read-pdf.ts';
 
 /** One KDP rule and what was measured. A failed check says what to do, and where if it concerns pages. */
@@ -15,26 +16,20 @@ export const checkSchema = z.strictObject({
   fix: z.string().optional(),
 });
 export type Check = z.infer<typeof checkSchema>;
+type Paperback = { trim: TrimName; paper: PaperName };
 type Area = { left: number; right: number; bottom: number; top: number };
 
 /** About a tenth of a point, to absorb rounding in the PDF. */
 const TOLERANCE = 0.0015;
 const MAX_FILE_BYTES = 650 * 1024 * 1024;
 
-export function checkInterior(file: PdfFile, settings: PrintSettings, plan: TitleText): Check[] {
+export function checkInterior(file: PdfFile, settings: Paperback, plan: TitleText): Check[] {
   const pageCount = file.pages.length;
   const trim = TRIM_SIZES[settings.trim];
   const { min, max } = pageLimits(settings.trim, settings.paper);
   const wrongSize = pagesWhere(file, (page) => !isSameSize(page, trim));
   const outsideMargins = pagesWhere(file, (page, number) => {
-    const inside = minInsideMargin(pageCount);
-    const isRightHandPage = number % 2 === 1;
-    const area = {
-      left: isRightHandPage ? inside : MIN_OUTSIDE_MARGIN,
-      right: trim.width - (isRightHandPage ? MIN_OUTSIDE_MARGIN : inside),
-      bottom: MIN_OUTSIDE_MARGIN,
-      top: trim.height - MIN_OUTSIDE_MARGIN,
-    };
+    const area = areaInsideMargins(trim, pageCount, number);
     return page.texts.some((text) => !isInside(text, area));
   });
 
@@ -43,7 +38,7 @@ export function checkInterior(file: PdfFile, settings: PrintSettings, plan: Titl
       'Page count',
       pageCount >= min && pageCount <= max && pageCount % 2 === 0,
       `${pageCount} pages; KDP accepts ${min} to ${max} for this size and paper`,
-      'Change the number of puzzles.',
+      'Change the number of puzzles or drawings.',
     ),
     checkPages('Page size', wrongSize, `all pages are ${trim.width} × ${trim.height} in`, 'Build the book again after changing its trim size.'),
     checkPages('Margins', outsideMargins, 'all text is inside the margins', 'Move the text on these pages inward.'),
@@ -52,7 +47,32 @@ export function checkInterior(file: PdfFile, settings: PrintSettings, plan: Titl
   ];
 }
 
-export function checkCover(file: PdfFile, settings: PrintSettings, plan: TitleText, interiorPages: number): Check[] {
+/** The rules for pictures. `problems` holds what cleaning found in each drawing, in book order. */
+export function checkDrawings(
+  images: readonly PlacedImage[], { trim }: Paperback, pageCount: number, problems: readonly (readonly string[])[],
+): Check[] {
+  const outside = images.filter((image) => !isInside(image, areaInsideMargins(TRIM_SIZES[trim], pageCount, image.pageNumber)));
+  const lowest = Math.min(...images.map(({ dpi }) => dpi));
+  const flawed = problems.flatMap((found, index) => (found.length > 0 ? [`drawing ${index + 1}: ${found.join(', ')}`] : []));
+  return [
+    check('Number of drawings', images.length === problems.length, `${images.length} of ${problems.length} are printed`, 'Build the book again.'),
+    checkPages('Drawing margins', outside.map(({ pageNumber }) => pageNumber), 'all drawings are inside the margins', 'Build the book again.'),
+    check(
+      'Drawing resolution',
+      lowest >= MIN_IMAGE_DPI,
+      `at least ${Math.floor(lowest)} dots per inch; KDP asks for ${MIN_IMAGE_DPI}`,
+      'Use larger drawings.',
+    ),
+    check(
+      'Clean drawings',
+      flawed.length === 0,
+      flawed.length === 0 ? 'no cut edges, shading or large black areas' : flawed.join('; '),
+      'Delete these files from the drawings folder and build again, or repair them.',
+    ),
+  ];
+}
+
+export function checkCover(file: PdfFile, settings: Paperback, plan: TitleText, interiorPages: number): Check[] {
   const expected = coverSize(settings.trim, interiorPages, settings.paper);
   const page = file.pages[0] ?? { width: 0, height: 0, texts: [] };
   const trim = TRIM_SIZES[settings.trim];
@@ -145,7 +165,19 @@ function isSameSize(actual: Size, expected: Size): boolean {
   return Math.abs(actual.width - expected.width) < TOLERANCE && Math.abs(actual.height - expected.height) < TOLERANCE;
 }
 
-function isInside(text: PlacedText, area: Area): boolean {
+/** What KDP allows on a page. The wider margin is on the side of the spine. */
+function areaInsideMargins(trim: Size, pageCount: number, pageNumber: number): Area {
+  const inside = minInsideMargin(pageCount);
+  const isRightHandPage = pageNumber % 2 === 1;
+  return {
+    left: isRightHandPage ? inside : MIN_OUTSIDE_MARGIN,
+    right: trim.width - (isRightHandPage ? MIN_OUTSIDE_MARGIN : inside),
+    bottom: MIN_OUTSIDE_MARGIN,
+    top: trim.height - MIN_OUTSIDE_MARGIN,
+  };
+}
+
+function isInside(text: Area, area: Area): boolean {
   return (
     text.left >= area.left - TOLERANCE && text.right <= area.right + TOLERANCE &&
     text.bottom >= area.bottom - TOLERANCE && text.top <= area.top + TOLERANCE

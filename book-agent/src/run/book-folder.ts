@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
@@ -14,6 +14,19 @@ const savedSettingsSchema = z.preprocess(
 );
 const checksSchema = z.strictObject({ interior: z.array(checkSchema), cover: z.array(checkSchema) });
 export type BookChecks = z.infer<typeof checksSchema>;
+
+/** One picture ordered from fal.ai. `unconfirmed` means the order was sent, but no answer came back. */
+const imageOrderSchema = z.strictObject({
+  number: z.int(),
+  endpoint: z.string(),
+  maxCostUsd: z.number(),
+  at: z.string(),
+  requestId: z.string().optional(),
+  state: z.enum(['unconfirmed', 'ordered', 'saved', 'refused']),
+});
+export type ImageOrder = z.infer<typeof imageOrderSchema>;
+
+const DRAWING_FILE = /^(\d+)\.png$/;
 
 /** Everything a build leaves behind. */
 export type FinishedBook = {
@@ -71,6 +84,34 @@ export class BookFolder {
   async readCalls(): Promise<CallRecord[]> {
     const lines = (await this.#readText('calls.jsonl')) ?? '';
     return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line) as CallRecord);
+  }
+
+  async readImageOrders(): Promise<ImageOrder[]> {
+    return (await this.#readJson('image-orders.json', z.array(imageOrderSchema))) ?? [];
+  }
+
+  saveImageOrders(orders: ImageOrder[]): Promise<void> {
+    return this.#writeJson('image-orders.json', orders);
+  }
+
+  /** The numbers of the drawings that are there, from 1. A person may add their own. */
+  async listDrawings(): Promise<Map<number, string>> {
+    const directory = join(this.path, 'drawings');
+    await mkdir(directory, { recursive: true });
+    const files = await readdir(directory);
+    return new Map(files.flatMap((file) => {
+      const number = DRAWING_FILE.exec(file)?.[1];
+      return number ? [[Number(number), join('drawings', file)] as const] : [];
+    }));
+  }
+
+  saveDrawing(number: number, png: Uint8Array): Promise<void> {
+    return this.write(join('drawings', `${String(number).padStart(2, '0')}.png`), png);
+  }
+
+  async readDrawings(count: number): Promise<Uint8Array[]> {
+    const files = await this.listDrawings();
+    return Promise.all(Array.from({ length: count }, (_, index) => readFile(join(this.path, files.get(index + 1)!))));
   }
 
   saveChecks(checks: BookChecks): Promise<void> {

@@ -1,6 +1,6 @@
 # Book agent
 
-Builds print-ready books for Amazon KDP from the command line. It makes word search, sudoku and maze books.
+Builds print-ready books for Amazon KDP from the command line. It makes word search, sudoku, maze and coloring books.
 
 ## Requirements
 
@@ -63,6 +63,23 @@ npm run pack-browser
 ```
 
 Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in `package.json` with every change. Run it in a Web Worker, because drawing a book takes a few seconds.
+
+## Coloring books
+
+```bash
+node src/cli.ts new farm --kind coloring --theme "farm animals" --audience kids --author "Your Name" --drawings 30 --detail simple
+node src/cli.ts build farm                 # plans the book, then says what the drawings may cost
+node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this total for the book
+```
+
+- **Nothing is paid without `--max-cost`.** Every order is written to `image-orders.json` before it is sent, and counts against the limit even if it fails. The costs are upper estimates, not the invoice.
+- **A crash does not cost twice.** The next build collects what was already ordered. Only an order that fal.ai never confirmed is sent again, and both then count against the limit.
+- **Your own drawings** work too: save them as `drawings/01.png`, `drawings/02.png` and so on in the book's folder.
+- **To replace a drawing**, delete its file and build again.
+- **Two image models.** GPT Image draws simple pages, Nano Banana draws the more detailed ones. They did best in a comparison of four models on ten scenes.
+- **Cleaning.** Every drawing becomes pure black on white, loses its dirt and uneven margins, and is enlarged to 600 dots per inch. The build reports drawings with cut edges, shading or large black areas.
+
+[kdp-coloring-book-maker](https://github.com/stickmancolorstudio/kdp-coloring-book-maker) gave the page order: one drawing per sheet with an empty back.
 
 ## Where the puzzles come from
 

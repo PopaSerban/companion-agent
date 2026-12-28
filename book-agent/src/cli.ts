@@ -7,23 +7,30 @@ import { bookSettingsSchema, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
 import { buildBook } from './build.ts';
 import { createAskClaude } from './claude.ts';
+import type { Spending } from './coloring/draw.ts';
+import { createFalImageModel, type ImageModel } from './coloring/image-model.ts';
 import { publishBook } from './library/publish.ts';
 import { BookFolder } from './run/book-folder.ts';
 
 const USAGE = `Usage:
   node src/cli.ts new <name> --theme "garden birds" --author "Your Name" [options]
-  node src/cli.ts build <name>
+  node src/cli.ts build <name> [--max-cost 3.00]
   node src/cli.ts publish <name>
+
+A coloring book needs drawings. "build" says what they may cost and pays for nothing until you give a limit
+in dollars with --max-cost. You can also put your own drawings in the book's folder.
 
 "publish" uploads a finished book for the web app. It needs the settings from .env.example.
 
 Options for "new":
-  --kind        word-search, sudoku or maze        (word-search)
+  --kind        word-search, sudoku, maze or coloring (word-search)
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
   --words       words per word search, 6 to 24     (18)
   --grid        letters per side, 10 to 20         (15)
   --difficulty  easy, medium or hard               (medium)
+  --drawings    drawings in a coloring book        (30)
+  --detail      simple, medium or detailed drawings (medium)
   --trim        6x9, 7x10, 8x10, 8.5x8.5 or 8.5x11 (8.5x11)
   --paper       white or cream                     (white)
   --seed        changes the puzzles and cover color (random)`;
@@ -35,6 +42,8 @@ const publishEnvironment = z.object({
   SUPABASE_SECRET_KEY: z.string().min(1),
   BOOK_OWNER_ID: z.uuid(),
 });
+
+const imageEnvironment = z.object({ FAL_KEY: z.string().min(1) });
 
 const environmentFile = fileURLToPath(new URL('../.env', import.meta.url));
 const booksRoot = fileURLToPath(new URL('../books', import.meta.url));
@@ -51,6 +60,9 @@ async function main(): Promise<void> {
       words: { type: 'string', default: '18' },
       grid: { type: 'string', default: '15' },
       difficulty: { type: 'string', default: 'medium' },
+      drawings: { type: 'string', default: '30' },
+      detail: { type: 'string', default: 'medium' },
+      'max-cost': { type: 'string' },
       trim: { type: 'string', default: '8.5x11' },
       paper: { type: 'string', default: 'white' },
       seed: { type: 'string' },
@@ -66,13 +78,14 @@ async function main(): Promise<void> {
   if (command === 'new') {
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
+      ...(values.kind === 'coloring'
+        ? { drawings: Number(values.drawings), detail: values.detail }
+        : { puzzles: Number(values.puzzles), difficulty: values.difficulty }),
       ...(values.kind === 'word-search' && { wordsPerPuzzle: Number(values.words), gridSize: Number(values.grid) }),
       slug,
       theme: values.theme,
       author: values.author,
       audience: values.audience,
-      puzzles: Number(values.puzzles),
-      difficulty: values.difficulty,
       trim: values.trim,
       paper: values.paper,
       // Books with the same seed would hold the same sudokus or mazes.
@@ -92,7 +105,7 @@ async function main(): Promise<void> {
   }
 
   const ask = createAskClaude((call) => folder.recordCall(call));
-  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log);
+  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, readSpending(values['max-cost']));
   if (failedChecks.length > 0) {
     console.error('The files are not ready for KDP:');
     for (const { name, detail } of failedChecks) console.error(`- ${name}: ${detail}`);
@@ -102,14 +115,28 @@ async function main(): Promise<void> {
   console.log(`Ready: ${pageCount} pages, all checks passed. See ${folder.path}/report.md`);
 }
 
+/** The model reads its key only when the first picture is ordered, so the key never reaches the Claude process. */
+function readSpending(maxCost: string | undefined): Spending | undefined {
+  if (maxCost === undefined) return undefined;
+  const maxCostUsd = z.coerce.number('Give --max-cost in dollars, such as 3.00.').positive().parse(maxCost);
+  let model: ImageModel | undefined;
+  const connect = () => (model ??= createFalImageModel(readEnvironment(imageEnvironment).FAL_KEY));
+  return {
+    maxCostUsd,
+    model: { submit: (request) => connect().submit(request), collect: (...order) => connect().collect(...order) },
+  };
+}
+
+function readEnvironment<T>(schema: z.ZodType<T>): T {
+  if (existsSync(environmentFile)) process.loadEnvFile(environmentFile);
+  const environment = schema.safeParse(process.env);
+  if (environment.success) return environment.data;
+  throw new Error(`Set these in book-agent/.env, as .env.example shows:\n${z.prettifyError(environment.error)}`);
+}
+
 async function publish(folder: BookFolder): Promise<void> {
   // Loaded only here, so that the secret key never reaches the Claude process.
-  if (existsSync(environmentFile)) process.loadEnvFile(environmentFile);
-  const environment = publishEnvironment.safeParse(process.env);
-  if (!environment.success) {
-    throw new Error(`Set these in book-agent/.env, as .env.example shows:\n${z.prettifyError(environment.error)}`);
-  }
-  const { SUPABASE_URL, SUPABASE_SECRET_KEY, BOOK_OWNER_ID } = environment.data;
+  const { SUPABASE_URL, SUPABASE_SECRET_KEY, BOOK_OWNER_ID } = readEnvironment(publishEnvironment);
   const database = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
   const { bookId, passed } = await publishBook(folder, database, BOOK_OWNER_ID, console.log);
   console.log(`Uploaded as book ${bookId}${passed ? '' : ', marked as failed because of its KDP checks'}`);

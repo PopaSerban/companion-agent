@@ -18,7 +18,7 @@ const settings: BookSettings = {
   wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '8.5x11', paper: 'white', seed: 1,
 };
 const plan = {
-  title: 'Garden Birds', subtitle: 'One small puzzle', puzzleThemes: [{ title: 'Birds', scope: 'Garden birds' }],
+  title: 'Garden Birds', subtitle: 'One small puzzle', drawings: [], puzzleThemes: [{ title: 'Birds', scope: 'Garden birds' }],
   backCoverText: 'One word search about the birds that visit gardens, with its solution.',
 };
 const call = {

@@ -31,6 +31,19 @@ export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
 export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
 export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
 
+export const DETAILS = ['simple', 'medium', 'detailed'] as const;
+export const coloringSettingsSchema = z.strictObject({
+  kind: z.literal('coloring'),
+  author: common.author,
+  /** Ten make the 24 pages that KDP needs at least. */
+  drawings: z.int().min(10).max(100),
+  detail: z.enum(DETAILS),
+  trim: common.trim,
+  paper: common.paper,
+  seed: common.seed,
+});
+export type ColoringSettings = z.infer<typeof coloringSettingsSchema>;
+
 export const slugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, digits and single hyphens.');
 const request = {
   slug: slugSchema,
@@ -41,8 +54,11 @@ const request = {
 /** What the person asks for. Saved as book.json in the book's folder. */
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
+  coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
+export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
+export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
 export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
 
 const title = z.string().trim().min(3).max(80);
@@ -60,20 +76,22 @@ export type TitleText = z.infer<typeof titleTextSchema>;
 export const coverTextSchema = z.strictObject(coverText).refine(fitsTitleLimit, titleLimit);
 export type CoverText = z.infer<typeof coverTextSchema>;
 
-/** The words on the cover and, for word searches, one theme per puzzle. */
+const puzzleThemes = z.array(
+  z.strictObject({ title: z.string().trim().min(2).max(32), scope: z.string().trim().min(5).max(200) }),
+);
+const drawings = z.array(
+  z.strictObject({ title: z.string().trim().min(2).max(60), scene: z.string().trim().min(20).max(700) }),
+);
+export const wordSearchPlanSchema = z.strictObject({ ...coverText, puzzleThemes }).refine(fitsTitleLimit, titleLimit);
+export const coloringPlanSchema = z.strictObject({ ...coverText, drawings }).refine(fitsTitleLimit, titleLimit);
+
+/** The words on the cover, one theme per word search and one scene per drawing. */
 export const bookPlanSchema = z
-  .strictObject({
-    ...coverText,
-    puzzleThemes: z.array(
-      z.strictObject({
-        title: z.string().trim().min(2).max(32),
-        scope: z.string().trim().min(5).max(200),
-      }),
-    ),
-  })
+  .strictObject({ ...coverText, puzzleThemes: puzzleThemes.default([]), drawings: drawings.default([]) })
   .refine(fitsTitleLimit, titleLimit);
 export type BookPlan = z.infer<typeof bookPlanSchema>;
 export type PuzzleTheme = BookPlan['puzzleThemes'][number];
+export type Drawing = BookPlan['drawings'][number];
 
 export const puzzleWordsSchema = z.array(z.strictObject({ title: z.string(), words: z.array(z.string()) }));
 export type PuzzleWords = z.infer<typeof puzzleWordsSchema>[number];
