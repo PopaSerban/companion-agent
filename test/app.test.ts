@@ -139,3 +139,22 @@ test('the credit check compares the balance', async () => {
   assert.equal(await checkCredits({ userId: 'ana', amount: 2 }), 2);
   await assert.rejects(checkCredits({ userId: 'ana', amount: 3 }), InsufficientCreditsError);
 });
+
+test('only the balance of an admin fills up by itself', async () => {
+  const { checkCredits, InsufficientCreditsError } = createRequire(import.meta.url)('../services/supabase/creditsService');
+  const grants = () => supabase.requests.filter(({ path }) => path === '/rest/v1/rpc/grant_credits').map(({ body }) => body.p_amount);
+  const usual = supabase.row;
+  try {
+    supabase.row = { role: 'admin', credits: { total: 105 } };
+    await checkCredits({ userId: 'ana', amount: 5 });
+    assert.deepEqual(grants(), [], 'still enough');
+    assert.equal(await checkCredits({ userId: 'ana', amount: 60 }), 560);
+    assert.deepEqual(grants(), [455]);
+
+    supabase.row = { role: 'pro', credits: { total: 1 } };
+    await assert.rejects(checkCredits({ userId: 'ana', amount: 60 }), InsufficientCreditsError);
+    assert.equal(grants().length, 1);
+  } finally {
+    supabase.row = usual;
+  }
+});
