@@ -26,7 +26,11 @@ import { SupabaseJobStore } from './jobs/jobStore.ts';
 import { Queue } from './jobs/queue.ts';
 import { jobRoutes } from './jobs/routes.ts';
 import { Worker } from './jobs/worker.ts';
-import { countPictures, legacyUserRoutes, rememberBatch, topUp } from './legacy.ts';
+import { countPictures, rememberBatch, topUp } from './legacy.ts';
+import { AmazonShop, type BookShop } from './research/bookShop.ts';
+import { openWithPuppeteer } from './research/browser.ts';
+import { researchHandlers } from './research/research.ts';
+import { researchRoutes } from './research/routes.ts';
 import { OpenAiTextModel, type TextModel } from './text/textModel.ts';
 import { wordRoutes } from './words/routes.ts';
 import { WORD_LIST, wordListHandler } from './words/wordList.ts';
@@ -41,12 +45,13 @@ const limitPerAddress = (minutes: number, limit: number) =>
   });
 
 /** Outside services that tests replace. */
-export type Services = { files: FileStorage; text: TextModel; images: ImageModel; stripe?: Stripe };
+export type Services = { files: FileStorage; text: TextModel; images: ImageModel; shop: BookShop; stripe?: Stripe };
 
 export const connectServices = ({ imageKit, openAi, falKey, stripe }: Config): Services => ({
   files: new ImageKitStorage(imageKit),
   text: new OpenAiTextModel(openAi),
   images: new FalImageModel(falKey),
+  shop: new AmazonShop(openWithPuppeteer),
   stripe: stripe && new Stripe(stripe.secretKey),
 });
 
@@ -54,7 +59,7 @@ const connectSupabase = ({ supabase }: Config) =>
   createClient(supabase.url, supabase.serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
 /** Does the slow work that the routes hand in. */
-export function createWorker(config: Config, logger: Logger, { files, text, images }: Services): Worker {
+export function createWorker(config: Config, logger: Logger, { files, text, images, shop }: Services): Worker {
   const onePicture = <Request>(recipe: PictureRecipe<Request>) => singlePictureHandler(recipe, images, files, countPictures, logger);
   const handlers = {
     [COLORING_PAGES]: coloringPagesHandler(text, images, files, rememberBatch, logger),
@@ -62,6 +67,7 @@ export function createWorker(config: Config, logger: Logger, { files, text, imag
     [BOOK_COVER]: onePicture(coverRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
     [WORD_LIST]: wordListHandler(text, countPictures, logger),
+    ...researchHandlers(text, shop, countPictures, logger),
   };
   return new Worker(new SupabaseJobStore(connectSupabase(config)), handlers, logger);
 }
@@ -97,8 +103,8 @@ export function createApp(config: Config, logger: Logger, { files, images, strip
   app.use(jobRoutes(queue));
   app.use(imageRoutes(queue, images));
   app.use(wordRoutes(queue));
+  app.use(researchRoutes(queue));
   app.use(billing ? billingRoutes(billing) : billingIsOff());
-  app.use(legacyUserRoutes());
 
   app.use(notFound);
   app.use(errorHandler);

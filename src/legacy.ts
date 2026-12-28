@@ -1,20 +1,8 @@
 import { createRequire } from 'node:module';
-import { Router, type RequestHandler } from 'express';
 import type { Batch } from './images/coloringPages.ts';
 
-// The JavaScript routes that are not rewritten yet. A rewritten feature leaves this file.
+// The old JavaScript that is still in use.
 const require = createRequire(import.meta.url);
-const load = require as (path: string) => RequestHandler;
-
-export function legacyUserRoutes(): Router {
-  return Router()
-    .use(
-      '/agent',
-      load('../routes/decideOnCategoriesRoute'),
-      load('../routes/getNicheDataRoute'),
-      load('../routes/suggestNicheAgentRoute'),
-    );
-}
 
 /** Fills up the balance of an admin. Throws when there are not enough credits. */
 export const topUp = (userId: string, amount: number): Promise<unknown> =>

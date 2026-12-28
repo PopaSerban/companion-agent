@@ -1,6 +1,6 @@
 # Companion Agent
 
-The backend of a set of tools for publishing books on Amazon KDP. It makes coloring pages, covers, A+ pictures and puzzle word lists, keeps each user's gallery, and sells credits.
+The backend of a set of tools for publishing books on Amazon KDP. It makes coloring pages, covers, A+ pictures and puzzle word lists, compares niches, keeps each user's gallery, and sells credits.
 
 ## Run it
 You need Node 22.18 or newer. It runs the TypeScript directly, so there is no build step.
@@ -35,12 +35,13 @@ src/
   jobs/        Queue for slow work
   text/        Questions to the text model
   words/       Word lists for puzzles
-  legacy.ts    The old JavaScript routes that are still in use
+  research/    Niche ideas and reports from public Amazon pages
+  legacy.ts    Connects the old JavaScript that is still in use
 test/          Tests, against stand-ins for the outside services
 supabase/      Database migrations
 book-agent/    Builds print-ready books from the command line
 ```
-`controllers/`, `routes/`, `services/`, `utils/`, `agents/` and `puppeteer/` hold the old JavaScript. It moves to `src/` step by step.
+`services/` holds the last old JavaScript. It moves to `src/` step by step.
 
 ## API
 Send `Authorization: Bearer <Supabase access token>` with every request, except for sign-up, login and password reset.
@@ -53,9 +54,14 @@ Send `Authorization: Bearer <Supabase access token>` with every request, except 
 | `/api/images/generate-batch`, `/api/edit-image-pro`, `/api/generate-fal-book-cover`, `/api/generate-a-plus-content` | Pictures |
 | `/api/generate-word-search-puzzles` | Word lists |
 | `/api/jobs/:id` | State and result of a queued job |
-| `/agent/suggest-niche`, `/agent/get-niche-data`, `/agent/decide-on-categories` | Niche ideas |
+| `/api/research/ideas`, `/api/research/niche`, `/api/research/suggestion` | Niche ideas, a report on one niche, the best of eight ideas |
 | `/billing/create-subscription`, `create-credit-pack`, `portal` | Payments |
 
 Errors always look like `{ "error": "text for people", "code": "text_for_programs", "requestId": "..." }`. The same ID is in the server's log.
 
 Queued work waits for the result by default. Send `Prefer: respond-async` to get the job at once, and ask `/api/jobs/:id` later. With an `Idempotency-Key` header, a repeated request does not cost credits twice.
+
+## Amazon pages
+Niche research opens public search and book pages of Amazon with Puppeteer: one page every 4 seconds for the whole server, each page at most once a day. It does not hide that it is an automated browser. When Amazon shows a captcha or refuses, all research stops for an hour and the credits go back.
+
+Amazon's terms do not allow automated reading, so treat this as a tool for small volumes. For many users, put a paid data service behind the `BookShop` interface in `src/research/bookShop.ts`.
