@@ -23,3 +23,5 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
 4. Read `books/<name>/report.md`. Tell the person whether every check passed, where `interior.pdf` and `cover.pdf` are, and what to declare to KDP about AI.
 
 If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json` or `plan.json` and build again. Never edit the PDFs.
+
+To show a finished book in the web app, run `node src/cli.ts publish <name>`. Do this only when the person asks for it. It needs `book-agent/.env`, which the person fills in. Never read or print that file.

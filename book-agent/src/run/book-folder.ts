@@ -1,10 +1,25 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   bookPlanSchema, bookSettingsSchema, puzzleWordsSchema, type BookPlan, type BookSettings, type PuzzleWords,
 } from '../book.ts';
 import type { CallRecord } from '../claude.ts';
+import { checkSchema } from '../preflight/check.ts';
+
+const checksSchema = z.strictObject({ interior: z.array(checkSchema), cover: z.array(checkSchema) });
+export type BookChecks = z.infer<typeof checksSchema>;
+
+/** Everything a build leaves behind. */
+export type FinishedBook = {
+  settings: BookSettings;
+  plan: BookPlan;
+  checks: BookChecks;
+  calls: CallRecord[];
+  interior: Uint8Array;
+  cover: Uint8Array;
+  report: Uint8Array;
+};
 
 /** One book on disk. Finished steps are files, so a second build skips them. */
 export class BookFolder {
@@ -53,6 +68,22 @@ export class BookFolder {
     return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line) as CallRecord);
   }
 
+  saveChecks(checks: BookChecks): Promise<void> {
+    return this.#writeJson('checks.json', checks);
+  }
+
+  async readFinished(): Promise<FinishedBook> {
+    const settings = await this.readSettings();
+    const [plan, checks] = [await this.readPlan(), await this.#readJson('checks.json', checksSchema)];
+    // A build writes the report last, so without it the other files may be old or missing.
+    const report = await this.#readBytes('report.md');
+    const [interior, cover] = [await this.#readBytes('interior.pdf'), await this.#readBytes('cover.pdf')];
+    if (!plan || !checks || !report || !interior || !cover) {
+      throw new Error(`The book in ${this.path} is not finished. Run "build" first.`);
+    }
+    return { settings, plan, checks, calls: await this.readCalls(), interior, cover, report };
+  }
+
   /** Writes next to the target first, so an interrupted run never leaves half a file. */
   async write(name: string, content: string | Uint8Array): Promise<void> {
     const target = join(this.path, name);
@@ -71,8 +102,12 @@ export class BookFolder {
   }
 
   async #readText(name: string): Promise<string | undefined> {
+    return (await this.#readBytes(name))?.toString('utf8');
+  }
+
+  async #readBytes(name: string): Promise<Buffer | undefined> {
     try {
-      return await readFile(join(this.path, name), 'utf8');
+      return await readFile(join(this.path, name));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;

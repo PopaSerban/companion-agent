@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { BookPlan, BookSettings } from '../book.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_OUTSIDE_MARGIN, minInsideMargin,
@@ -6,7 +7,14 @@ import {
 import type { PdfFile, PlacedText } from './read-pdf.ts';
 
 /** One KDP rule and what was measured. A failed check says what to do, and where if it concerns pages. */
-export type Check = { name: string; passed: boolean; detail: string; pages?: number[]; fix?: string };
+export const checkSchema = z.strictObject({
+  name: z.string(),
+  passed: z.boolean(),
+  detail: z.string(),
+  pages: z.array(z.int()).optional(),
+  fix: z.string().optional(),
+});
+export type Check = z.infer<typeof checkSchema>;
 type Area = { left: number; right: number; bottom: number; top: number };
 
 /** About a tenth of a point, to absorb rounding in the PDF. */

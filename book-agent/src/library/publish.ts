@@ -1,0 +1,156 @@
+import { createHash } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { drawPreviews } from '../pdf/preview.ts';
+import type { Check } from '../preflight/check.ts';
+import type { BookFolder, FinishedBook } from '../run/book-folder.ts';
+
+const BUCKET = 'books';
+const COVER_WIDTH = 800;
+const PAGE_WIDTH = 600;
+/** A run still open after this long belongs to a program that crashed. */
+const ABANDONED_AFTER_MS = 60 * 60 * 1000;
+
+type Asset = {
+  kind: 'interior_pdf' | 'cover_pdf' | 'cover_preview' | 'page_preview' | 'preflight_report';
+  file: string;
+  type: string;
+  bytes: Uint8Array;
+  page_number?: number;
+  width_px?: number;
+  height_px?: number;
+  check_result?: Check[];
+};
+type Ids = { owner_id: string; book_id: string; run_id: string };
+
+/** Uploads a built book, so that its owner sees it in the web app. */
+export async function publishBook(
+  folder: BookFolder,
+  database: SupabaseClient,
+  ownerId: string,
+  log: (line: string) => void,
+): Promise<{ bookId: string; passed: boolean }> {
+  const book = await folder.readFinished();
+  const bookId = await saveBook(database, ownerId, book);
+  const runId = await startRun(database, ownerId, bookId);
+  const ids = { owner_id: ownerId, book_id: bookId, run_id: runId };
+
+  try {
+    const rows = [];
+    let pageCount = 0;
+    for await (const asset of assetsOf(book)) {
+      rows.push(await upload(database, ids, asset));
+      if (asset.kind === 'page_preview') pageCount++;
+    }
+    log(`Uploaded ${rows.length} files`);
+    // Added together at the end, so the web app never shows half a book.
+    succeed(await database.from('book_assets').insert(rows));
+    await saveNewCalls(database, ids, book);
+
+    const passed = [...book.checks.interior, ...book.checks.cover].every((check) => check.passed);
+    await finishRun(database, runId, { status: 'succeeded' });
+    succeed(await database.from('books').update({ status: passed ? 'ready' : 'failed', page_count: pageCount }).eq('id', bookId));
+    return { bookId, passed };
+  } catch (error) {
+    // Keeps the first error, even if the database cannot be reached either.
+    const message = error instanceof Error ? error.message : String(error);
+    await finishRun(database, runId, { status: 'failed', error: message }).catch(() => {});
+    await database.from('books').update({ status: 'failed' }).eq('id', bookId);
+    throw error;
+  }
+}
+
+async function saveBook(database: SupabaseClient, ownerId: string, { settings, plan }: FinishedBook): Promise<string> {
+  const row = {
+    owner_id: ownerId,
+    slug: settings.slug,
+    type: 'word_search',
+    title: plan.title,
+    subtitle: plan.subtitle,
+    trim_size: settings.trim,
+    paper: settings.paper,
+    status: 'building',
+    ai_disclosure: { text: true, images: false, translations: false },
+  };
+  const { id } = succeed(await database.from('books').upsert(row, { onConflict: 'owner_id,slug' }).select('id').single());
+  return id;
+}
+
+async function startRun(database: SupabaseClient, ownerId: string, bookId: string): Promise<string> {
+  const now = Date.now();
+  succeed(
+    await database
+      .from('book_runs')
+      .update({ status: 'failed', error: 'Stopped before it finished.', finished_at: new Date(now).toISOString() })
+      .eq('book_id', bookId)
+      .eq('status', 'running')
+      .lt('started_at', new Date(now - ABANDONED_AFTER_MS).toISOString()),
+  );
+  const run = { book_id: bookId, owner_id: ownerId, current_step: 'upload' };
+  const result = await database.from('book_runs').insert(run).select('id').single();
+  if (result.error?.code === '23505') throw new Error('This book is already being uploaded. Try again when that is done.');
+  return succeed(result).id;
+}
+
+async function finishRun(
+  database: SupabaseClient,
+  runId: string,
+  outcome: { status: 'succeeded' } | { status: 'failed'; error: string },
+): Promise<void> {
+  const row = { ...outcome, current_step: null, finished_at: new Date().toISOString() };
+  succeed(await database.from('book_runs').update(row).eq('id', runId));
+}
+
+async function* assetsOf({ interior, cover, report, checks }: FinishedBook): AsyncGenerator<Asset> {
+  yield { kind: 'interior_pdf', file: 'interior.pdf', type: 'application/pdf', bytes: interior, check_result: checks.interior };
+  yield { kind: 'cover_pdf', file: 'cover.pdf', type: 'application/pdf', bytes: cover, check_result: checks.cover };
+  yield { kind: 'preflight_report', file: 'report.md', type: 'text/markdown', bytes: report };
+  for await (const { png, width, height } of drawPreviews(cover, COVER_WIDTH)) {
+    yield { kind: 'cover_preview', file: 'cover.png', type: 'image/png', bytes: png, width_px: width, height_px: height };
+  }
+  for await (const { pageNumber, png, width, height } of drawPreviews(interior, PAGE_WIDTH)) {
+    const file = `page-${String(pageNumber).padStart(3, '0')}.png`;
+    yield { kind: 'page_preview', file, type: 'image/png', bytes: png, page_number: pageNumber, width_px: width, height_px: height };
+  }
+}
+
+async function upload(database: SupabaseClient, ids: Ids, { file, type, bytes, ...details }: Asset) {
+  const path = `${ids.owner_id}/${ids.book_id}/${ids.run_id}/${file}`;
+  succeed(await database.storage.from(BUCKET).upload(path, bytes, { contentType: type }));
+  return {
+    ...ids,
+    // Every row needs the same columns when they are inserted together.
+    page_number: null,
+    width_px: null,
+    height_px: null,
+    check_result: null,
+    ...details,
+    storage_path: path,
+    mime_type: type,
+    byte_size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  };
+}
+
+/** The folder keeps every call ever made, so calls from an earlier upload are skipped. */
+async function saveNewCalls(database: SupabaseClient, ids: Ids, { calls }: FinishedBook): Promise<void> {
+  const saved = succeed(await database.from('model_calls').select('created_at').eq('book_id', ids.book_id));
+  const savedTimes = new Set(saved.map(({ created_at }) => Date.parse(created_at)));
+  const rows = calls
+    .filter(({ at }) => !savedTimes.has(Date.parse(at)))
+    .map((call) => ({
+      ...ids,
+      role: call.role,
+      model: call.model,
+      prompt_version: call.promptVersion,
+      input_tokens: call.inputTokens,
+      output_tokens: call.outputTokens,
+      cost_usd: call.costUsd,
+      created_at: call.at,
+    }));
+  if (rows.length > 0) succeed(await database.from('model_calls').insert(rows));
+}
+
+function succeed<T>({ data, error }: { data: T; error: { message: string } | null }): NonNullable<T> {
+  if (error) throw new Error(error.message);
+  return data as NonNullable<T>;
+}
