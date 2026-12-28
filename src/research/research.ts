@@ -1,9 +1,10 @@
 import type { Logger } from 'pino';
 import { z } from 'zod';
+import { HttpError } from '../http/errors.ts';
 import type { Job } from '../jobs/jobStore.ts';
 import type { Handler } from '../jobs/worker.ts';
 import type { TextModel } from '../text/textModel.ts';
-import type { FoundBook } from './amazonPages.ts';
+import type { FoundBook, SearchPage } from './amazonPages.ts';
 import type { BookShop } from './bookShop.ts';
 import { median, researchNiche, type NicheReport } from './nicheReport.ts';
 
@@ -57,12 +58,22 @@ const better = (a: NicheReport, b: NicheReport) =>
 /** The kinds of work that open pages of Amazon. */
 export const AMAZON_WORK = [NICHE_REPORT, NICHE_SUGGESTION];
 
+const MOST_UNREADABLE = 2;
+
 /** Compares eight ideas by one search page each, and reads the books of the best two. */
 export async function suggestNiche(text: TextModel, shop: BookShop, request: IdeasRequest, signal: AbortSignal): Promise<Suggestion> {
   // The ideas cost money, so look first whether Amazon answers.
   shop.mustBeOpen();
-  const looked = [];
-  for (const niche of await findIdeas(text, request, 8, signal)) looked.push({ niche, ...(await shop.search(niche, signal)) });
+  const looked: ({ niche: string } & SearchPage)[] = [];
+  let unreadable = 0;
+  for (const niche of await findIdeas(text, request, 8, signal)) {
+    try {
+      looked.push({ niche, ...(await shop.search(niche, signal)) });
+    } catch (error) {
+      // One odd page costs one idea. More of them mean that something is wrong.
+      if (!(error instanceof HttpError && error.code === 'amazon_unreadable') || ++unreadable > MOST_UNREADABLE) throw error;
+    }
+  }
   looked.sort((a, b) => withinReach(b.books) - withinReach(a.books));
 
   const reports: NicheReport[] = [];
