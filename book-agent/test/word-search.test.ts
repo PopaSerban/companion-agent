@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createWordSearch, findOccurrences, type Difficulty } from '../src/puzzles/word-search.ts';
+import { BLOCKED_IN_GRID } from '../src/words/blocked.ts';
+import { readsEitherWay, toLetters } from '../src/words/letters.ts';
+
+const words = [
+  'Robin', 'Blackbird', 'Goldfinch', 'Wren', 'Nuthatch', 'Chaffinch', 'Starling', 'Siskin',
+  'Dunnock', 'Bullfinch', 'Swallow', 'Magpie', 'Jackdaw', 'Woodpecker', 'Blue tit', 'Greenfinch',
+];
+
+for (const difficulty of ['easy', 'medium', 'hard'] satisfies Difficulty[]) {
+  test(`${difficulty}: every word is in the grid once, where the answer key says`, () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const { rows, placements } = createWordSearch({ words, size: 15, difficulty, seed });
+      assert.equal(rows.length, 15);
+      assert.ok(rows.every((row) => /^[A-Z]{15}$/.test(row)));
+
+      placements.forEach(({ word, start, end }, index) => {
+        assert.equal(word, words[index]);
+        const occurrences = findOccurrences(rows, toLetters(word));
+        assert.equal(occurrences.length, 1, `${word} with seed ${seed}`);
+        const cells = occurrences[0]!;
+        assert.deepEqual([cells.at(0), cells.at(-1)], [start, end]);
+      });
+
+      const wordLetters = words.map(toLetters);
+      const accidental = BLOCKED_IN_GRID.filter(
+        (blocked) => findOccurrences(rows, blocked).length > 0 && !wordLetters.some((word) => readsEitherWay(word, blocked)),
+      );
+      assert.deepEqual(accidental, []);
+    }
+  });
+}
+
+test('the same seed gives the same puzzle', () => {
+  const options = { words, size: 15, difficulty: 'medium' as const, seed: 7 };
+  assert.deepEqual(createWordSearch(options), createWordSearch(options));
+});
+
+test('fails clearly when the words cannot fit', () => {
+  assert.throws(
+    () => createWordSearch({ words, size: 8, difficulty: 'easy', seed: 1 }),
+    /Use a larger grid or fewer words/,
+  );
+});
