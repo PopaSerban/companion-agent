@@ -1,33 +1,24 @@
 // controllers/user/userProfileController.js
 const { z } = require('zod');
-const { findUserById, findUserByEmail, updateUserById } = require('../../services/supabase/usersService');
+const { findUserById, updateUserById } = require('../../services/supabase/usersService');
+const { updateOwnAccount } = require('../../services/supabase/authClient');
+const { getBearerToken } = require('../../utils/bearerToken');
 const { sanitizeUser } = require('../../utils/sanitize');
-const supabase = require('../../services/supabase/supabaseClient');
 
-// Zod schema with passthrough to allow arbitrary additional properties
-const updateSchema = z
-  .object({
-    name: z.string().min(1).max(200).optional(),
-    surname: z.string().min(1).max(200).optional(),
-    dateOfBirth: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
-    email: z.string().email().optional(),
-  })
-  .passthrough(); // allow additional custom props at root level
+// Everything a user may change. Zod drops all other fields, such as credits and role.
+const updateSchema = z.object({
+  name: z.string().min(1).max(200).optional(),
+  surname: z.string().min(1).max(200).optional(),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  email: z.string().email().optional(),
+});
 
-const FORBIDDEN_KEYS = new Set([
-  '_id', 'id', 'password', 'passwordHash', 'role', 'createdAt', 'passwordChangedAt'
-]);
-
-function isKeyAllowed(key) {
-  if (!key || typeof key !== 'string') return false;
-  if (FORBIDDEN_KEYS.has(key)) return false;
-  // Prevent Mongo operator injection and path traversal
-  if (key.startsWith('$')) return false;
-  if (key.includes('.')) return false;
-  return true;
+// Supabase Auth holds the confirmed email, so its value wins over the stored copy.
+function toProfile(user, authUser) {
+  return { ...sanitizeUser(user), email: authUser.email };
 }
 
 async function getMe(req, res, next) {
@@ -39,7 +30,7 @@ async function getMe(req, res, next) {
     const user = await findUserById(userId);
     if (!user) return res.status(401).json({ error: 'User not found' });
 
-    return res.status(200).json(sanitizeUser(user));
+    return res.status(200).json(toProfile(user, req.user));
   } catch (err) {
     next(err);
   }
@@ -57,38 +48,25 @@ async function updateMe(req, res, next) {
       console.log('[userProfile.updateMe] zod_error', parsed.error.flatten());
       return res.status(400).json({ error: 'Invalid request', details: parsed.error.flatten() });
     }
-    const body = parsed.data;
+    const { email, dateOfBirth, ...names } = parsed.data;
 
-    const updatePayload = {};
-    for (const [key, value] of Object.entries(body)) {
-      if (isKeyAllowed(key) && typeof value !== 'undefined') {
-        updatePayload[key] = value;
+    if (email && email !== req.user.email) {
+      // Supabase Auth owns the address and may ask the user to confirm it first.
+      const { error } = await updateOwnAccount(getBearerToken(req), { email });
+      if (error) {
+        const message = error.code === 'email_exists' ? 'Email already in use' : `Failed to update email: ${error.message}`;
+        return res.status(error.code === 'email_exists' ? 409 : error.status).json({ error: message });
       }
     }
 
-    if (Object.keys(updatePayload).length === 0) {
-      const currentUser = await findUserById(userId);
-      return res.status(200).json({ success: true, user: sanitizeUser(currentUser) });
-    }
-
-    // If email is being changed, update it via Supabase Auth
-    if (updatePayload.email) {
-      const { data: authUser, error: authError } = await supabase.auth.updateUser({ email: updatePayload.email });
-      if (authError) {
-        if (authError.message.includes('unique constraint')) {
-          return res.status(409).json({ error: 'Email already in use' });
-        }
-        return res.status(500).json({ error: `Failed to update email: ${authError.message}` });
-      }
-    }
-
-    // Update the rest of the fields in the public.users table
-    const updatedUser = await updateUserById(userId, updatePayload);
+    const profile = { ...names, ...(dateOfBirth && { date_of_birth: dateOfBirth }) };
+    const hasProfileChanges = Object.keys(profile).length > 0;
+    const updatedUser = hasProfileChanges ? await updateUserById(userId, profile) : await findUserById(userId);
     if (!updatedUser) {
       return res.status(500).json({ error: 'Failed to update user profile' });
     }
 
-    const response = { success: true, user: sanitizeUser(updatedUser) };
+    const response = { success: true, user: toProfile(updatedUser, req.user) };
     return res.status(200).json(response);
 
   } catch (err) {

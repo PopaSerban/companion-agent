@@ -258,8 +258,7 @@ curl -X POST "http://localhost:3000/api/auth/logout" \
   "password": "ChooseAStrongPassword1!",
   "name": "New",
   "surname": "User",
-  "dateOfBirth": "1990-01-01",
-  "role": "basic"
+  "dateOfBirth": "1990-01-01"
 }
 ```
 - Example cURL:
@@ -271,8 +270,7 @@ curl -X POST "http://localhost:3000/api/auth/signup" \
     "password": "ChooseAStrongPassword1!",
     "name": "New",
     "surname": "User",
-    "dateOfBirth": "1990-01-01",
-    "role": "basic"
+    "dateOfBirth": "1990-01-01"
   }'
 ```
 
@@ -309,9 +307,8 @@ curl -X GET "http://localhost:3000/api/user/me" \
 ### PATCH /api/user/me
 - Purpose: Update the authenticated user's properties. Password and role cannot be changed here.
 - Notes:
-  - Supports changing `email` (rotates token and returns a new `token`).
-  - Accepts arbitrary top-level fields (e.g., `theme`, `city`), excluding forbidden keys: `_id`, `id`, `password`, `passwordHash`, `role`, `createdAt`, `passwordChangedAt`.
-  - Disallows keys starting with `$` or containing `.`.
+  - Accepts `name`, `surname`, `dateOfBirth` and `email`. All other fields are ignored.
+  - A new `email` takes effect once Supabase Auth accepts it, which can require the user to confirm it.
 - Headers:
   - Content-Type: application/json
   - Authorization: Bearer <token>
@@ -319,8 +316,7 @@ curl -X GET "http://localhost:3000/api/user/me" \
 ```json
 {
   "name": "Jane",
-  "theme": "light",
-  "timezone": "Europe/Bucharest"
+  "dateOfBirth": "1990-01-15"
 }
 ```
 - Body (email change):

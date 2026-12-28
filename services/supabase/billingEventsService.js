@@ -1,5 +1,5 @@
 // services/supabase/billingEventsService.js
-const supabase = require('./supabaseClient');
+const supabase = require('./supabaseAdmin');
 
 async function findBillingEventById(stripeEventId) {
   const { data, error } = await supabase

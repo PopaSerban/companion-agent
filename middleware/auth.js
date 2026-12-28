@@ -1,7 +1,8 @@
 // middleware/auth.js
 // Enforces JWT bearer auth using Supabase
 
-const supabase = require('../services/supabase/supabaseClient');
+const supabaseAdmin = require('../services/supabase/supabaseAdmin');
+const { getBearerToken } = require('../utils/bearerToken');
 
 module.exports = async function authMiddleware(req, res, next) {
   try {
@@ -19,13 +20,12 @@ module.exports = async function authMiddleware(req, res, next) {
     );
     if (isPublic) return next();
 
-    const authHeader = req.headers['authorization'] || req.headers['Authorization'];
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const token = getBearerToken(req);
+    if (!token) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
-    const token = authHeader.substring('Bearer '.length).trim();
 
-    const { data: { user }, error } = await supabase.auth.getUser(token);
+    const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
 
     if (error) {
       return res.status(401).json({ error: 'Unauthorized' });
