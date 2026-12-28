@@ -19,3 +19,11 @@ test('names the puzzle that cannot be made', async () => {
   const broken = lists.with(3, { title: 'Too long', words: ['Extraordinarily'] });
   await assert.rejects(makeInterior(settings, text, broken), (error) => error instanceof PuzzleError && error.puzzleIndex === 3);
 });
+
+test('reports each finished puzzle', async () => {
+  const { wordsPerPuzzle, gridSize, ...common } = settings;
+  const progress: number[][] = [];
+  const onProgress = (...step: number[]) => progress.push(step);
+  await makeInterior({ ...common, kind: 'maze' }, text, [], { onProgress });
+  assert.deepEqual([progress.length, progress[0], progress.at(-1)], [24, [1, 24], [24, 24]]);
+});
