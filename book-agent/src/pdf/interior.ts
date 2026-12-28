@@ -3,7 +3,7 @@ import type { PrintSettings, TitleText } from '../book.ts';
 import { forPuzzle } from '../puzzles/error.ts';
 import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, type Box } from './canvas.ts';
 import {
-  bookPageCount, headingHeight, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, SOLUTIONS_PER_PAGE,
+  bookPageCount, headingHeight, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout, SOLUTIONS_PER_PAGE,
 } from './layout.ts';
 import { drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
@@ -65,8 +65,7 @@ function drawSolutionsPage(layout: Layout, headings: readonly string[], pages: P
   const { bold } = layout.fonts;
   drawCentered(page, 'Solutions', area.x + area.width / 2, area.y + area.height - 20, { font: bold, size: 20 });
 
-  const cell = { width: area.width / 2, height: (area.height - 36) / 2 };
-  const side = Math.min(cell.width - 16, cell.height - 34);
+  const { cell, side } = solutionLayout(area);
   headings.forEach((heading, position) => {
     const centerX = area.x + cell.width * ((position % 2) + 0.5);
     const cellTop = area.y + cell.height * (2 - Math.floor(position / 2));

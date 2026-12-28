@@ -32,7 +32,8 @@ export function bookFacts(settings: BookSettings, pageCount: number, largePrint:
   const puzzles = { puzzles: settings.puzzles, difficulty: settings.difficulty, solutions: 'at the back', ...common };
   if (settings.kind !== 'word-search' && settings.kind !== 'crossword') return { ...puzzles, puzzles_on_a_page: settings.puzzlesPerPage ?? 1 };
   const grid = `${settings.kind === 'crossword' ? 'up to ' : ''}${settings.gridSize} x ${settings.gridSize}`;
-  return { words_per_puzzle: settings.wordsPerPuzzle, grid, ...puzzles };
+  const facts = { words_per_puzzle: settings.wordsPerPuzzle, grid, ...puzzles };
+  return settings.kind === 'word-search' && settings.shape ? { ...facts, grid_shape: settings.shape } : facts;
 }
 
 /** Names to look for in KDP's category list. KDP publishes no full list, so these are not exact paths. */

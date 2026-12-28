@@ -9,6 +9,7 @@ const COLORING_FRONT_PAGES = 4;
 export const SOLUTIONS_PER_PAGE = 4;
 export const PAGE_NUMBER_SPACE = 24;
 const HEADING_HEIGHT = 44;
+const SOLUTIONS_HEADING_HEIGHT = 36;
 const SMALL_HEADING_HEIGHT = 28;
 const GAP_BETWEEN_PUZZLES = 24;
 /** KDP lets a book be marked as large print from 16 pt. */
@@ -52,6 +53,12 @@ export function puzzleArea(settings: Pick<PrintSettings, 'trim'> & PuzzleCount):
   const { width, height } = printArea(pageMargins(settings.trim, bookPageCount(settings)));
   const [slot] = puzzleSlots({ x: 0, y: 0, width, height: height - PAGE_NUMBER_SPACE }, settings.puzzlesPerPage);
   return { width: slot!.width, height: slot!.height - headingHeight(settings.puzzlesPerPage) };
+}
+
+/** The four solutions of a page, two by two below its heading. */
+export function solutionLayout({ width, height }: Size): { cell: Size; side: number } {
+  const cell = { width: width / 2, height: (height - SOLUTIONS_HEADING_HEIGHT) / 2 };
+  return { cell, side: Math.min(cell.width - 16, cell.height - 34) };
 }
 
 /** Where the puzzles of one page go, in reading order: one below the other, or two by two. */

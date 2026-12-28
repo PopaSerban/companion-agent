@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_TITLE_LENGTH, PAPERS, TRIM_SIZES, type PaperName, type TrimName } from './kdp/rules.ts';
 import { DIFFICULTIES } from './puzzles/difficulty.ts';
+import { SHAPES } from './puzzles/shapes.ts';
 
 const trimNames = Object.keys(TRIM_SIZES) as [TrimName, ...TrimName[]];
 const paperNames = Object.keys(PAPERS) as [PaperName, ...PaperName[]];
@@ -17,6 +18,7 @@ const common = {
 };
 /** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
 const largePrint = z.boolean().optional();
+export const MIN_WORDS = 6;
 /** One puzzle fills the page. Two or four make a shorter book that costs less to print. */
 export const PUZZLES_PER_PAGE = [1, 2, 4] as const;
 const puzzlesPerPage = z.literal(PUZZLES_PER_PAGE).optional();
@@ -25,13 +27,15 @@ export const wordSearchSettingsSchema = z.strictObject({
   kind: z.literal('word-search'),
   ...common,
   largePrint,
-  wordsPerPuzzle: z.int().min(6).max(24),
+  wordsPerPuzzle: z.int().min(MIN_WORDS).max(24),
+  /** Letters per side. A shape is cut out of this square. */
   gridSize: z.int().min(10).max(20),
+  shape: z.enum(SHAPES).optional(),
 });
 export const crosswordSettingsSchema = z.strictObject({
   kind: z.literal('crossword'),
   ...common,
-  wordsPerPuzzle: z.int().min(6).max(24),
+  wordsPerPuzzle: z.int().min(MIN_WORDS).max(24),
   /** The most cells per side. */
   gridSize: z.int().min(10).max(20),
 });

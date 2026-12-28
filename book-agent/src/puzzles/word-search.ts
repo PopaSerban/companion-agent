@@ -1,13 +1,14 @@
 import { createRandom, pick, shuffle, type Random } from '../random.ts';
 import { BLOCKED_IN_GRID } from '../words/blocked.ts';
 import type { Difficulty } from './difficulty.ts';
+import { shapeCells, type Shape } from './shapes.ts';
 import { readsEitherWay, toLetters } from '../words/letters.ts';
 
 export type Cell = { row: number; column: number };
 export type Placement = { word: string; start: Cell; end: Cell };
 
 export type WordSearch = {
-  /** One string of letters per row. */
+  /** One string of letters per row, with a space for each cell outside the shape. */
   rows: string[];
   placements: Placement[];
 };
@@ -17,6 +18,8 @@ export type WordSearchOptions = {
   size: number;
   difficulty: Difficulty;
   seed: number;
+  /** Without one, the letters fill the whole square. */
+  shape?: Shape | undefined;
 };
 
 type Direction = { rowStep: number; columnStep: number };
@@ -36,6 +39,8 @@ const DIRECTIONS: Record<Difficulty, Direction[]> = {
 };
 
 const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+/** Stands for a cell outside the shape. */
+export const OUTSIDE = ' ';
 const MAX_LAYOUTS = 200;
 const MAX_FILL_REPAIRS = 200;
 
@@ -43,15 +48,15 @@ const MAX_FILL_REPAIRS = 200;
  * Builds a grid in which every word can be found in exactly one place and
  * the filler letters spell no blocked word.
  */
-export function createWordSearch({ words, size, difficulty, seed }: WordSearchOptions): WordSearch {
+export function createWordSearch({ words, size, difficulty, seed, shape }: WordSearchOptions): WordSearch {
   const random = createRandom(seed);
   for (let attempt = 0; attempt < MAX_LAYOUTS; attempt++) {
-    const layout = placeWords(words, size, DIRECTIONS[difficulty], random);
+    const layout = placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], random);
     const rows = layout && fillGrid(layout.grid, words, random);
     if (rows) return { rows, placements: layout.placements };
   }
   throw new Error(
-    `Could not place ${words.length} words in a ${size} × ${size} grid. Use a larger grid or fewer words.`,
+    `Could not place ${words.length} words in a ${size} × ${size} ${shape ?? 'grid'}. Use a larger grid or fewer words.`,
   );
 }
 
@@ -73,13 +78,18 @@ export function findOccurrences(rows: readonly string[], letters: string): Cell[
   return [...occurrences.values()];
 }
 
+/** Cells outside the shape hold a space, which no word can cross. */
+function emptyGrid(size: number, shape?: Shape): Grid {
+  if (!shape) return Array.from({ length: size }, () => Array(size).fill(undefined));
+  return shapeCells(shape, size).map((cells) => cells.map((inside) => (inside ? undefined : OUTSIDE)));
+}
+
 function placeWords(
   words: readonly string[],
-  size: number,
+  grid: Grid,
   directions: readonly Direction[],
   random: Random,
 ): { grid: Grid; placements: Placement[] } | undefined {
-  const grid: Grid = Array.from({ length: size }, () => Array(size).fill(undefined));
   const placements = new Map<string, Placement>();
   const longestFirst = [...words].sort((a, b) => toLetters(b).length - toLetters(a).length);
 

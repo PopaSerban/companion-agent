@@ -1,3 +1,4 @@
+import { longestWordThatFits, type Shape } from '../puzzles/shapes.ts';
 import { isBlocked } from './blocked.ts';
 import { readsEitherWay, toLetters } from './letters.ts';
 
@@ -9,8 +10,9 @@ export type WordRules = {
 const MIN_LETTERS = 4;
 const MAX_LETTERS = 14;
 
-export function wordRules({ gridSize }: { gridSize: number }): WordRules {
-  return { minLetters: MIN_LETTERS, maxLetters: Math.min(MAX_LETTERS, gridSize) };
+export function wordRules({ gridSize, shape }: { gridSize: number; shape?: Shape | undefined }): WordRules {
+  const longest = shape ? longestWordThatFits(shape, gridSize) : gridSize;
+  return { minLetters: MIN_LETTERS, maxLetters: Math.min(MAX_LETTERS, longest) };
 }
 
 export type Rejection = { word: string; reason: string };
