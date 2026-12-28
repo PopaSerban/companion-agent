@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  createNumberSearch, createWordScramble, DIFFICULTIES, findGridProblems, findScrambleProblems, findSizeProblem, isLargePrint, makeCover, makeInterior,
+  createHangman, createMissingVowels, createNumberSearch, createWordScramble, DIFFICULTIES, findGridProblems, findHangmanProblems, findMissingVowelProblems, findScrambleProblems, findSizeProblem, isLargePrint, makeCover, makeInterior,
   selectNumbers, selectWords, wordRules, type PrintSettings,
 } from '../src/index.ts';
 import { toDigits } from '../src/words/letters.ts';
@@ -51,11 +51,41 @@ test('scrambles keep their letters, and the check finds the ones that do not', (
   assert.equal(rejected[0]!.reason, 'has the same letters as "Listen"');
 });
 
+test('missing vowels can be put back, and the check finds the ones that cannot', () => {
+  const [easy] = createMissingVowels({ words: ['Crème brûlée'], difficulty: 'easy' });
+  const [medium] = createMissingVowels({ words: ['Crème brûlée'], difficulty: 'medium' });
+  assert.equal(easy!.printed, 'CR_M_ BR_L__');
+  assert.deepEqual([medium!.printed, medium!.hint], ['CRM BRL', '+5']);
+  const task = (answer: string, printed: string, hint?: string) => ({ answer, printed, given: '', ...(hint && { hint }) });
+  assert.match(findMissingVowelProblems([task('SPOON', 'SP_N')]).join(), /wrong number of gaps/);
+  assert.match(findMissingVowelProblems([task('SPOON', 'SPT')]).join(), /does not fit/);
+  assert.match(findMissingVowelProblems([task('SPOON', 'SPN', '+3')]).join(), /has 2 vowels/);
+  assert.match(findMissingVowelProblems([task('SPOON', 'SPN'), task('SPIN', 'SPN')]).join(), /look the same/);
+  const { rejected } = selectWords(['Spoon', 'Spin', 'Rhythm', 'Oboe', 'Eau de vie'], wordRules({ kind: 'missing-vowels' }), { inPuzzle: [], inBook: new Set() });
+  assert.deepEqual(rejected.map(({ reason }) => reason), [
+    'looks like "Spoon" without vowels', 'has no vowels', 'has too few consonants', 'has a word with only vowels',
+  ]);
+});
+
+test('hangman shows a letter everywhere or nowhere, and never gives the word away', () => {
+  const printed = DIFFICULTIES.map((difficulty) => createHangman({ words: ['Tea kettle'], difficulty })[0]!.printed);
+  assert.deepEqual(printed, ['TE_ _ETT_E', 'T__ __TT__', '___ ______']);
+  const task = (answer: string, shown: string) => ({ answer, printed: shown, given: '' });
+  assert.match(findHangmanProblems([task('BUTTER', '__T___')]).join(), /hides it in another/);
+  assert.match(findHangmanProblems([task('BUTTER', 'BUTT_R')]).join(), /gives the answer away/);
+  const { rejected } = selectWords(['Teat', 'Butter'], wordRules({ kind: 'hangman' }), { inPuzzle: [], inBook: new Set() });
+  assert.deepEqual(rejected.map(({ word }) => word), ['Teat']);
+});
+
 test('pages and covers pass every check, and lists that would be too small are refused', async () => {
   const grid = { ...common, kind: 'number-search', wordsPerPuzzle: 18, gridSize: 15 } as const;
+  const hangman = { ...common, kind: 'hangman', wordsPerPuzzle: 4 } as const;
+  const vowels = { ...common, kind: 'missing-vowels', wordsPerPuzzle: 12 } as const;
   const scramble = { ...common, kind: 'word-scramble', wordsPerPuzzle: 12 } as const;
   for (const [settings, content] of [
     [grid, []], [{ ...grid, shape: 'heart', gridSize: 20, wordsPerPuzzle: 12 }, []], [scramble, lists], [{ ...scramble, trim: '6x9' }, lists],
+    [vowels, lists], [{ ...vowels, difficulty: 'medium', trim: '6x9' }, lists],
+    [hangman, lists.map((list) => ({ ...list, words: words.slice(0, 4) }))], [{ ...hangman, wordsPerPuzzle: 1, trim: '6x9' }, lists.map((list) => ({ ...list, words: ['Pancake'] }))],
     [{ ...scramble, wordsPerPuzzle: 24 }, lists.map((list) => ({ ...list, words: [...words, ...words.map((word) => `Big ${word}`.slice(0, 16)), ...words.map((word) => `${word.slice(0, 5)}zq`)] }))],
   ] as const) {
     const { checks, pageCount } = await makeInterior(settings, { title: 'My Puzzles' }, content);

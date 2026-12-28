@@ -37,6 +37,11 @@ export const numberSearchSettingsSchema = wordSearchSettingsSchema.extend({ kind
 export const wordScrambleSettingsSchema = z.strictObject({
   kind: z.literal('word-scramble'), ...common, largePrint, wordsPerPuzzle: z.int().min(MIN_WORDS).max(24),
 });
+export const missingVowelsSettingsSchema = wordScrambleSettingsSchema.extend({ kind: z.literal('missing-vowels') });
+/** Every page is a puzzle with one, two or four words to guess. */
+export const hangmanSettingsSchema = z.strictObject({
+  kind: z.literal('hangman'), ...common, largePrint, wordsPerPuzzle: z.literal([1, 2, 4]),
+});
 export const crosswordSettingsSchema = z.strictObject({
   kind: z.literal('crossword'),
   ...common,
@@ -56,12 +61,15 @@ export const connectDotsSettingsSchema = z.strictObject({ kind: z.literal('conne
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema, crosswordSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema, cryptogramSettingsSchema,
-  connectDotsSettingsSchema, numberSearchSettingsSchema, wordScrambleSettingsSchema,
+  connectDotsSettingsSchema, numberSearchSettingsSchema, wordScrambleSettingsSchema, missingVowelsSettingsSchema,
+  hangmanSettingsSchema,
 ]);
 export type PrintSettings = z.infer<typeof printSettingsSchema>;
 export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
 export type NumberSearchSettings = z.infer<typeof numberSearchSettingsSchema>;
 export type WordScrambleSettings = z.infer<typeof wordScrambleSettingsSchema>;
+export type MissingVowelsSettings = z.infer<typeof missingVowelsSettingsSchema>;
+export type HangmanSettings = z.infer<typeof hangmanSettingsSchema>;
 export type CrosswordSettings = z.infer<typeof crosswordSettingsSchema>;
 export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
 export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
@@ -92,13 +100,14 @@ const request = {
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
   wordSearchSettingsSchema.extend(request), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
   cryptogramSettingsSchema.extend(request), connectDotsSettingsSchema.extend(request),
-  numberSearchSettingsSchema.extend(request), wordScrambleSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
+  numberSearchSettingsSchema.extend(request), wordScrambleSettingsSchema.extend(request),
+  missingVowelsSettingsSchema.extend(request), hangmanSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
 export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
 /** Books for which Claude writes word lists. */
-export type WordListBook = Extract<BookSettings, { kind: 'word-search' | 'word-scramble' }>;
+export type WordListBook = Extract<BookSettings, { kind: 'word-search' | 'word-scramble' | 'missing-vowels' | 'hangman' }>;
 export type CryptogramBook = Extract<BookSettings, { kind: 'cryptogram' }>;
 export type CrosswordBook = Extract<BookSettings, { kind: 'crossword' }>;
 

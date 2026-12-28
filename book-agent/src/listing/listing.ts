@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WRONG_GUESSES } from '../puzzles/hangman.ts';
 import { DOT_LEVELS } from '../puzzles/dot-levels.ts';
 import type { BookSettings, TitleText } from '../book.ts';
 
@@ -35,7 +36,11 @@ export function bookFacts(settings: BookSettings, pageCount: number, largePrint:
     // Listings like to say "start at dot 1", and only known numbers are allowed.
     return { animals: 'all kinds, chosen at random, so promise no group of them', first_dot: 1, most_dots_in_a_picture: DOT_LEVELS[settings.difficulty].maxDots, ...puzzles };
   }
-  if (settings.kind === 'word-scramble') return { words_per_puzzle: settings.wordsPerPuzzle, ...puzzles };
+  if (settings.kind === 'hangman') {
+    const words = { words_on_a_page: settings.wordsPerPuzzle, words_in_the_book: settings.wordsPerPuzzle * settings.puzzles };
+    return { players: 2, wrong_guesses_allowed: WRONG_GUESSES, ...words, ...puzzles };
+  }
+  if (settings.kind === 'word-scramble' || settings.kind === 'missing-vowels') return { words_per_puzzle: settings.wordsPerPuzzle, ...puzzles };
   if (settings.kind !== 'word-search' && settings.kind !== 'number-search' && settings.kind !== 'crossword') {
     return { ...puzzles, puzzles_on_a_page: settings.puzzlesPerPage ?? 1 };
   }
@@ -51,6 +56,8 @@ export function categoryIdeas({ kind, audience }: Pick<BookSettings, 'kind' | 'a
     'word-search': ['Word Search', 'Word Games'],
     'number-search': ['Number Puzzles', 'Logic & Brain Teasers'],
     'word-scramble': ['Word Games', 'Anagrams & Word Scrambles'],
+    'missing-vowels': ['Word Games', 'Puzzles'],
+    hangman: ['Word Games', 'Activity Books'],
     crossword: ['Crossword Puzzles', 'Word Games'],
     'connect-dots': ['Dot to Dot', 'Activity Books'],
     cryptogram: ['Cryptograms', 'Word Games'],

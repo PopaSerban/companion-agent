@@ -1,7 +1,7 @@
 export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 export type PuzzleKind = 'word-search' | 'crossword' | 'sudoku' | 'maze' | 'cryptogram' | 'connect-dots'
-  | 'number-search' | 'word-scramble';
+  | 'number-search' | 'word-scramble' | 'missing-vowels' | 'hangman';
 
 /** What each difficulty means. The how-to page and the web app show the same words. */
 export const DIFFICULTY_TEXT: Record<PuzzleKind, Record<Difficulty, string>> = {
@@ -19,6 +19,16 @@ export const DIFFICULTY_TEXT: Record<PuzzleKind, Record<Difficulty, string>> = {
     easy: 'The first letter of every answer is given.',
     medium: 'The first letter of some answers is given.',
     hard: 'No letters are given.',
+  },
+  'missing-vowels': {
+    easy: 'Every missing vowel has its own gap.',
+    medium: 'There are no gaps, but a number tells you how many vowels are missing.',
+    hard: 'There are no gaps, so you find out yourself where the vowels go.',
+  },
+  hangman: {
+    easy: 'The first and the last letter are filled in, wherever they occur.',
+    medium: 'The first letter is filled in, wherever it occurs.',
+    hard: 'No letters are filled in.',
   },
   crossword: {
     easy: 'The first letter of every answer is given.',

@@ -36,12 +36,12 @@ whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
   --kind        word-search, crossword, sudoku, maze, cryptogram,
-                connect-dots, number-search, word-scramble
-                or coloring                        (word-search)
+                connect-dots, number-search, word-scramble,
+                missing-vowels, hangman or coloring (word-search)
   --author      another author name for this book
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
-  --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes and scrambles 12)
+  --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes, scrambles and missing vowels 12, hangman 1, 2 or 4)
   --grid        most letters per side, 10 to 20    (15, shapes 20)
   --shape       circle, heart, star, tree or diamond, for word and number searches (square)
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
@@ -113,13 +113,14 @@ async function main(): Promise<void> {
       throw new Error('--large-print is not for crossword, maze and coloring books.');
     }
     if (values.shape && !['word-search', 'number-search'].includes(values.kind)) throw new Error('--shape is for word and number searches.');
-    const defaultWords = values.shape || values.kind === 'word-scramble' ? 12 : values.kind === 'crossword' ? 16 : 18;
+    const wordsByKind: Record<string, number> = { crossword: 16, 'word-scramble': 12, 'missing-vowels': 12, hangman: 2 };
+    const defaultWords = values.shape ? 12 : wordsByKind[values.kind] ?? 18;
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
         ? { drawings: Number(values.drawings), detail: values.detail }
         : { puzzles: Number(values.puzzles), difficulty: values.difficulty }),
-      ...(['word-search', 'number-search', 'crossword', 'word-scramble'].includes(values.kind) && {
+      ...(['word-search', 'number-search', 'crossword', 'word-scramble', 'missing-vowels', 'hangman'].includes(values.kind) && {
         wordsPerPuzzle: Number(values.words ?? defaultWords),
       }),
       ...(['word-search', 'number-search', 'crossword'].includes(values.kind) && {

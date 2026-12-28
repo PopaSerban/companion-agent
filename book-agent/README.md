@@ -1,6 +1,6 @@
 # Book agent
 
-Builds print-ready books for Amazon KDP from the command line. It makes word search, crossword, sudoku, maze, cryptogram, connect-the-dots and coloring books.
+Builds print-ready books for Amazon KDP from the command line. It makes word search, crossword, sudoku, maze, cryptogram, connect-the-dots, number search, word scramble, missing vowels, hangman and coloring books.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ node src/cli.ts new garden-birds --theme "garden birds"
 node src/cli.ts build garden-birds
 ```
 
-For another kind of puzzle, add `--kind crossword`, `--kind sudoku`, `--kind maze`, `--kind cryptogram` or `--kind connect-dots`. Run `node src/cli.ts` to see every option.
+For another kind of puzzle, add `--kind crossword`, `--kind sudoku`, `--kind maze`, `--kind cryptogram`, `--kind connect-dots`, `--kind number-search`, `--kind word-scramble`, `--kind missing-vowels` or `--kind hangman`. Run `node src/cli.ts` to see every option.
 
 To put another name on one book, add `--author "Pen Name"` to `new`. To change a book you already have, run `node src/cli.ts author "Pen Name" --book garden-birds`. It makes the files again and keeps the words, the drawings and the puzzles. A book with a placeholder such as "Sample Author" fails its KDP checks.
 
@@ -28,15 +28,21 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Connect the dots.** `--kind connect-dots` hides a different animal on each page. There are 69 animals for easy books, 80 for medium and 84 for hard ones, so two books of the same difficulty share most of them. You cannot choose the animals, and the theme only sets the tone of the cover. Pick one that names no group, such as "friendly animals" and not "farm animals".
 
-**Large print.** `--large-print` refuses a word search or sudoku whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
+**Number search.** `--kind number-search` is a word search with digits. The agent makes the numbers up, so the theme only sets the tone of the cover.
+
+**Word scramble and missing vowels.** `--kind word-scramble` mixes the letters of each word, and `--kind missing-vowels` takes A, E, I, O and U out. Claude writes a themed list for each puzzle. Two words of one puzzle never share a solution, such as "listen" and "silent". A word that is not in the list may still fit, and the title of the puzzle settles which one is meant.
+
+**Hangman.** `--kind hangman` is a game for two: one player looks the word up at the back and the other one guesses. `--words` sets how many words are on a page: 1, 2 or 4.
+
+**Large print.** `--large-print` refuses a book whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
 
 Each book is a folder in `books/`:
 
 | File | Content |
 |---|---|
 | `book.json` | The settings from `new` |
-| `plan.json` | Title, subtitle, back cover text and, for word searches and crosswords, puzzle themes |
-| `words.json` | The words of each finished word search |
+| `plan.json` | Title, subtitle, back cover text and, for books made from words, puzzle themes |
+| `words.json` | The words of each finished word search, word scramble, missing vowels or hangman page |
 | `texts.json` | The hidden text and hint of each finished cryptogram |
 | `clues.json` | The answers and clues of each finished crossword, with a few spare ones |
 | `interior.pdf`, `cover.pdf` | The files to upload to KDP |
@@ -113,6 +119,8 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 ## Where the puzzles come from
 
 - **Word searches** come from our own engine, which proves that every word is in the grid exactly once. For a shape, one outline decides where letters may go and is also the printed border, so no letter can cross it. The idea of a mask comes from [word-search-generator](https://github.com/joshbduncan/word-search-generator).
+- **Number searches** use the word search engine with digits. A separate check reads every row, column and diagonal of the finished grid. We compared [Number-Search-Puzzle-Generator](https://github.com/SKR-35/Number-Search-Puzzle-Generator), which proves the same in Python.
+- **Word scrambles, missing vowels and hangman** come from our own small engines, each with a check that compares the printed letters with the answers. [word-scrambler](https://github.com/bebinhio/word-scrambler) prints scrambles through a browser and checks nothing. We found no open-source project that prints the other two.
 - **Cryptograms** come from our own engine. Every letter gets another one from a shuffled circle, so none stands for itself. A separate check reads the printed puzzle back against its solution. Open-source projects we compared, such as [cryptograms](https://github.com/crystalreef22/cryptograms), take their texts from quote websites or shift the alphabet, which one solved letter gives away.
 - **Connect-the-dots pictures** are traced from [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), whose MIT License allows them in products that are sold. The license is printed in the book. `scripts/trace-pictures.ts` traces them once into `pictures.json`. Our own code places the dots and the numbers, and a separate check measures the result: no number touches a line, a dot or another number, and the finished lines look like the animal. We compared [Connect-The-Dots-Generator](https://github.com/cuSTEMized/Connect-The-Dots-Generator), where a person moves the numbers by hand, and [dot-to-dot](https://github.com/ostenbom/dot-to-dot), which makes huge puzzles from photos.
 - **Crosswords** come from our own engine. It makes 30 layouts, or up to 600 when the words are hard to join, and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
