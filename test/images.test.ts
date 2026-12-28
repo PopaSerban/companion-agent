@@ -19,12 +19,13 @@ const supabase = new FakeSupabase();
 const logger = createLogger('silent');
 const servers: Server[] = [];
 let api: string;
+let topUpProblem = 'NoAdmin';
 
 before(async () => {
   const database = await listen(supabase.listener);
   const client = createClient(database.url, 'service', { auth: { persistSession: false } });
   const app = express();
-  const queue = new Queue(client, () => Promise.reject(new Error('no admin')));
+  const queue = new Queue(client, () => Promise.reject(Object.assign(new Error(), { name: topUpProblem })));
   app.use(logRequests(logger), express.json(), requireUser(client), imageRoutes(queue, new FakeImages()), errorHandler);
   const server = await listen(app);
   servers.push(database.server, server.server);
@@ -130,10 +131,12 @@ test('problems are told plainly', async () => {
   assert.equal((await order({}, { description: 'pets', count: 101, category: 0 })).status, 400);
 });
 
-async function edit(fields: Record<string, string>, type = 'image/png') {
+const pixel = () => sharp({ create: { width: 1, height: 1, channels: 3, background: '#fff' } }).png().toBuffer();
+
+async function edit(fields: Record<string, string>, type = 'image/png', picture?: Uint8Array<ArrayBuffer>) {
   const body = new FormData();
   for (const [name, value] of Object.entries({ prompt: 'make it night', ...fields })) body.append(name, value);
-  body.append('images', new Blob(['picture'], { type }), 'cat.png');
+  body.append('images', new Blob([picture ?? new Uint8Array(await pixel())], { type }), 'cat.png');
   const response = await fetch(`${api}/api/edit-image-pro`, { method: 'POST', body, headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
   return { status: response.status, body: (await response.json()) as any };
 }
@@ -149,7 +152,16 @@ test('an edit costs more in 4K, and a switched off web search stays off', async 
   assert.equal(sent.p_credits, 5);
   assert.equal(sent.p_request.enableWebSearch, false);
   assert.deepEqual(sent.p_request.imageUrls, ['https://fal.example.com/image/png']);
+});
+
+test('nothing is uploaded without credits or for a file that is no picture', async () => {
   assert.equal((await edit({}, 'text/html')).status, 400);
+  assert.equal((await edit({}, 'image/png', new Uint8Array([1, 2, 3]))).status, 400);
+  topUpProblem = 'InsufficientCreditsError';
+  const { status } = await edit({});
+  topUpProblem = 'NoAdmin';
+  assert.equal(status, 402);
+  assert.ok(!supabase.requests.some(({ path }) => path.endsWith('start_job')));
 });
 
 test('an edited picture lands in the gallery of its owner', async () => {

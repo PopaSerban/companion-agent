@@ -11,6 +11,8 @@ const VISIBLE = 'id, status, result, error';
 const CHECK_MS = 1_500;
 const isDone = ({ status }: JobView) => status === 'succeeded' || status === 'failed';
 
+const notEnough = (credits: number) => new HttpError(402, 'insufficient_credits', `You need ${credits} credits for this.`);
+
 /** Where routes hand in work and look up how it is going. */
 export class Queue {
   private readonly supabase: SupabaseClient;
@@ -20,6 +22,13 @@ export class Queue {
   constructor(supabase: SupabaseClient, topUp: (userId: string, credits: number) => Promise<unknown>) {
     this.supabase = supabase;
     this.topUp = topUp;
+  }
+
+  /** A first look, before work that costs something without a job. Only start decides. */
+  async checkCredits(ownerId: string, credits: number): Promise<void> {
+    await this.topUp(ownerId, credits).catch((error: unknown) => {
+      if ((error as Error).name === 'InsufficientCreditsError') throw notEnough(credits);
+    });
   }
 
   /** Reserves the credits and saves the job. The same key gives back the first job for free. */
@@ -33,7 +42,7 @@ export class Queue {
       p_credits: credits,
     });
     if (error?.message.includes('Insufficient credits')) {
-      throw new HttpError(402, 'insufficient_credits', `You need ${credits} credits for this.`);
+      throw notEnough(credits);
     }
     if (error) throw error;
     const { id, status, result, error: problem } = data as JobView;

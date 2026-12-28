@@ -6,7 +6,7 @@ import type { JobView, Queue } from '../jobs/queue.ts';
 import { COLORING_PAGES, ColoringPages, type ColoringPagesResult } from './coloringPages.ts';
 import { EditForm, IMAGE_EDIT, editCredits, type EditRequest, type EditResult } from './edits.ts';
 import type { ImageModel } from './imageModel.ts';
-import { readPictures } from './uploads.ts';
+import { checkPicture, readPictures } from './uploads.ts';
 
 const Key = z.string().trim().min(1).max(200).optional();
 const JobId = z.string().uuid();
@@ -81,10 +81,13 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
     const pictures = req.files as Express.Multer.File[];
     if (pictures.length === 0) throw new HttpError(400, 'no_picture', 'Add at least one picture.');
 
+    const { id: userId } = userOf(req);
+    const credits = editCredits(form);
+    await queue.checkCredits(userId, credits);
+    await Promise.all(pictures.map(({ buffer }) => checkPicture(buffer)));
     const imageUrls = await Promise.all(pictures.map(({ buffer, mimetype }) => model.lend(buffer, mimetype)));
     const request: EditRequest = { ...form, imageUrls };
-    const { id: userId } = userOf(req);
-    await answerWithJob(queue, req, res, { kind: IMAGE_EDIT, request, credits: editCredits(form) }, (job) => editAnswer(userId, request, job));
+    await answerWithJob(queue, req, res, { kind: IMAGE_EDIT, request, credits }, (job) => editAnswer(userId, request, job));
   });
 
   return router;
