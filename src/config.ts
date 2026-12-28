@@ -32,6 +32,7 @@ const EnvSchema = z.object({
   IMAGEKIT_PRIVATE_KEY: z.string().min(1),
   IMAGEKIT_URL_ENDPOINT: url,
   FRONTEND_URL: url.default('http://localhost:3001'),
+  FRONTEND_RESET_URL: url.default('http://localhost:3001/recoverPassword'),
   DISABLE_CORS: flag,
   // How many proxies stand in front of the server. Wrong values let clients fake their IP address.
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -46,6 +47,8 @@ export type Config = {
   trustedProxies: number;
   /** Where Stripe sends customers back to. */
   webApp: string;
+  /** The page where people choose a new password. */
+  resetPage: string;
   supabase: { url: string; anonKey: string; serviceRoleKey: string };
   openAi: { apiKey: string; model: string };
   falKey: string;
@@ -77,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     allowedOrigin: settings.DISABLE_CORS ? 'any' : new URL(settings.FRONTEND_URL).origin,
     trustedProxies: settings.TRUST_PROXY,
     webApp: settings.FRONTEND_URL.replace(/\/$/, ''),
+    resetPage: settings.FRONTEND_RESET_URL,
     supabase: {
       url: settings.SUPABASE_URL,
       anonKey: settings.SUPABASE_ANON_KEY,
