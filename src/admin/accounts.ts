@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-// The same list as models/User.js.
 export const ROLES = ['basic', 'pro', 'ultrapro', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 export type Account = { id: string; email: string; role: string | null; credits: { total?: number } | null };
