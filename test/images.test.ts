@@ -203,6 +203,11 @@ test('a transparent page gets white paper before the model sees it', async () =>
   assert.deepEqual([...(await sharp(data).raw().toBuffer()).subarray(0, 3)], [255, 255, 255]);
 });
 
+test('a small file that unpacks to a huge picture is refused', async () => {
+  const buffer = await sharp({ create: { width: 8000, height: 6000, channels: 4, background: '#0000' } }).png().toBuffer();
+  await assert.rejects(preparePicture({ buffer, mimetype: 'image/png' } as Express.Multer.File), { code: 'picture_too_large' });
+});
+
 test('a cover has the exact print size with bleed', async () => {
   const picture = await sharp({ create: { width: 480, height: 320, channels: 3, background: '#357' } }).png().toBuffer();
   const { width, height, density, format } = await sharp(await toPrintCover(picture, '6x9')).metadata();

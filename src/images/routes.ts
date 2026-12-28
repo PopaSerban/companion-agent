@@ -58,8 +58,13 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
   /** Lends the pictures of a form to the model, once the user can pay for the work. */
   async function lendPictures(req: Request, credits: number): Promise<string[]> {
     await queue.checkCredits(userOf(req).id, credits);
-    const pictures = await Promise.all((req.files as Express.Multer.File[]).map(preparePicture));
-    return Promise.all(pictures.map(({ data, type }) => model.lend(data, type)));
+    const links: string[] = [];
+    // One after the other, because an unpacked picture needs a lot of memory.
+    for (const file of req.files as Express.Multer.File[]) {
+      const { data, type } = await preparePicture(file);
+      links.push(await model.lend(data, type));
+    }
+    return links;
   }
 
   router.post(['/api/images/generate-batch', '/api/generate-batch-images'], async (req, res) => {

@@ -5,6 +5,8 @@ import { HttpError } from '../http/errors.ts';
 
 const MOST_FILES = 8;
 const MOST_MB = 15;
+/** A small file can unpack to gigabytes. Our largest cover has 18 million pixels. */
+const MOST_PIXELS = 40_000_000;
 const MOST_FIELDS = 12;
 const ALLOWED = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const wrongType = () => new HttpError(400, 'wrong_file_type', 'Use PNG, JPEG or WebP pictures.');
@@ -30,8 +32,12 @@ export const readPictures = (field: string): RequestHandler => (req, res, next) 
  * Our own coloring pages are transparent, and a model may see that as black, so they get white paper.
  */
 export async function preparePicture({ buffer, mimetype }: Express.Multer.File): Promise<{ data: Buffer; type: string }> {
-  const { format, hasAlpha } = await sharp(buffer).metadata().catch(() => ({ format: undefined, hasAlpha: false }));
+  // This reads only the header, so a huge picture is refused before it is unpacked.
+  const { format, hasAlpha, width = 0, height = 0 } = await sharp(buffer, { limitInputPixels: false })
+    .metadata()
+    .catch(() => ({ format: undefined, hasAlpha: false, width: 0, height: 0 }));
   if (!format || !ALLOWED.has(`image/${format}`)) throw wrongType();
+  if (width * height > MOST_PIXELS) throw new HttpError(400, 'picture_too_large', 'Use pictures of up to 40 megapixels.');
   if (!hasAlpha) return { data: buffer, type: mimetype };
-  return { data: await sharp(buffer).flatten({ background: 'white' }).png().toBuffer(), type: 'image/png' };
+  return { data: await sharp(buffer, { limitInputPixels: MOST_PIXELS }).flatten({ background: 'white' }).png().toBuffer(), type: 'image/png' };
 }
