@@ -14,10 +14,11 @@ import { galleryRoutes } from './gallery/routes.ts';
 import { errorHandler, notFound } from './http/errors.ts';
 import { logRequests } from './http/logging.ts';
 import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts';
-import { IMAGE_EDIT, imageEditHandler } from './images/edits.ts';
 import { FalImageModel, type ImageModel } from './images/imageModel.ts';
+import { A_PLUS_CONTENT, BOOK_COVER, IMAGE_EDIT, aPlusRecipe, coverRecipe, editRecipe } from './images/recipes.ts';
 import { imageRoutes } from './images/routes.ts';
 import { OpenAiSceneWriter, type SceneWriter } from './images/sceneWriter.ts';
+import { singlePictureHandler, type PictureRecipe } from './images/singlePicture.ts';
 import { SupabaseJobStore } from './jobs/jobStore.ts';
 import { Queue } from './jobs/queue.ts';
 import { Worker } from './jobs/worker.ts';
@@ -47,9 +48,12 @@ const connectSupabase = ({ supabase }: Config) =>
 
 /** Does the slow work that the routes hand in. */
 export function createWorker(config: Config, logger: Logger, { files, writer, images }: Services): Worker {
+  const onePicture = <Request>(recipe: PictureRecipe<Request>) => singlePictureHandler(recipe, images, files, countPictures, logger);
   const handlers = {
     [COLORING_PAGES]: coloringPagesHandler(writer, images, files, rememberBatch, logger),
-    [IMAGE_EDIT]: imageEditHandler(images, files, countPictures, logger),
+    [IMAGE_EDIT]: onePicture(editRecipe),
+    [BOOK_COVER]: onePicture(coverRecipe),
+    [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
   };
   return new Worker(new SupabaseJobStore(connectSupabase(config)), handlers, logger);
 }

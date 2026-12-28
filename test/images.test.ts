@@ -10,7 +10,10 @@ import { createLogger, logRequests } from '../src/http/logging.ts';
 import { ColoringPages, coloringPagesHandler, type Batch } from '../src/images/coloringPages.ts';
 import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
-import { imageEditHandler } from '../src/images/edits.ts';
+import type { APlusRequest } from '../src/images/aPlusContent.ts';
+import { CoverForm, toPrintCover } from '../src/images/covers.ts';
+import { aPlusRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
+import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
 import type { Job } from '../src/jobs/jobStore.ts';
 import { Queue } from '../src/jobs/queue.ts';
 import { FakeImages, FakeSupabase, FakeWriter, MemoryStorage, listen } from './support.ts';
@@ -164,12 +167,57 @@ test('nothing is uploaded without credits or for a file that is no picture', asy
   assert.ok(!supabase.requests.some(({ path }) => path.endsWith('start_job')));
 });
 
-test('an edited picture lands in the gallery of its owner', async () => {
+async function make<Request>(recipe: PictureRecipe<Request>, request: Request, reserved: number) {
   const storage = new MemoryStorage();
   const images = new FakeImages();
-  const editing = { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, imageUrls: ['https://fal.example.com/a'] };
-  const { creditsUsed } = await imageEditHandler(images, storage, async () => {}, logger)({ ...job, request: editing }, signal);
-  assert.equal(creditsUsed, 3);
-  assert.deepEqual([...storage.files.values()].map(({ filePath }) => filePath), ['/u_ana/edited.webp']);
-  assert.deepEqual(images.orders[0]!.input.image_urls, editing.imageUrls);
+  const handler = singlePictureHandler(recipe, images, storage, async () => {}, logger);
+  const { creditsUsed } = await handler({ ...job, request: request as object, credits_reserved: reserved }, signal);
+  return { creditsUsed, order: images.orders[0]!, path: [...storage.files.values()][0]!.filePath };
+}
+
+test('an edited picture lands in the gallery of its owner', async () => {
+  const imageUrls = ['https://fal.example.com/a'];
+  const edited = await make(editRecipe, { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, imageUrls }, 3);
+  assert.deepEqual([edited.creditsUsed, edited.path], [3, '/u_ana/edited.webp']);
+  assert.deepEqual(edited.order.input.image_urls, imageUrls);
+});
+
+const coverFields = { title: 'Cozy "Cats"', author: 'Ana Pop', niche: 'cats', coverDescription: '', coverDimension: '8.5x11', frontObjects: '["a cat, asleep","a lamp"]', backObjects: '[]', folderName: 'My Cats' };
+
+test('a cover form becomes one order with the words and things of the book', async () => {
+  const form = CoverForm.parse(coverFields);
+  const cover = await make(coverRecipe, { ...form, imageUrls: [] }, 5);
+  assert.deepEqual([cover.creditsUsed, cover.path], [5, '/u_ana/my_cats/cover_8.5x11.jpg']);
+  assert.equal(cover.order.endpoint, 'google/nano-banana-3');
+  assert.match(String(cover.order.input.prompt), /shows a cat, asleep, a lamp\./);
+  assert.doesNotMatch(String(cover.order.input.prompt), /undefined|false|Design:/);
+
+  const styled = await make(coverRecipe, { ...form, imageUrls: ['https://fal.example.com/a'] }, 5);
+  assert.equal(styled.order.endpoint, 'google/nano-banana-3/edit');
+  assert.equal(CoverForm.safeParse({ ...coverFields, frontObjects: '[broken' }).success, false);
+});
+
+test('a cover has the exact print size with bleed', async () => {
+  const picture = await sharp({ create: { width: 480, height: 320, channels: 3, background: '#357' } }).png().toBuffer();
+  const { width, height, density, format } = await sharp(await toPrintCover(picture, '6x9')).metadata();
+  assert.deepEqual([width, height, density, format], [3691, 2775, 300, 'jpeg']);
+});
+
+test('the web app gets the links of covers and A+ content', async () => {
+  const file = { fileId: 'f', url: 'https://images.example.com/x.jpg', thumbnailUrl: '' };
+  starting([200, { id: 'job', status: 'succeeded', result: { fileName: 'x.jpg', file }, error: null }]);
+  const headers = { Authorization: `Bearer ${supabase.tokens.ana}` };
+
+  const body = new FormData();
+  for (const [name, value] of Object.entries(coverFields)) body.append(name, value);
+  const cover = await fetch(`${api}/api/generate-fal-book-cover`, { method: 'POST', body, headers });
+  assert.deepEqual(((await cover.json()) as any).imageKitUrls, [file.url]);
+
+  const aPlus = await fetch(`${api}/api/generate-a-plus-content`, {
+    method: 'POST',
+    body: JSON.stringify({ productDescription: 'a cat book', niche: 'cat lovers', folderName: '' }),
+    headers: { ...headers, 'Content-Type': 'application/json' },
+  });
+  assert.equal(((await aPlus.json()) as any).imageKit.url, file.url);
+  assert.equal((await make(aPlusRecipe, { productDescription: 'a cat book', niche: 'cat lovers' } as APlusRequest, 1)).path, '/u_ana/a_plus_content.png');
 });
