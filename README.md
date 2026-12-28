@@ -33,6 +33,8 @@ src/
   gallery/     Files and folders on ImageKit
   images/      Pictures from fal.ai
   jobs/        Queue for slow work
+  text/        Questions to the text model
+  words/       Word lists for puzzles
   legacy.ts    The old JavaScript routes that are still in use
 test/          Tests, against stand-ins for the outside services
 supabase/      Database migrations

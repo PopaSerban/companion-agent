@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
 import type { ImageModel, ImageOrder } from '../src/images/imageModel.ts';
-import type { SceneWriter } from '../src/images/sceneWriter.ts';
+import type { Question, TextModel } from '../src/text/textModel.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const KEY_ID = 'test-key';
@@ -122,11 +122,18 @@ export class MemoryStorage implements FileStorage {
   }
 }
 
-export class FakeWriter implements SceneWriter {
-  scenes = ['a cat', 'a broken dog', 'a bird'];
+/** Gives the prepared answers one after the other, then repeats the last one. */
+export class FakeText implements TextModel {
+  inputs: string[] = [];
+  private readonly answers: object[];
 
-  async write() {
-    return this.scenes;
+  constructor(...answers: object[]) {
+    this.answers = answers;
+  }
+
+  async ask<T>({ input, answer }: Question<T>) {
+    this.inputs.push(input);
+    return answer.parse(this.answers[Math.min(this.inputs.length, this.answers.length) - 1]);
   }
 }
 

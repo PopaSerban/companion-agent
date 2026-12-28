@@ -9,10 +9,6 @@ const load = require as (path: string) => RequestHandler;
 export function legacyUserRoutes(): Router {
   return Router()
     .use(
-      '/api',
-      load('../routes/generateWordSearchPuzzlesRoute'),
-    )
-    .use(
       '/agent',
       load('../routes/decideOnCategoriesRoute'),
       load('../routes/getNicheDataRoute'),

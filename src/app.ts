@@ -21,12 +21,15 @@ import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts'
 import { FalImageModel, type ImageModel } from './images/imageModel.ts';
 import { A_PLUS_CONTENT, BOOK_COVER, IMAGE_EDIT, aPlusRecipe, coverRecipe, editRecipe } from './images/recipes.ts';
 import { imageRoutes } from './images/routes.ts';
-import { OpenAiSceneWriter, type SceneWriter } from './images/sceneWriter.ts';
 import { singlePictureHandler, type PictureRecipe } from './images/singlePicture.ts';
 import { SupabaseJobStore } from './jobs/jobStore.ts';
 import { Queue } from './jobs/queue.ts';
+import { jobRoutes } from './jobs/routes.ts';
 import { Worker } from './jobs/worker.ts';
 import { countPictures, legacyUserRoutes, rememberBatch, topUp } from './legacy.ts';
+import { OpenAiTextModel, type TextModel } from './text/textModel.ts';
+import { wordRoutes } from './words/routes.ts';
+import { WORD_LIST, wordListHandler } from './words/wordList.ts';
 
 const limitPerAddress = (minutes: number, limit: number) =>
   rateLimit({
@@ -38,11 +41,11 @@ const limitPerAddress = (minutes: number, limit: number) =>
   });
 
 /** Outside services that tests replace. */
-export type Services = { files: FileStorage; writer: SceneWriter; images: ImageModel; stripe?: Stripe };
+export type Services = { files: FileStorage; text: TextModel; images: ImageModel; stripe?: Stripe };
 
 export const connectServices = ({ imageKit, openAi, falKey, stripe }: Config): Services => ({
   files: new ImageKitStorage(imageKit),
-  writer: new OpenAiSceneWriter(openAi),
+  text: new OpenAiTextModel(openAi),
   images: new FalImageModel(falKey),
   stripe: stripe && new Stripe(stripe.secretKey),
 });
@@ -51,13 +54,14 @@ const connectSupabase = ({ supabase }: Config) =>
   createClient(supabase.url, supabase.serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
 /** Does the slow work that the routes hand in. */
-export function createWorker(config: Config, logger: Logger, { files, writer, images }: Services): Worker {
+export function createWorker(config: Config, logger: Logger, { files, text, images }: Services): Worker {
   const onePicture = <Request>(recipe: PictureRecipe<Request>) => singlePictureHandler(recipe, images, files, countPictures, logger);
   const handlers = {
-    [COLORING_PAGES]: coloringPagesHandler(writer, images, files, rememberBatch, logger),
+    [COLORING_PAGES]: coloringPagesHandler(text, images, files, rememberBatch, logger),
     [IMAGE_EDIT]: onePicture(editRecipe),
     [BOOK_COVER]: onePicture(coverRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
+    [WORD_LIST]: wordListHandler(text, countPictures, logger),
   };
   return new Worker(new SupabaseJobStore(connectSupabase(config)), handlers, logger);
 }
@@ -89,7 +93,10 @@ export function createApp(config: Config, logger: Logger, { files, images, strip
   app.use(requireUser(supabase));
   app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));
-  app.use(imageRoutes(new Queue(supabase, topUp), images));
+  const queue = new Queue(supabase, topUp);
+  app.use(jobRoutes(queue));
+  app.use(imageRoutes(queue, images));
+  app.use(wordRoutes(queue));
   app.use(billing ? billingRoutes(billing) : billingIsOff());
   app.use(legacyUserRoutes());
 

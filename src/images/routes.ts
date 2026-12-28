@@ -1,8 +1,8 @@
-import { Router, type Request, type Response } from 'express';
-import { z } from 'zod';
+import { Router, type Request } from 'express';
 import { userOf } from '../auth/requireUser.ts';
 import { HttpError } from '../http/errors.ts';
 import type { JobView, Queue } from '../jobs/queue.ts';
+import { answerWithJob } from '../jobs/routes.ts';
 import { APlusContent, A_PLUS_CREDITS } from './aPlusContent.ts';
 import { COLORING_PAGES, ColoringPages, type ColoringPagesResult } from './coloringPages.ts';
 import { COVER_CREDITS, CoverForm, coverPixels, type CoverRequest } from './covers.ts';
@@ -10,38 +10,7 @@ import { EditForm, editCredits, type EditRequest } from './edits.ts';
 import type { ImageModel } from './imageModel.ts';
 import { A_PLUS_CONTENT, BOOK_COVER, IMAGE_EDIT } from './recipes.ts';
 import type { PictureResult } from './singlePicture.ts';
-import { checkPicture, readPictures } from './uploads.ts';
-
-const Key = z.string().trim().min(1).max(200).optional();
-const JobId = z.string().uuid();
-
-/** Fires when the browser goes away before it has its answer. */
-function whenClosed(res: Response): AbortSignal {
-  const gone = new AbortController();
-  res.on('close', () => gone.abort());
-  return gone.signal;
-}
-
-type Work = { kind: string; request: object; credits: number };
-
-/**
- * Hands in work that takes minutes. A client can send "Prefer: respond-async" to get the job at
- * once and ask for it later. Without that, the answer comes when the work is done.
- */
-async function answerWithJob(queue: Queue, req: Request, res: Response, work: Work, toAnswer: (job: JobView) => object) {
-  const { id: userId } = userOf(req);
-  const started = await queue.start(userId, work.kind, work.request, work.credits, Key.parse(req.get('idempotency-key')));
-  if (req.get('prefer') === 'respond-async') return void res.status(202).json(started);
-
-  const signal = whenClosed(res);
-  const job = await queue.waitFor(userId, started, signal).catch((error: unknown) => {
-    if (signal.aborted) return null;
-    throw error;
-  });
-  if (!job) return;
-  if (job.status === 'failed') throw new HttpError(422, 'generation_failed', job.error ?? 'This did not work.');
-  res.json(toAnswer(job));
-}
+import { preparePicture, readPictures } from './uploads.ts';
 
 function batchAnswer({ id, result }: JobView) {
   const { folder, failed, files } = result as ColoringPagesResult;
@@ -88,15 +57,15 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
 
   /** Lends the pictures of a form to the model, once the user can pay for the work. */
   async function lendPictures(req: Request, credits: number): Promise<string[]> {
-    const pictures = req.files as Express.Multer.File[];
     await queue.checkCredits(userOf(req).id, credits);
-    await Promise.all(pictures.map(({ buffer }) => checkPicture(buffer)));
-    return Promise.all(pictures.map(({ buffer, mimetype }) => model.lend(buffer, mimetype)));
+    const links: string[] = [];
+    // One after the other, because an unpacked picture needs a lot of memory.
+    for (const file of req.files as Express.Multer.File[]) {
+      const { data, type } = await preparePicture(file);
+      links.push(await model.lend(data, type));
+    }
+    return links;
   }
-
-  router.get('/api/jobs/:id', async (req, res) => {
-    res.json(await queue.find(userOf(req).id, JobId.parse(req.params.id)));
-  });
 
   router.post(['/api/images/generate-batch', '/api/generate-batch-images'], async (req, res) => {
     const request = ColoringPages.parse(req.body);
