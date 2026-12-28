@@ -1,0 +1,115 @@
+import sharp, { type Region, type Sharp } from 'sharp';
+import type { Size } from '../kdp/rules.ts';
+
+/** A black and white picture, one bit per dot. Each row starts on a new byte, and a 1 is white. */
+export type LineArt = Size & { bits: Uint8Array };
+export type CleanDrawing = { art: LineArt; problems: string[] };
+
+/** KDP asks for 300. Twice that keeps pure black and white lines smooth. */
+export const PRINT_DPI = 600;
+
+const INK_BELOW = 128;
+/** Groups of dark dots smaller than this are dirt, not drawing. */
+const SPECK_DOTS = 12;
+const EDGE_DOTS = 2;
+const MAX_GRAY_SHARE = 0.12;
+const MAX_SOLID_SHARE = 0.04;
+const SOLID_GRID = 64;
+
+type Gray = Size & { dots: Uint8Array };
+
+/**
+ * Turns a drawing into pure black lines on white that fill the area as far as its shape allows.
+ * Image models leave gray backgrounds, dirt and uneven margins.
+ */
+export async function cleanDrawing(file: Uint8Array, areaInches: Size): Promise<CleanDrawing> {
+  const drawing = await readGray(sharp(file).flatten({ background: 'white' }));
+  removeSpecks(drawing);
+  const ink = findInk(drawing);
+  if (!ink) throw new Error('The drawing is empty.');
+
+  const { data, info } = await sharp(drawing.dots, { raw: { width: drawing.width, height: drawing.height, channels: 1 } })
+    .extract(ink)
+    .resize({
+      width: Math.floor(areaInches.width * PRINT_DPI),
+      height: Math.floor(areaInches.height * PRINT_DPI),
+      fit: 'inside',
+      kernel: 'cubic',
+    })
+    // Enlarged while still gray, then cut to black and white: that gives smooth edges.
+    .threshold(INK_BELOW)
+    .toColourspace('b-w')
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { art: packBits({ width: info.width, height: info.height, dots: data }), problems: await findProblems(drawing, ink) };
+}
+
+async function readGray(image: Sharp): Promise<Gray> {
+  const { data, info } = await image.greyscale().toColourspace('b-w').raw().toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, dots: data };
+}
+
+/** Paints small separate groups of dark dots white. */
+function removeSpecks({ width, height, dots }: Gray): void {
+  const seen = new Uint8Array(dots.length);
+  for (let start = 0; start < dots.length; start++) {
+    if (seen[start] || dots[start]! >= INK_BELOW) continue;
+    const group = [start];
+    seen[start] = 1;
+    for (let next = 0; next < group.length; next++) {
+      const dot = group[next]!;
+      const column = dot % width;
+      const around = [
+        column > 0 ? dot - 1 : -1, column < width - 1 ? dot + 1 : -1, dot - width, dot + width < width * height ? dot + width : -1,
+      ];
+      for (const other of around) {
+        if (other < 0 || seen[other] || dots[other]! >= INK_BELOW) continue;
+        seen[other] = 1;
+        group.push(other);
+      }
+    }
+    if (group.length < SPECK_DOTS) for (const dot of group) dots[dot] = 255;
+  }
+}
+
+function findInk({ width, height, dots }: Gray): Region | undefined {
+  let [left, right, top, bottom] = [width, -1, height, -1];
+  for (let row = 0; row < height; row++) {
+    for (let column = 0; column < width; column++) {
+      if (dots[row * width + column]! >= INK_BELOW) continue;
+      left = Math.min(left, column);
+      right = Math.max(right, column);
+      top = Math.min(top, row);
+      bottom = row;
+    }
+  }
+  return right < 0 ? undefined : { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+/** What cleaning cannot repair. Such a drawing should be made again. */
+async function findProblems({ width, height, dots }: Gray, ink: Region): Promise<string[]> {
+  const grayDots = dots.reduce((count, dot) => count + (dot > 60 && dot < 200 ? 1 : 0), 0);
+  const cells = await readGray(
+    sharp(dots, { raw: { width, height, channels: 1 } }).resize({ width: SOLID_GRID, height: SOLID_GRID, fit: 'fill' }),
+  );
+  const solidCells = cells.dots.reduce((count, dot) => count + (dot < 20 ? 1 : 0), 0);
+  const isCut =
+    ink.left < EDGE_DOTS || ink.top < EDGE_DOTS ||
+    ink.left + ink.width > width - EDGE_DOTS || ink.top + ink.height > height - EDGE_DOTS;
+  return [
+    ...(isCut ? ['the picture runs off its edge'] : []),
+    ...(grayDots / dots.length > MAX_GRAY_SHARE ? ['it has gray shading'] : []),
+    ...(solidCells / cells.dots.length > MAX_SOLID_SHARE ? ['it has large black areas'] : []),
+  ];
+}
+
+function packBits({ width, height, dots }: Gray): LineArt {
+  const rowBytes = Math.ceil(width / 8);
+  const bits = new Uint8Array(rowBytes * height);
+  for (let row = 0; row < height; row++) {
+    for (let column = 0; column < width; column++) {
+      if (dots[row * width + column]! >= INK_BELOW) bits[row * rowBytes + (column >> 3)]! |= 0x80 >> (column & 7);
+    }
+  }
+  return { width, height, bits };
+}

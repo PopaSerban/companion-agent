@@ -1,6 +1,6 @@
 ---
 name: puzzle-book
-description: Builds a print-ready word search, sudoku or maze book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
+description: Builds a print-ready word search, sudoku, maze or coloring book for Amazon KDP, with interior, cover and check report. Use when someone asks for a puzzle book, or wants to continue, rebuild or check one.
 ---
 
 # Puzzle book
@@ -14,7 +14,8 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
    node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
    ```
 
-   Add `--kind sudoku` or `--kind maze` for those books.
+   Add `--kind sudoku` or `--kind maze` for those books. For a coloring book, add `--kind coloring --drawings 30 --detail simple` (or `medium`, `detailed`).
+   Its first build stops and says what the drawings may cost. Tell the person that amount and wait for their yes before you build with `--max-cost`.
 
 3. Build it. Sixty word searches take roughly 10 minutes, so run it in the background. Sudoku and maze books take about a minute:
 

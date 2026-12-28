@@ -1,1 +1,1 @@
-export { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+export { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';

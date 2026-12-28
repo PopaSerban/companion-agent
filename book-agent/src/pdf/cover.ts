@@ -1,5 +1,6 @@
 import { cmyk, LineCapStyle, type Color, type PDFPage } from '@cantoo/pdf-lib';
-import type { CoverText, PrintSettings } from '../book.ts';
+import type { ColoringSettings, CoverText, PrintSettings } from '../book.ts';
+import type { LineArt } from '../coloring/line-art.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, inches, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
@@ -10,7 +11,9 @@ import {
   addPage, createDocument, drawCentered, drawDownwards, drawParagraph, fitTextSize, WHITE, type Box, type Fonts,
 } from './canvas.ts';
 import { isLargePrint } from './interior.ts';
+import { drawLineArt } from './line-art.ts';
 
+type CoverSettings = PrintSettings | ColoringSettings;
 type Palette = { background: Color; pattern: Color; accent: Color };
 
 const PALETTES: Palette[] = [
@@ -22,8 +25,13 @@ const PALETTES: Palette[] = [
 const SAFE_MARGIN = inches(COVER_SAFE_MARGIN + 0.15);
 const PATTERN_CELL = 36;
 
-/** Back cover, spine and front cover on one page, sized from the real interior page count. */
-export async function drawCover(settings: PrintSettings, plan: CoverText, pageCount: number): Promise<Uint8Array> {
+/**
+ * Back cover, spine and front cover on one page, sized from the real interior page count.
+ * A coloring book shows a drawing on the front.
+ */
+export async function drawCover(
+  settings: CoverSettings, plan: CoverText, pageCount: number, drawing?: LineArt,
+): Promise<Uint8Array> {
   const { document, fonts } = await createDocument();
   const page = addPage(document, coverSize(settings.trim, pageCount, settings.paper));
   const palette = PALETTES[settings.seed % PALETTES.length]!;
@@ -34,8 +42,8 @@ export async function drawCover(settings: PrintSettings, plan: CoverText, pageCo
   const front = { ...panel, x: back.x + back.width + spine };
 
   page.drawRectangle({ x: 0, y: 0, width: page.getWidth(), height: page.getHeight(), color: palette.background });
-  drawPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings);
-  drawFront(page, inset(front, SAFE_MARGIN), fonts, palette, settings, plan);
+  if (settings.kind !== 'coloring') drawPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings);
+  drawFront(page, inset(front, SAFE_MARGIN), fonts, palette, settings, plan, drawing);
   drawBack(page, inset(back, SAFE_MARGIN), fonts, plan);
   if (pageCount >= MIN_PAGES_FOR_SPINE_TEXT) {
     drawSpine(page, { ...panel, x: back.x + back.width, width: spine }, fonts, settings, plan);
@@ -44,9 +52,17 @@ export async function drawCover(settings: PrintSettings, plan: CoverText, pageCo
 }
 
 function drawFront(
-  page: PDFPage, area: Box, { bold, regular }: Fonts, palette: Palette, settings: PrintSettings, plan: CoverText,
+  page: PDFPage, area: Box, { bold, regular }: Fonts, palette: Palette, settings: CoverSettings, plan: CoverText,
+  drawing: LineArt | undefined,
 ): void {
-  const panel = { ...area, y: area.y + area.height * 0.36, height: area.height * 0.5 };
+  const panel = drawing
+    ? { ...area, y: area.y + area.height * 0.68, height: area.height * 0.32 }
+    : { ...area, y: area.y + area.height * 0.36, height: area.height * 0.5 };
+  if (drawing) {
+    const paper = { ...area, y: area.y + area.height * 0.17, height: area.height * 0.48 };
+    page.drawRectangle({ ...paper, color: WHITE });
+    drawLineArt(page, drawing, inset(paper, 14));
+  }
   page.drawRectangle({ ...panel, color: palette.background, borderColor: palette.accent, borderWidth: 4 });
 
   const text = inset(panel, 24);
@@ -57,9 +73,11 @@ function drawFront(
   const subtitleSize = fitTextSize(plan.subtitle, regular, subtitleBox, 24, 12);
   drawParagraph(page, plan.subtitle, subtitleBox, { font: regular, size: subtitleSize, color: palette.accent });
 
-  const badge = { x: area.x + area.width * 0.2, y: area.y + area.height * 0.17, width: area.width * 0.6, height: 54 };
+  const badge = {
+    x: area.x + area.width * 0.2, y: area.y + area.height * (drawing ? 0.07 : 0.17), width: area.width * 0.6, height: 54,
+  };
   page.drawRectangle({ ...badge, color: palette.accent });
-  const badgeText = `${settings.puzzles} ${isLargePrint(settings) ? 'large-print ' : ''}${settings.kind === 'maze' ? 'mazes' : 'puzzles'}`;
+  const badgeText = describeContents(settings);
   const badgeSize = fitTextSize(badgeText, bold, { ...inset(badge, 8), height: 38 }, 24, 10);
   drawCentered(page, badgeText, badge.x + badge.width / 2, badge.y + badge.height / 2 - badgeSize * 0.35, {
     font: bold, size: badgeSize, color: palette.background,
@@ -68,6 +86,14 @@ function drawFront(
   const authorStrip = { x: area.x + area.width * 0.2, y: area.y, width: area.width * 0.6, height: 40 };
   page.drawRectangle({ ...authorStrip, color: palette.background });
   drawCentered(page, settings.author, area.x + area.width / 2, area.y + 14, { font: regular, size: 18, color: WHITE });
+}
+
+function describeContents(settings: CoverSettings): string {
+  switch (settings.kind) {
+    case 'coloring': return `${settings.drawings} drawings to color`;
+    case 'maze': return `${settings.puzzles} mazes`;
+    default: return `${settings.puzzles} ${isLargePrint(settings) ? 'large-print ' : ''}puzzles`;
+  }
 }
 
 function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: CoverText): void {
@@ -80,7 +106,7 @@ function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: Cove
   drawParagraph(page, plan.backCoverText, body, { font: regular, size: bodySize, color: WHITE });
 }
 
-function drawSpine(page: PDFPage, spine: Box, { bold }: Fonts, settings: PrintSettings, plan: CoverText): void {
+function drawSpine(page: PDFPage, spine: Box, { bold }: Fonts, settings: CoverSettings, plan: CoverText): void {
   const text = `${plan.title}   ·   ${settings.author}`;
   const availableLength = spine.height - SAFE_MARGIN * 2;
   // Letters are about one em tall, so the size itself must fit between the clearances.

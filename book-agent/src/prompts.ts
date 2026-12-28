@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
 
 export const loadPlanPrompt = () => readFile(new URL('prompts/plan-book.md', root), 'utf8');
+export const loadColoringPlanPrompt = () => readFile(new URL('prompts/plan-coloring-book.md', root), 'utf8');
 export const loadCoverPrompt = () => readFile(new URL('prompts/write-cover.md', root), 'utf8');
 export const loadReviewPrompt = () => readFile(new URL('prompts/review-words.md', root), 'utf8');
 

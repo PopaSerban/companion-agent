@@ -1,6 +1,7 @@
 import type { BookPlan, BookSettings } from '../book.ts';
 import type { CallRecord } from '../claude.ts';
 import type { Check } from '../preflight/check.ts';
+import type { ImageOrder } from './book-folder.ts';
 
 export type Report = {
   settings: BookSettings;
@@ -10,9 +11,17 @@ export type Report = {
   interior: Check[];
   cover: Check[];
   calls: CallRecord[];
+  imageOrders: ImageOrder[];
 };
 
-export function formatReport({ settings, plan, pageCount, largePrint, interior, cover, calls }: Report): string {
+const WRITTEN_BY_CLAUDE = {
+  'word-search': 'the title, subtitle, back cover text, puzzle titles and word lists',
+  sudoku: 'the title, subtitle and back cover text',
+  maze: 'the title, subtitle and back cover text',
+  coloring: 'the title, subtitle and back cover text',
+} as const;
+
+export function formatReport({ settings, plan, pageCount, largePrint, interior, cover, calls, imageOrders }: Report): string {
   const totalTokens = calls.reduce((sum, { inputTokens, outputTokens }) => sum + inputTokens + outputTokens, 0);
   const totalCost = calls.reduce((sum, { costUsd }) => sum + costUsd, 0);
   return `# ${plan.title}
@@ -34,15 +43,13 @@ ${formatChecks(cover)}
 
 ## Answers for KDP's AI question
 
-- Text: AI-generated. This covers the title, subtitle${settings.kind === 'word-search' ? ', back cover text, puzzle titles and word lists' : ' and back cover text'}.
-- Images: none.
+- Text: AI-generated. This covers ${WRITTEN_BY_CLAUDE[settings.kind]}.
+- Images: ${settings.kind === 'coloring' ? 'AI-generated, inside and on the cover. Answer differently only if you drew every picture yourself' : 'none'}.
 - Translations: none.
 
-The puzzles and solutions are made by ordinary code.
+${settings.kind === 'coloring' ? '' : 'The puzzles and solutions are made by ordinary code.\n\n'}## Before you publish
 
-## Before you publish
-
-- Read every page once. The checks above measure the files, not the reading experience.
+- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'coloring' ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
 - Search the title for existing trademarks.
 - Enter the title, subtitle and author in KDP exactly as printed.
 - Compare the cover size with KDP's cover calculator.
@@ -50,7 +57,13 @@ The puzzles and solutions are made by ordinary code.
 ## Claude usage
 
 ${calls.length} calls, ${totalTokens.toLocaleString('en-US')} tokens. At API prices this would be $${totalCost.toFixed(2)}. A Claude subscription counts it against its usage limits instead.
-`;
+${formatImageCosts(imageOrders)}`;
+}
+
+function formatImageCosts(orders: readonly ImageOrder[]): string {
+  if (orders.length === 0) return '';
+  const cost = orders.reduce((sum, { maxCostUsd }) => sum + maxCostUsd, 0);
+  return `\n## Image costs\n\n${orders.length} drawings ordered from fal.ai, for up to $${cost.toFixed(2)}.\n`;
 }
 
 function formatChecks(checks: readonly Check[]): string {

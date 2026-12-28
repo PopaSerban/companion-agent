@@ -1,20 +1,17 @@
-import type { PDFDocument, PDFPage } from '@cantoo/pdf-lib';
+import type { PDFPage } from '@cantoo/pdf-lib';
 import type { PrintSettings, TitleText } from '../book.ts';
 import { forPuzzle } from '../puzzles/error.ts';
-import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, type Box, type Fonts } from './canvas.ts';
-import {
-  HEADING_HEIGHT, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, printArea, SOLUTIONS_PER_PAGE, type Margins,
-} from './layout.ts';
+import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, type Box } from './canvas.ts';
+import { HEADING_HEIGHT, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, SOLUTIONS_PER_PAGE } from './layout.ts';
+import { drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
 import { hasLargeDigits } from './puzzles/sudoku.ts';
 import { hasLargeLetters } from './puzzles/word-search.ts';
 
-type Layout = Margins & { document: PDFDocument; fonts: Fonts };
-
 /** Title page, how-to page, one page per puzzle, then the solutions. */
 export async function drawInterior(settings: PrintSettings, text: TitleText, pages: PuzzlePages): Promise<Uint8Array> {
   const { document, fonts } = await createDocument();
-  const layout: Layout = { document, fonts, ...pageMargins(settings) };
+  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, interiorPageCount(settings.puzzles)) };
   const { headings } = pages;
 
   drawTitlePage(layout, settings, text);
@@ -36,14 +33,6 @@ export function isLargePrint(settings: PrintSettings): boolean {
   }
 }
 
-function startPage(layout: Layout): { page: PDFPage; area: Box } {
-  const { document, trim, insideMargin, outsideMargin } = layout;
-  const page = addPage(document, trim);
-  const isRightHandPage = document.getPageCount() % 2 === 1;
-  const x = isRightHandPage ? insideMargin : outsideMargin;
-  return { page, area: { x, y: outsideMargin, ...printArea(layout) } };
-}
-
 function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {
   const { page, area } = startPage(layout);
   drawCentered(page, String(layout.document.getPageCount()), area.x + area.width / 2, area.y, {
@@ -51,19 +40,6 @@ function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {
     size: 11,
   });
   return { page, area: { ...area, y: area.y + PAGE_NUMBER_SPACE, height: area.height - PAGE_NUMBER_SPACE } };
-}
-
-function drawTitlePage(layout: Layout, { author }: PrintSettings, { title, subtitle }: TitleText): void {
-  const { page, area } = startPage(layout);
-  const { bold, regular } = layout.fonts;
-  const titleBox = { ...area, y: area.y + area.height * 0.5, height: area.height * 0.3 };
-  const titleSize = fitTextSize(title, bold, titleBox, 44, 20);
-  const titleBottom = drawParagraph(page, title, titleBox, { font: bold, size: titleSize });
-  if (subtitle) {
-    const subtitleBox = { ...area, y: titleBottom - 130, height: 110 };
-    drawParagraph(page, subtitle, subtitleBox, { font: regular, size: 18 });
-  }
-  drawCentered(page, author, area.x + area.width / 2, area.y + 40, { font: regular, size: 16 });
 }
 
 function drawHowToPage(layout: Layout, paragraphs: readonly string[]): void {
