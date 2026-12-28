@@ -79,7 +79,7 @@ async function makeColoringFiles(
   return { interior, cover: await makeCover(settings, plan, interior.pageCount, { drawing: interior.firstDrawing }) };
 }
 
-/** Sudokus and mazes need no words. */
+/** Sudokus, mazes and connect-the-dots pictures need no words. */
 async function writeContent(
   settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
 ): Promise<PuzzleContent> {

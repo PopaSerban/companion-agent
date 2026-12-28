@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DOT_LEVELS } from '../puzzles/dot-levels.ts';
 import type { BookSettings, TitleText } from '../book.ts';
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
@@ -30,6 +31,10 @@ export function bookFacts(settings: BookSettings, pageCount: number, largePrint:
     return { drawings: settings.drawings, detail: settings.detail, back_of_each_drawing: 'empty', ...common };
   }
   const puzzles = { puzzles: settings.puzzles, difficulty: settings.difficulty, solutions: 'at the back', ...common };
+  if (settings.kind === 'connect-dots') {
+    // Listings like to say "start at dot 1", and only known numbers are allowed.
+    return { animals: 'all kinds, chosen at random, so promise no group of them', first_dot: 1, most_dots_in_a_picture: DOT_LEVELS[settings.difficulty].maxDots, ...puzzles };
+  }
   if (settings.kind !== 'word-search' && settings.kind !== 'crossword') return { ...puzzles, puzzles_on_a_page: settings.puzzlesPerPage ?? 1 };
   const grid = `${settings.kind === 'crossword' ? 'up to ' : ''}${settings.gridSize} x ${settings.gridSize}`;
   const facts = { words_per_puzzle: settings.wordsPerPuzzle, grid, ...puzzles };
@@ -41,6 +46,7 @@ export function categoryIdeas({ kind, audience }: Pick<BookSettings, 'kind' | 'a
   const own = {
     'word-search': ['Word Search', 'Word Games'],
     crossword: ['Crossword Puzzles', 'Word Games'],
+    'connect-dots': ['Dot to Dot', 'Activity Books'],
     cryptogram: ['Cryptograms', 'Word Games'],
     sudoku: ['Sudoku', 'Logic & Brain Teasers'],
     maze: ['Mazes', 'Logic & Brain Teasers'],

@@ -1,13 +1,15 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import type { PrintSettings, TitleText } from '../book.ts';
 import { forPuzzle } from '../puzzles/error.ts';
-import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, type Box } from './canvas.ts';
+import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, paragraphHeight, type Box } from './canvas.ts';
 import {
   bookPageCount, headingHeight, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout, SOLUTIONS_PER_PAGE,
 } from './layout.ts';
 import { drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
 import { findSizeProblem } from './sizes.ts';
+
+const NOTICE_SIZE = 7.5;
 
 /** Title page, how-to page, the puzzles, then the solutions. */
 export async function drawInterior(settings: PrintSettings, text: TitleText, pages: PuzzlePages): Promise<Uint8Array> {
@@ -19,10 +21,10 @@ export async function drawInterior(settings: PrintSettings, text: TitleText, pag
   const perPage = 'puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1;
 
   drawTitlePage(layout, settings, text);
-  drawHowToPage(layout, pages.howToPlay);
+  drawHowToPage(layout, pages);
   for (let first = 0; first < headings.length; first += perPage) drawPuzzlePage(layout, pages, first, perPage);
   for (let first = 0; first < headings.length; first += SOLUTIONS_PER_PAGE) {
-    drawSolutionsPage(layout, headings.slice(first, first + SOLUTIONS_PER_PAGE), pages, first);
+    drawSolutionsPage(layout, (pages.solutionHeadings ?? headings).slice(first, first + SOLUTIONS_PER_PAGE), pages, first);
   }
   if (document.getPageCount() < interiorPageCount(headings.length, perPage)) addPage(document, layout.trim);
   return document.save();
@@ -37,13 +39,17 @@ function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {
   return { page, area: { ...area, y: area.y + PAGE_NUMBER_SPACE, height: area.height - PAGE_NUMBER_SPACE } };
 }
 
-function drawHowToPage(layout: Layout, paragraphs: readonly string[]): void {
+function drawHowToPage(layout: Layout, { howToPlay, notice }: PuzzlePages): void {
   const { page, area } = startPage(layout);
   const { bold, regular } = layout.fonts;
+  const noticeStyle = { font: regular, size: NOTICE_SIZE };
+  // Drawn at the bottom, and the text above it must stop there.
+  const noticeHeight = notice ? paragraphHeight(notice, area.width, noticeStyle) : 0;
+  if (notice) drawParagraph(page, notice, { ...area, height: noticeHeight }, noticeStyle);
   drawCentered(page, 'How to play', area.x + area.width / 2, area.y + area.height * 0.75, { font: bold, size: 28 });
   let top = area.y + area.height * 0.7;
-  for (const paragraph of [...paragraphs, 'The solutions are at the back of the book.']) {
-    top = drawParagraph(page, paragraph, { ...area, height: top - area.y }, { font: regular, size: 17 }) - 14;
+  for (const paragraph of [...howToPlay, 'The solutions are at the back of the book.']) {
+    top = drawParagraph(page, paragraph, { ...area, y: area.y + noticeHeight, height: top - area.y - noticeHeight }, { font: regular, size: 17 }) - 14;
   }
 }
 

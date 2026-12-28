@@ -1,7 +1,8 @@
 /** How large the puzzles come out in print. Draws nothing, so a settings form can use it. */
-import { MIN_WORDS, type CryptogramSettings, type MazeSettings, type PrintSettings, type SudokuSettings, type WordSearchSettings } from '../book.ts';
+import { MIN_WORDS, type ConnectDotsSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type SudokuSettings, type WordSearchSettings } from '../book.ts';
 import { MIN_FONT_POINTS, type Size } from '../kdp/rules.ts';
 import { MAX_TEXT_LENGTH } from '../words/texts.ts';
+import { DOT_LEVELS, DOT_PICTURES, DOT_UNITS } from '../puzzles/dot-levels.ts';
 import { MAZE_SIZES } from '../puzzles/maze.ts';
 import { wordsThatFit } from '../puzzles/shapes.ts';
 import { bookPageCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, printArea, puzzleArea, solutionLayout } from './layout.ts';
@@ -9,6 +10,8 @@ import { bookPageCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, printA
 export const SUDOKU_CELLS = 9;
 export const DIGIT_SIZE_IN_CELL = 0.6;
 const MIN_DIGIT_SIZE = 10;
+
+const MIN_DOT_NUMBER_SIZE = 9;
 
 export const MAZE_LABEL_SPACE = 24;
 /** An eighth of an inch, so that a pencil line fits between the walls. */
@@ -40,6 +43,13 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
   if (settings.kind === 'cryptogram' && !codedLayout(settings)) {
     return `There would be too little room to write. ${advice}`;
   }
+  if (settings.kind === 'connect-dots') {
+    const pictures = DOT_PICTURES[settings.difficulty];
+    if (settings.puzzles > pictures) return `There are ${pictures} animals for this difficulty, and none comes twice. Use fewer puzzles.`;
+    if (dotNumberSize(settings) < MIN_DOT_NUMBER_SIZE) {
+      return `The numbers would be ${dotNumberSize(settings).toFixed(1)} pt, and less than ${MIN_DOT_NUMBER_SIZE} pt is hard to read. Choose a larger page size or fewer dots.`;
+    }
+  }
   if (settings.kind === 'word-search' && settings.gridSize > largestGrid(settings)) {
     return `With more than ${largestGrid(settings)} letters per side, the solutions would be too small for KDP. Use a smaller grid or a larger page size.`;
   }
@@ -51,6 +61,7 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
       : `${size} has room for ${room} words. Use fewer words or a larger grid.`;
   }
   if ('largePrint' in settings && settings.largePrint && !isLargePrint(settings)) {
+    if (settings.kind === 'connect-dots') return 'Large print needs numbers of 16 pt. Choose a larger page size or an easier level.';
     if (settings.kind === 'cryptogram') return `Large print needs letters of 16 pt. ${advice}`;
     return settings.kind === 'sudoku'
       ? `Large print needs digits of 16 pt, and these would be ${digitSize(settings).toFixed(1)} pt. ${advice}`
@@ -64,6 +75,7 @@ export function isLargePrint(settings: PrintSettings): boolean {
   switch (settings.kind) {
     case 'word-search': return hasLargeLetters(settings);
     case 'sudoku': return digitSize(settings) >= LARGE_PRINT_SIZE;
+    case 'connect-dots': return dotNumberSize(settings) >= LARGE_PRINT_SIZE;
     case 'cryptogram': return (codedLayout(settings)?.cell ?? 0) * LETTER_SIZE_IN_CODE >= LARGE_PRINT_SIZE;
     // Clues and cell numbers are smaller than 16 pt.
     case 'crossword': return false;
@@ -81,6 +93,12 @@ function digitSize(settings: SudokuSettings): number {
 function mazeCellSize(settings: MazeSettings): number {
   const { width, height } = puzzleArea(settings);
   return Math.min(width, height - MAZE_LABEL_SPACE * 2) / MAZE_SIZES[settings.difficulty];
+}
+
+/** In points. The numbers grow with the picture. */
+function dotNumberSize(settings: ConnectDotsSettings): number {
+  const { width, height } = puzzleArea(settings);
+  return (Math.min(width, height) / DOT_UNITS) * DOT_LEVELS[settings.difficulty].numberSize;
 }
 
 /** The most letters per side that keep the solutions at the smallest text size KDP accepts. */

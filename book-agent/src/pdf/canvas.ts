@@ -77,9 +77,13 @@ export function drawParagraph(page: PDFPage, text: string, box: Box, style: Text
   return bottom;
 }
 
+export function paragraphHeight(text: string, width: number, { font, size }: TextStyle): number {
+  return wrapText(text, font, size, width).length * size * LINE_HEIGHT;
+}
+
 /** Draws wrapped, centered text in the middle of the box. */
 export function drawInMiddle(page: PDFPage, text: string, box: Box, style: TextStyle): void {
-  const height = wrapText(text, style.font, style.size, box.width).length * style.size * LINE_HEIGHT;
+  const height = paragraphHeight(text, box.width, style);
   drawParagraph(page, text, { ...box, height: (box.height + height) / 2, y: box.y }, style);
 }
 

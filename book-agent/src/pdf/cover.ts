@@ -4,6 +4,8 @@ import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, inches, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
 } from '../kdp/rules.ts';
+import { animalOutlines } from '../puzzles/connect-dots.ts';
+import { DOT_UNITS } from '../puzzles/dot-levels.ts';
 import { createMaze, type Maze } from '../puzzles/maze.ts';
 import { createRandom, pick } from '../random.ts';
 import {
@@ -28,6 +30,7 @@ export type CoverDesign = {
 
 const SAFE_MARGIN = inches(COVER_SAFE_MARGIN + 0.15);
 const PATTERN_CELL = 36;
+const ANIMAL_CELL = 96;
 
 /** Back cover, spine and front cover on one page, sized from the real interior page count. */
 export async function drawCover(
@@ -107,6 +110,7 @@ function describeContents(settings: CoverSettings): string {
   switch (settings.kind) {
     case 'coloring': return `${count(settings.drawings, 'drawing')} to color`;
     case 'maze': return count(settings.puzzles, 'maze');
+    case 'connect-dots': return count(settings.puzzles, isLargePrint(settings) ? 'large-print picture' : 'picture');
     case 'cryptogram': return count(settings.puzzles, isLargePrint(settings) ? 'large-print cryptogram' : 'cryptogram');
     case 'crossword': return count(settings.puzzles, 'crossword');
     default: return count(settings.puzzles, isLargePrint(settings) ? 'large-print puzzle' : 'puzzle');
@@ -150,6 +154,10 @@ function drawPattern(page: PDFPage, area: Box, { bold }: Fonts, { pattern }: Pal
     drawMazePattern(page, area, createMaze({ size, seed }), pattern);
     return;
   }
+  if (kind === 'connect-dots') {
+    drawAnimalPattern(page, area, seed, pattern);
+    return;
+  }
   const random = createRandom(seed);
   const characters = [...(kind === 'sudoku' ? '123456789' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')];
   const columns = Math.floor(area.width / PATTERN_CELL);
@@ -186,6 +194,21 @@ function drawMazePattern(page: PDFPage, area: Box, { rightWalls, bottomWalls }: 
   }
   page.drawSvgPath(walls.join(' '), {
     x: area.x, y: area.y + area.height, borderColor: color, borderWidth: 4, borderLineCap: LineCapStyle.Projecting,
+  });
+}
+
+function drawAnimalPattern(page: PDFPage, area: Box, seed: number, color: Color): void {
+  const columns = Math.round(area.width / ANIMAL_CELL);
+  const rows = Math.round(area.height / ANIMAL_CELL);
+  const [width, height] = [area.width / columns, area.height / rows];
+  const scale = (Math.min(width, height) * 0.82) / DOT_UNITS;
+  animalOutlines(columns * rows, seed).forEach((outline, index) => {
+    const at = { x: (index % columns) * width, y: Math.floor(index / columns) * height };
+    page.drawSvgPath(`M ${outline.map(({ x, y }) => `${x * scale} ${y * scale}`).join(' L ')} Z`, {
+      x: area.x + at.x + (width - DOT_UNITS * scale) / 2,
+      y: area.y + area.height - at.y - (height - DOT_UNITS * scale) / 2,
+      borderColor: color, borderWidth: 4,
+    });
   });
 }
 

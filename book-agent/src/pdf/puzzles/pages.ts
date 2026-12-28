@@ -5,7 +5,11 @@ import type { Box, Fonts } from '../canvas.ts';
 export type PuzzlePages = {
   /** Printed above each puzzle and its solution. */
   headings: string[];
+  /** For puzzles whose heading must not give the answer away. */
+  solutionHeadings?: string[];
   howToPlay: string[];
+  /** The license of the drawings, which must be in the book. */
+  notice?: string;
   drawPuzzle(page: PDFPage, area: Box, fonts: Fonts, index: number): void;
   drawSolution(page: PDFPage, square: Box, fonts: Fonts, index: number): void;
 };

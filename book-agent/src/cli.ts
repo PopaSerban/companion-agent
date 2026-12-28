@@ -35,8 +35,8 @@ in dollars with --max-cost. You can also put your own drawings in the book's fol
 whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
-  --kind        word-search, crossword, sudoku, maze, cryptogram or
-                coloring                           (word-search)
+  --kind        word-search, crossword, sudoku, maze, cryptogram,
+                connect-dots or coloring           (word-search)
   --author      another author name for this book
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
@@ -45,7 +45,7 @@ Options for "new":
   --shape       circle, heart, star, tree or diamond, for word searches (square)
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
   --large-print refuse settings whose puzzle text is under 16 pt (word search, sudoku,
-                cryptogram)
+                cryptogram, connect-dots)
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -108,8 +108,8 @@ async function main(): Promise<void> {
     if (values['per-page'] && !['sudoku', 'maze', 'cryptogram'].includes(values.kind)) {
       throw new Error('--per-page is for sudoku, maze and cryptogram books. Other books have one puzzle or drawing on a page.');
     }
-    if (values['large-print'] && !['word-search', 'sudoku', 'cryptogram'].includes(values.kind)) {
-      throw new Error('--large-print is for word search, sudoku and cryptogram books.');
+    if (values['large-print'] && !['word-search', 'sudoku', 'cryptogram', 'connect-dots'].includes(values.kind)) {
+      throw new Error('--large-print is for word search, sudoku, cryptogram and connect-the-dots books.');
     }
     if (values.shape && values.kind !== 'word-search') throw new Error('--shape is for word search books.');
     const defaultWords = values.shape ? 12 : values.kind === 'crossword' ? 16 : 18;
