@@ -37,10 +37,10 @@ export class Gallery {
 
   /** Read from the storage each time, because a saved copy misses folders that image generation adds. */
   async folderTree(): Promise<FolderTree> {
-    const tree: FolderTree = {};
+    const tree = emptyFolder();
     for (const path of await this.storage.listAllFolders(`/${this.root}`)) {
       let level = tree;
-      for (const name of path.split('/').slice(2)) level = level[name] ??= {};
+      for (const name of path.split('/').slice(2)) level = level[name] ??= emptyFolder();
     }
     return tree;
   }
@@ -114,5 +114,8 @@ export class Gallery {
     return file;
   }
 }
+
+/** Has no built-in properties, so a folder may safely be called "constructor". */
+const emptyFolder = (): FolderTree => Object.create(null);
 
 const fileNotFound = () => new HttpError(404, 'file_not_found', 'File not found');

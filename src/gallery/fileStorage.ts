@@ -54,13 +54,15 @@ export class ImageKitStorage implements FileStorage {
     return this.searchFiles({ path: folder, searchQuery: 'type = "file"' });
   }
 
-  listAllFiles(folder: string) {
-    return this.searchFiles({ searchQuery: `type = "file" AND path : "${folder}/"` });
+  async listAllFiles(folder: string) {
+    const files = await this.searchFiles({ searchQuery: `type = "file" AND path : "${folder}/"` });
+    return files.filter(({ filePath }) => filePath.startsWith(`${folder}/`));
   }
 
   async listAllFolders(folder: string) {
     const found = await this.search({ searchQuery: `type = "folder" AND path : "${folder}/"` });
-    return found.flatMap((item) => (item.type === 'folder' ? [item.folderPath] : []));
+    const paths = found.flatMap((item) => (item.type === 'folder' ? [item.folderPath] : []));
+    return paths.filter((path) => path.startsWith(`${folder}/`));
   }
 
   async createFolder(parent: string, name: string) {

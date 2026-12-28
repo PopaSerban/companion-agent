@@ -69,6 +69,17 @@ test('a subfolder is made inside its project and shows up in the tree', async ()
   assert.deepEqual((await asAna('POST', '/api/storage/subfolders', { folder: 'my_cats' })).body.subfolders, ['covers']);
 });
 
+test('a path cannot change the search or the objects of the server', async () => {
+  const search = await asAna('POST', '/api/storage/subfolders', { folder: 'x" OR path : "/u_ben' });
+  assert.equal(search.status, 400);
+
+  for (const projectName of ['constructor', 'prototype']) await asAna('POST', '/api/projects', { projectName });
+  await asAna('POST', '/api/projects/subfolder', { projectPath: '__proto__', subfolderName: 'polluted' });
+  const { body } = await asAna('GET', '/api/projects');
+  assert.deepEqual(Object.keys(body.tree).sort(), ['__proto__', 'constructor', 'prototype']);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+});
+
 test('the whole user folder cannot be deleted', async () => {
   assert.equal((await asAna('POST', '/api/storage/delete-folder', { path: 'u_ana' })).status, 400);
   assert.equal((await asAna('POST', '/api/storage/delete-folder', { path: '/' })).status, 400);
