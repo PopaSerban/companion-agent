@@ -6,23 +6,12 @@ import type { Batch } from './images/coloringPages.ts';
 const require = createRequire(import.meta.url);
 const load = require as (path: string) => RequestHandler;
 
-export function legacyPublicRoutes(): Router {
-  return Router().use(
-    '/api/auth',
-    load('../routes/auth/authRoute'),
-    load('../routes/auth/recoverRoute'),
-    load('../routes/auth/logoutRoute'),
-  );
-}
-
 export function legacyUserRoutes(): Router {
   return Router()
     .use(
       '/api',
       load('../routes/generateWordSearchPuzzlesRoute'),
-      load('../routes/dashboard/dashboardRoute'),
     )
-    .use('/api/user', load('../routes/user/userProfileRoute'))
     .use(
       '/agent',
       load('../routes/decideOnCategoriesRoute'),
