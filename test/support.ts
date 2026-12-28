@@ -25,6 +25,9 @@ export class FakeSupabase {
   /** Tokens whose session has ended although they have not expired. */
   loggedOut = new Set<string>();
   authIsDown = false;
+  /** The row that every table answers with. */
+  row: object | null = { id: 'row', role: 'basic', credits: { total: 2 } };
+  databaseIsDown = false;
   readonly tokens = { ana: tokenFor('ana'), ben: tokenFor('ben') };
 
   readonly listener: RequestListener = async (req, res) => {
@@ -54,7 +57,8 @@ export class FakeSupabase {
       const name = Object.entries(this.tokens).find(([, known]) => known === token)?.[0];
       return name ? [200, { id: name }] : [403, { msg: 'bad token' }];
     }
-    return [200, [{ id: 'row', role: 'basic', credits: { total: 2 } }]];
+    if (this.databaseIsDown) return [500, { message: 'database is down' }];
+    return [200, this.row ? [this.row] : []];
   }
 }
 

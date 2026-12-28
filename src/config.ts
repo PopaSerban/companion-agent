@@ -1,7 +1,22 @@
 import { z } from 'zod';
+import type { Prices } from './billing/catalog.ts';
 
 const url = z.string().url();
 const flag = z.enum(['true', 'false']).default('false').transform((value) => value === 'true');
+
+const required = z.string().min(1);
+const StripeSchema = z.object({
+  STRIPE_SECRET_KEY: required,
+  STRIPE_WEBHOOK_SECRET: required,
+  STRIPE_PRICE_STARTER: required,
+  STRIPE_PRICE_PRO: required,
+  STRIPE_PRICE_BUSINESS: required,
+  STRIPE_PRICE_PACK_SMALL: required,
+  STRIPE_PRICE_PACK_MEDIUM: required,
+  STRIPE_PRICE_PACK_LARGE: required,
+}).transform(({ STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ...prices }) => (
+  { secretKey: STRIPE_SECRET_KEY, webhookSecret: STRIPE_WEBHOOK_SECRET, prices }
+));
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -26,16 +41,23 @@ export type Config = {
   /** The web app's address, or "any" for local development. */
   allowedOrigin: string;
   trustedProxies: number;
+  /** Where Stripe sends customers back to. */
+  webApp: string;
   supabase: { url: string; anonKey: string; serviceRoleKey: string };
   imageKit: { publicKey: string; privateKey: string; urlEndpoint: string };
+  /** Missing on a server that sells nothing. */
+  stripe?: { secretKey: string; webhookSecret: string; prices: Prices };
 };
 
 /** Reads the settings once, so a missing one stops the start instead of a later request. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  // With a Stripe key, all Stripe settings are needed. Without one, billing is off.
+  const stripe = env.STRIPE_SECRET_KEY ? StripeSchema.safeParse(env) : undefined;
   const parsed = EnvSchema.safeParse(env);
-  if (!parsed.success) {
+  if (!parsed.success || stripe?.error) {
     // Names and reasons only. The values may be secrets.
-    const problems = parsed.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
+    const issues = [...(parsed.error?.issues ?? []), ...(stripe?.error?.issues ?? [])];
+    const problems = issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Fix these settings in .env:\n${problems.join('\n')}`);
   }
 
@@ -49,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: settings.LOG_LEVEL,
     allowedOrigin: settings.DISABLE_CORS ? 'any' : new URL(settings.FRONTEND_URL).origin,
     trustedProxies: settings.TRUST_PROXY,
+    webApp: settings.FRONTEND_URL.replace(/\/$/, ''),
     supabase: {
       url: settings.SUPABASE_URL,
       anonKey: settings.SUPABASE_ANON_KEY,
@@ -59,5 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       privateKey: settings.IMAGEKIT_PRIVATE_KEY,
       urlEndpoint: settings.IMAGEKIT_URL_ENDPOINT,
     },
+    stripe: stripe?.data,
   };
 }

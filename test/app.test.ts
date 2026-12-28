@@ -18,7 +18,7 @@ before(async () => {
     SUPABASE_ANON_KEY: 'anon',
     SUPABASE_SERVICE_ROLE_KEY: 'service',
     OPENAI_API_KEY: 'none',
-    STRIPE_SECRET_KEY: 'none',
+    STRIPE_SECRET_KEY: '',
     IMAGEKIT_PUBLIC_KEY: 'none',
     IMAGEKIT_PRIVATE_KEY: 'none',
     IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
@@ -89,6 +89,11 @@ test('a missing setting stops the start and names the setting, not its value', (
     assert.doesNotMatch(error.message, /my-secret/);
     return true;
   });
+});
+
+test('without Stripe settings only billing is off, and half of them stop the start', async () => {
+  assert.equal((await send('POST', '/billing/portal', {}, supabase.tokens.ana)).status, 503);
+  assert.throws(() => loadConfig({ ...process.env, STRIPE_SECRET_KEY: 'sk_test' }), /STRIPE_WEBHOOK_SECRET/);
 });
 
 test('a login does not affect the requests of other users', async () => {
