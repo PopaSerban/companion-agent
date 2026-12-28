@@ -12,6 +12,7 @@ import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
 import type { APlusRequest } from '../src/images/aPlusContent.ts';
 import { CoverForm, toPrintCover } from '../src/images/covers.ts';
+import { checkBackground } from '../src/images/edits.ts';
 import { aPlusRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
 import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
 import { preparePicture } from '../src/images/uploads.ts';
@@ -177,9 +178,19 @@ async function make<Request>(recipe: PictureRecipe<Request>, request: Request, r
 
 test('an edited picture lands in the gallery of its owner', async () => {
   const imageUrls = ['https://fal.example.com/a'];
-  const edited = await make(editRecipe, { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, imageUrls }, 3);
+  const edited = await make(editRecipe, { prompt: 'make it night', resolution: '1K', outputFormat: 'webp', enableWebSearch: false, background: 'auto', imageUrls }, 3);
   assert.deepEqual([edited.creditsUsed, edited.path], [3, '/u_ana/edited.webp']);
   assert.deepEqual(edited.order.input.image_urls, imageUrls);
+});
+
+test('a transparent background is ordered as png, and one that is still there costs nothing', async () => {
+  assert.equal((await edit({ background: 'transparent', outputFormat: 'jpeg' })).status, 400);
+  const request = { prompt: 'cut out', resolution: '2K', outputFormat: 'png', enableWebSearch: false, background: 'transparent', imageUrls: [] } as const;
+  assert.equal(editRecipe.order({ ...request, imageUrls: [] }).input.background, 'transparent');
+  // The stand-in model answers with a picture without any transparency.
+  await assert.rejects(make(editRecipe, { ...request, imageUrls: [] }, 3), { code: 'background_kept' });
+  const clear = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#0000' } }).png().toBuffer();
+  assert.equal(await checkBackground(clear, request), clear);
 });
 
 const coverFields = { title: 'Cozy "Cats"', author: 'Ana Pop', niche: 'cats', coverDescription: '', coverDimension: '8.5x11', frontObjects: '["a cat, asleep","a lamp"]', backObjects: '[]', folderName: 'My Cats' };

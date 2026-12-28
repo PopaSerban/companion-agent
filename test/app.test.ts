@@ -26,7 +26,7 @@ before(async () => {
     IMAGEKIT_PRIVATE_KEY: 'none',
     IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
   });
-  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), text: new FakeText(), images: new FakeImages(), shop: new FakeShop(), subjects: { findMask: async (picture) => picture } }));
+  const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), text: new FakeText(), images: new FakeImages(), shop: new FakeShop() }));
   servers.push(database.server, server.server);
   api = server.url;
 });
