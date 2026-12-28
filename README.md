@@ -36,12 +36,10 @@ src/
   text/        Questions to the text model
   words/       Word lists for puzzles
   research/    Niche ideas and reports from public Amazon pages
-  legacy.ts    Connects the old JavaScript that is still in use
 test/          Tests, against stand-ins for the outside services
 supabase/      Database migrations
 book-agent/    Builds print-ready books from the command line
 ```
-`services/` holds the last old JavaScript. It moves to `src/` step by step.
 
 ## API
 Send `Authorization: Bearer <Supabase access token>` with every request, except for sign-up, login and password reset.

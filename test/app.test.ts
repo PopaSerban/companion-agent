@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
-import { createRequire } from 'node:module';
 import { after, before, beforeEach, test } from 'node:test';
+import { createClient } from '@supabase/supabase-js';
+import { balanceIn } from '../src/account/balance.ts';
+import { History } from '../src/account/history.ts';
 import { loadConfig } from '../src/config.ts';
+import { createApp } from '../src/app.ts';
 import { createLogger } from '../src/http/logging.ts';
 import { FakeImages, FakeShop, FakeSupabase, FakeText, MemoryStorage, listen, tokenFor } from './support.ts';
 
@@ -12,7 +15,6 @@ let api: string;
 
 before(async () => {
   const database = await listen(supabase.listener);
-  // The old JavaScript reads its settings while it loads, so they come before the app.
   Object.assign(process.env, {
     SUPABASE_URL: database.url,
     SUPABASE_ANON_KEY: 'anon',
@@ -24,7 +26,6 @@ before(async () => {
     IMAGEKIT_PRIVATE_KEY: 'none',
     IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
   });
-  const { createApp } = await import('../src/app.ts');
   const server = await listen(createApp(loadConfig(process.env), createLogger('silent'), { files: new MemoryStorage(), text: new FakeText(), images: new FakeImages(), shop: new FakeShop() }));
   servers.push(database.server, server.server);
   api = server.url;
@@ -174,27 +175,30 @@ test('logout ends only the session of the token', async () => {
   assert.equal(lastRequest()?.token, supabase.tokens.ana);
 });
 
-test('the credit check compares the balance', async () => {
-  const { checkCredits, InsufficientCreditsError } = createRequire(import.meta.url)('../services/supabase/creditsService');
-  assert.equal(await checkCredits({ userId: 'ana', amount: 2 }), 2);
-  await assert.rejects(checkCredits({ userId: 'ana', amount: 3 }), InsufficientCreditsError);
-});
-
 test('only the balance of an admin fills up by itself', async () => {
-  const { checkCredits, InsufficientCreditsError } = createRequire(import.meta.url)('../services/supabase/creditsService');
+  const balance = balanceIn(createClient(process.env.SUPABASE_URL!, 'service', { auth: { persistSession: false } }));
   const grants = () => supabase.requests.filter(({ path }) => path === '/rest/v1/rpc/grant_credits').map(({ body }) => body.p_amount);
   const usual = supabase.row;
   try {
     supabase.row = { role: 'admin', credits: { total: 105 } };
-    await checkCredits({ userId: 'ana', amount: 5 });
+    assert.equal(await balance('ana', 5), 105);
     assert.deepEqual(grants(), [], 'still enough');
-    assert.equal(await checkCredits({ userId: 'ana', amount: 60 }), 560);
+    assert.equal(await balance('ana', 60), 560);
     assert.deepEqual(grants(), [455]);
 
     supabase.row = { role: 'pro', credits: { total: 1 } };
-    await assert.rejects(checkCredits({ userId: 'ana', amount: 60 }), InsufficientCreditsError);
+    assert.equal(await balance('ana', 60), 1);
     assert.equal(grants().length, 1);
   } finally {
     supabase.row = usual;
   }
+});
+
+test('a second batch in a folder keeps the pages of the first', async () => {
+  const history = new History(createClient(process.env.SUPABASE_URL!, 'service', { auth: { persistSession: false } }));
+  supabase.answers['/rest/v1/generations'] = [200, [{ descriptions: ['a fox'], image_urls: ['1.png'] }]];
+  await history.rememberBatch({ userId: 'ana', folder: 'animals', scenes: ['a fox', 'an owl'], files: [{ url: '2.png' }] } as any);
+  const { descriptions, image_urls, folder_path } = lastRequest()!.body;
+  assert.deepEqual([descriptions, image_urls, folder_path], [['a fox', 'an owl'], ['1.png', '2.png'], 'batch/animals']);
+  assert.match(decodeURIComponent(lastRequest()!.query), /on_conflict=user_id,folder_path/);
 });

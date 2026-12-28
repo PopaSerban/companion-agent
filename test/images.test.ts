@@ -24,13 +24,13 @@ const supabase = new FakeSupabase();
 const logger = createLogger('silent');
 const servers: Server[] = [];
 let api: string;
-let topUpProblem = 'NoAdmin';
+let balance = 100;
 
 before(async () => {
   const database = await listen(supabase.listener);
   const client = createClient(database.url, 'service', { auth: { persistSession: false } });
   const app = express();
-  const queue = new Queue(client, () => Promise.reject(Object.assign(new Error(), { name: topUpProblem })));
+  const queue = new Queue(client, async () => balance);
   app.use(logRequests(logger), express.json(), requireUser(client), jobRoutes(queue), imageRoutes(queue, new FakeImages()), errorHandler);
   const server = await listen(app);
   servers.push(database.server, server.server);
@@ -160,9 +160,9 @@ test('an edit costs more in 4K, and a switched off web search stays off', async 
 test('nothing is uploaded without credits or for a file that is no picture', async () => {
   assert.equal((await edit({}, 'text/html')).status, 400);
   assert.equal((await edit({}, 'image/png', new Uint8Array([1, 2, 3]))).status, 400);
-  topUpProblem = 'InsufficientCreditsError';
+  balance = 2;
   const { status } = await edit({});
-  topUpProblem = 'NoAdmin';
+  balance = 100;
   assert.equal(status, 402);
   assert.ok(!supabase.requests.some(({ path }) => path.endsWith('start_job')));
 });
