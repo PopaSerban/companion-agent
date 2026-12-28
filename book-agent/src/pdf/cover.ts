@@ -113,6 +113,7 @@ function describeContents(settings: CoverSettings): string {
     case 'connect-dots': return count(settings.puzzles, isLargePrint(settings) ? 'large-print picture' : 'picture');
     case 'cryptogram': return count(settings.puzzles, isLargePrint(settings) ? 'large-print cryptogram' : 'cryptogram');
     case 'crossword': return count(settings.puzzles, 'crossword');
+    case 'hangman': return `${count(settings.puzzles * settings.wordsPerPuzzle, 'word')} to guess`;
     case 'word-scramble': return count(settings.puzzles, isLargePrint(settings) ? 'large-print scramble' : 'word scramble');
     default: return count(settings.puzzles, isLargePrint(settings) ? 'large-print puzzle' : 'puzzle');
   }

@@ -1,16 +1,7 @@
 import { createRandom, shuffle, type Random } from '../random.ts';
 import { isBlocked } from '../words/blocked.ts';
 import type { Difficulty } from './difficulty.ts';
-
-/** One line of a puzzle that is a list of words. */
-export type WordTask = {
-  /** The solution in capitals. */
-  answer: string;
-  /** What is printed instead of it. */
-  printed: string;
-  /** The letters at the start of the answer that are filled in. */
-  given: string;
-};
+import { toCapitals, type WordTask } from './word-task.ts';
 
 const MAX_TRIES = 200;
 const LETTER = /\p{L}/u;
@@ -48,10 +39,6 @@ export function findScrambleProblems(tasks: readonly WordTask[]): string[] {
     if (tasks.some((other) => other.answer === printed)) problems.push(`"${printed}" is the answer of another line`);
   }
   return [...new Set(problems)];
-}
-
-export function toCapitals(word: string): string {
-  return word.normalize('NFC').trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
 function scramble(answer: string, answers: readonly string[], random: Random): string {

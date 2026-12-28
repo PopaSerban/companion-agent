@@ -1,7 +1,7 @@
 /** How large the puzzles come out in print. Draws nothing, so a settings form can use it. */
 import {
   MIN_WORDS, type ConnectDotsSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type NumberSearchSettings, type SudokuSettings,
-  type WordScrambleSettings, type WordSearchSettings,
+  type HangmanSettings, type MissingVowelsSettings, type WordScrambleSettings, type WordSearchSettings,
 } from '../book.ts';
 import { MIN_FONT_POINTS, type Size } from '../kdp/rules.ts';
 import { MAX_TEXT_LENGTH } from '../words/texts.ts';
@@ -42,11 +42,18 @@ const MAX_LIST_CELL = 26;
 export const LIST_CELLS = 19;
 export const LIST_NUMBER_CELLS = 2;
 export const ONE_COLUMN_WORDS = 12;
+/** The alphabet below a hangman word stands in two rows. */
+export const ALPHABET_COLUMNS = 13;
 
 type GridSettings = WordSearchSettings | NumberSearchSettings;
+type ListSettings = WordScrambleSettings | MissingVowelsSettings;
 
 function hasGrid(settings: PrintSettings): settings is GridSettings {
   return settings.kind === 'word-search' || settings.kind === 'number-search';
+}
+
+function isList(settings: PrintSettings): settings is ListSettings {
+  return settings.kind === 'word-scramble' || settings.kind === 'missing-vowels';
 }
 
 function signsOf({ kind }: GridSettings): string {
@@ -72,7 +79,10 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
       return `The numbers would be ${dotNumberSize(settings).toFixed(1)} pt, and less than ${MIN_DOT_NUMBER_SIZE} pt is hard to read. Choose a larger page size or fewer dots.`;
     }
   }
-  if (settings.kind === 'word-scramble' && listLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST < MIN_LIST_LETTER) {
+  if (settings.kind === 'hangman' && hangmanLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST < MIN_LIST_LETTER) {
+    return 'The letters would be too small. Use fewer words on a page or a larger page size.';
+  }
+  if (isList(settings) && listLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST < MIN_LIST_LETTER) {
     return `The letters would be too small. Use ${ONE_COLUMN_WORDS} words or fewer, or a larger page size.`;
   }
   if (hasGrid(settings) && settings.gridSize > largestGrid(settings)) {
@@ -88,7 +98,8 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
   if ('largePrint' in settings && settings.largePrint && !isLargePrint(settings)) {
     if (settings.kind === 'connect-dots') return 'Large print needs numbers of 16 pt. Choose a larger page size or an easier level.';
     if (settings.kind === 'cryptogram') return `Large print needs letters of 16 pt. ${advice}`;
-    if (settings.kind === 'word-scramble') return `Large print needs letters of 16 pt. Use ${ONE_COLUMN_WORDS} words or fewer, or a larger page size.`;
+    if (settings.kind === 'hangman') return 'Large print needs letters of 16 pt. Use fewer words on a page or a larger page size.';
+    if (isList(settings)) return `Large print needs letters of 16 pt. Use ${ONE_COLUMN_WORDS} words or fewer, or a larger page size.`;
     return settings.kind === 'sudoku'
       ? `Large print needs digits of 16 pt, and these would be ${digitSize(settings).toFixed(1)} pt. ${advice}`
       : 'Large print needs letters and words of 16 pt. Use a smaller grid, fewer words or a larger page size.';
@@ -101,7 +112,9 @@ export function isLargePrint(settings: PrintSettings): boolean {
   switch (settings.kind) {
     case 'word-search':
     case 'number-search': return hasLargeLetters(settings);
-    case 'word-scramble': return listLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST >= LARGE_PRINT_SIZE;
+    case 'hangman': return hangmanLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST >= LARGE_PRINT_SIZE;
+    case 'word-scramble':
+    case 'missing-vowels': return listLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST >= LARGE_PRINT_SIZE;
     case 'sudoku': return digitSize(settings) >= LARGE_PRINT_SIZE;
     case 'connect-dots': return dotNumberSize(settings) >= LARGE_PRINT_SIZE;
     case 'cryptogram': return (codedLayout(settings)?.cell ?? 0) * LETTER_SIZE_IN_CODE >= LARGE_PRINT_SIZE;
@@ -137,11 +150,22 @@ function largestGrid(settings: GridSettings): number {
 }
 
 /** A list of words in one column, or in two when it is long. The same size for all puzzles of a book. */
-export function listLayout({ wordsPerPuzzle }: Pick<WordScrambleSettings, 'wordsPerPuzzle'>, { width, height }: Size): { columns: number; rows: number; cell: number } {
+export function listLayout({ wordsPerPuzzle }: Pick<ListSettings, 'wordsPerPuzzle'>, { width, height }: Size): { columns: number; rows: number; cell: number } {
   const columns = wordsPerPuzzle > ONE_COLUMN_WORDS ? 2 : 1;
   const rows = Math.ceil(wordsPerPuzzle / columns);
   // A line needs room for the printed letters and for the written ones below.
   return { columns, rows, cell: Math.min(MAX_LIST_CELL, width / columns / LIST_CELLS, height / rows / 2.35) };
+}
+
+type HangmanLayout = { cell: number; gallows: number; isStacked: boolean };
+
+/** One game stands below its gallows. Two or four have it on the left. `gallows` is the side of its square. */
+export function hangmanLayout({ wordsPerPuzzle }: Pick<HangmanSettings, 'wordsPerPuzzle'>, { width, height }: Size): HangmanLayout {
+  const isStacked = wordsPerPuzzle === 1;
+  const gallows = isStacked ? Math.min(width * 0.75, height * 0.55) : Math.min(width * 0.3, (height / wordsPerPuzzle) * 0.85);
+  const textWidth = isStacked ? width : width - gallows * 1.1;
+  const longest = LIST_CELLS - LIST_NUMBER_CELLS;
+  return { isStacked, gallows, cell: Math.min(MAX_LIST_CELL, textWidth / longest, isStacked ? (height * 0.4) / 7 : gallows / 5) };
 }
 
 type CodedLayout = { cell: number; columns: number; rows: number; hasKeyTable: boolean };

@@ -1,6 +1,6 @@
 import type {
   ColoringSettings, CoverText, CrosswordSettings, CryptogramSettings, NumberSearchSettings, PrintSettings, PuzzleClues, PuzzleText, PuzzleWords, TitleText,
-  WordScrambleSettings, WordSearchSettings,
+  HangmanSettings, MissingVowelsSettings, WordScrambleSettings, WordSearchSettings,
 } from './book.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
@@ -10,7 +10,8 @@ import { cryptogramPages } from './pdf/puzzles/cryptogram.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
 import type { PuzzlePages } from './pdf/puzzles/pages.ts';
 import { sudokuPages } from './pdf/puzzles/sudoku.ts';
-import { wordListPages } from './pdf/puzzles/word-list.ts';
+import { hangmanPages } from './pdf/puzzles/hangman.ts';
+import { wordListPages, type TitledList } from './pdf/puzzles/word-list.ts';
 import { wordSearchPages } from './pdf/puzzles/word-search.ts';
 import { checkCover, checkInterior, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
@@ -22,6 +23,8 @@ import type { Difficulty } from './puzzles/difficulty.ts';
 import { forPuzzle } from './puzzles/error.ts';
 import { createMaze, MAZE_SIZES } from './puzzles/maze.ts';
 import { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
+import { createHangman } from './puzzles/hangman.ts';
+import { createMissingVowels } from './puzzles/missing-vowels.ts';
 import { createWordScramble } from './puzzles/word-scramble.ts';
 import { createNumberSearch, createWordSearch } from './puzzles/word-search.ts';
 import { makeNumbers } from './words/numbers.ts';
@@ -47,7 +50,7 @@ const MAX_MADE_SUDOKUS = 1000;
 
 /**
  * Draws the inside of the book and checks it against the KDP rules. The same input
- * always gives the same pages. Word searches and word scrambles need words, number searches may have numbers, crosswords need answers with
+ * always gives the same pages. Word searches, scrambles, missing vowels and hangman need words, number searches may have numbers, crosswords need answers with
  * clues, and cryptograms need texts.
  */
 export async function makeInterior(
@@ -90,9 +93,10 @@ function createPages(settings: PrintSettings, content: PuzzleContent, onProgress
         ({ title: 'Number Search', words: makeNumbers(settings, settings.seed * SEEDS_PER_BOOK + index) }));
     return wordSearchPages(settings, createSearches(settings, lists, onProgress));
   }
-  if (settings.kind === 'word-scramble') {
+  if (settings.kind === 'word-scramble' || settings.kind === 'missing-vowels' || settings.kind === 'hangman') {
     const lists = content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
-    return wordListPages(settings, createScrambles(settings, lists, onProgress));
+    const puzzles = createWordTasks(settings, lists, onProgress);
+    return settings.kind === 'hangman' ? hangmanPages(settings, puzzles) : wordListPages(settings, puzzles);
   }
   if (settings.kind === 'crossword') {
     const lists = content.map((item) => ('clues' in item ? item : { title: item.title, clues: [] }));
@@ -145,14 +149,16 @@ function createSearches(
   );
 }
 
-function createScrambles(
-  { puzzles, wordsPerPuzzle, difficulty, seed }: WordScrambleSettings, lists: readonly PuzzleWords[], onProgress: OnProgress,
-): { title: string; puzzle: ReturnType<typeof createWordScramble> }[] {
+const CREATE_TASKS = { 'word-scramble': createWordScramble, 'missing-vowels': createMissingVowels, hangman: createHangman };
+
+function createWordTasks(
+  { kind, puzzles, wordsPerPuzzle, difficulty, seed }: WordScrambleSettings | MissingVowelsSettings | HangmanSettings, lists: readonly PuzzleWords[], onProgress: OnProgress,
+): TitledList[] {
   checkListCount(lists, puzzles);
   return lists.map(({ title, words }, index) =>
     forPuzzle(index, () => {
       checkWordCount(words, wordsPerPuzzle);
-      const puzzle = createWordScramble({ words, difficulty, seed: seed * SEEDS_PER_BOOK + index });
+      const puzzle = CREATE_TASKS[kind]({ words, difficulty, seed: seed * SEEDS_PER_BOOK + index });
       onProgress(index + 1, puzzles);
       return { title, puzzle };
     }),

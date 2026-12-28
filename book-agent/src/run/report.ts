@@ -19,6 +19,8 @@ const WRITTEN_BY_CLAUDE = {
   crossword: 'the title, subtitle, back cover text, puzzle titles, answers and clues',
   cryptogram: 'the title, subtitle, back cover text, puzzle titles and hidden texts',
   'word-scramble': 'the title, subtitle, back cover text, puzzle titles and word lists',
+  'missing-vowels': 'the title, subtitle, back cover text, puzzle titles and word lists',
+  hangman: 'the title, subtitle, back cover text, page titles and words',
   'number-search': 'the title, subtitle and back cover text',
   sudoku: 'the title, subtitle and back cover text',
   maze: 'the title, subtitle and back cover text',

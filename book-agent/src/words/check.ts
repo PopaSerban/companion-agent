@@ -1,4 +1,6 @@
 import type { PuzzleKind } from '../puzzles/difficulty.ts';
+import { MIN_DIFFERENT_LETTERS } from '../puzzles/hangman.ts';
+import { findVowelProblem, withoutVowels } from '../puzzles/missing-vowels.ts';
 import { longestWordThatFits, type Shape } from '../puzzles/shapes.ts';
 import { isBlocked } from './blocked.ts';
 import { readsEitherWay, toLetters } from './letters.ts';
@@ -8,6 +10,9 @@ export type WordRules = {
   maxLetters: number;
   /** Two words from the same letters would have the same scramble. */
   noAnagrams?: boolean;
+  /** The word must still work without its vowels, and look different from the others. */
+  hidesVowels?: boolean;
+  minDifferentLetters?: number;
 };
 
 const MIN_LETTERS = 4;
@@ -18,7 +23,13 @@ export function wordRules(
   { kind, gridSize = MAX_LETTERS, shape }: { kind?: PuzzleKind; gridSize?: number; shape?: Shape | undefined },
 ): WordRules {
   const longest = shape ? longestWordThatFits(shape, gridSize) : gridSize;
-  return { minLetters: MIN_LETTERS, maxLetters: Math.min(MAX_LETTERS, longest), ...(kind === 'word-scramble' && { noAnagrams: true }) };
+  return {
+    minLetters: MIN_LETTERS,
+    maxLetters: Math.min(MAX_LETTERS, longest),
+    ...(kind === 'word-scramble' && { noAnagrams: true }),
+    ...(kind === 'missing-vowels' && { hidesVowels: true }),
+    ...(kind === 'hangman' && { minDifferentLetters: MIN_DIFFERENT_LETTERS }),
+  };
 }
 
 export type Rejection = { word: string; reason: string };
@@ -52,7 +63,7 @@ export function selectWords(
 
 function findProblem(
   word: string,
-  { minLetters, maxLetters, noAnagrams }: WordRules,
+  { minLetters, maxLetters, noAnagrams, hidesVowels, minDifferentLetters = 1 }: WordRules,
   inBook: ReadonlySet<string>,
   inPuzzle: readonly string[],
 ): string | undefined {
@@ -67,6 +78,14 @@ function findProblem(
   const sorted = [...letters].sort().join('');
   const anagram = noAnagrams && inPuzzle.find((other) => [...toLetters(other)].sort().join('') === sorted);
   if (anagram && toLetters(anagram) !== letters) return `has the same letters as "${anagram}"`;
+
+  if (new Set(letters).size < minDifferentLetters) return `needs ${minDifferentLetters} different letters`;
+  if (hidesVowels) {
+    const problem = findVowelProblem(word);
+    if (problem) return problem;
+    const twin = inPuzzle.find((other) => withoutVowels(other) === withoutVowels(word));
+    if (twin && toLetters(twin) !== letters) return `looks like "${twin}" without vowels`;
+  }
 
   // A word inside another word would be findable in two places.
   const overlap = inPuzzle.find((other) => {

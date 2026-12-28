@@ -56,6 +56,8 @@ async function planBook(settings: BookSettings, largePrint: boolean, ask: AskCla
   switch (settings.kind) {
     case 'word-search':
     case 'word-scramble':
+    case 'missing-vowels':
+    case 'hangman':
     case 'crossword': return planThemedBook(settings, largePrint, await loadPlanPrompt(), ask);
     case 'coloring': return planColoringBook(settings, await loadColoringPlanPrompt(), ask);
     default: return planCover(settings, largePrint, await loadCoverPrompt(), ask);
@@ -84,7 +86,7 @@ async function makeColoringFiles(
 async function writeContent(
   settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
 ): Promise<PuzzleContent> {
-  if (settings.kind === 'word-search' || settings.kind === 'word-scramble') {
+  if (settings.kind === 'word-search' || settings.kind === 'word-scramble' || settings.kind === 'missing-vowels' || settings.kind === 'hangman') {
     const prompts = { write: await loadWordsPrompt(), review: await loadReviewPrompt() };
     return writeWords(settings, plan.puzzleThemes, await folder.readWords(), prompts, ask, async (done) => {
       await folder.saveWords(done);
