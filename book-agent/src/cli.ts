@@ -20,7 +20,8 @@ const USAGE = `Usage:
 A coloring book needs drawings. "build" says what they may cost and pays for nothing until you give a limit
 in dollars with --max-cost. You can also put your own drawings in the book's folder.
 
-"publish" uploads a finished book for the web app. It needs the settings from .env.example.
+"publish" uploads a finished book for the web app. Four books stay there: a fifth replaces the oldest one,
+whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
   --kind        word-search, sudoku, maze or coloring (word-search)
@@ -138,7 +139,9 @@ async function publish(folder: BookFolder): Promise<void> {
   // Loaded only here, so that the secret key never reaches the Claude process.
   const { SUPABASE_URL, SUPABASE_SECRET_KEY, BOOK_OWNER_ID } = readEnvironment(publishEnvironment);
   const database = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
-  const { bookId, passed } = await publishBook(folder, database, BOOK_OWNER_ID, console.log);
+  const hasOriginal = (slug: string) =>
+    new BookFolder(booksRoot, slug).readFinished().then(() => true, () => false);
+  const { bookId, passed } = await publishBook(folder, database, BOOK_OWNER_ID, hasOriginal, console.log);
   console.log(`Uploaded as book ${bookId}${passed ? '' : ', marked as failed because of its KDP checks'}`);
 }
 

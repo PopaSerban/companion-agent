@@ -40,6 +40,8 @@ node src/cli.ts publish garden-birds
 
 This uploads the files, the check results and a preview of every page. Publishing again replaces the files of the same book.
 
+Four books stay online, to save storage. A fifth one removes the oldest from the web app, but only if its original is still in `books/`.
+
 ## Structure
 
 | Folder | Job |

@@ -48,7 +48,7 @@ await folder.write('cover.pdf', await drawCover(settings, plan, 24));
 const passed = { name: 'Page size', passed: true, detail: 'fine' };
 await folder.saveChecks({ interior: [passed], cover: [passed] });
 
-const publish = () => publishBook(folder, client, OWNER, () => {});
+const publish = () => publishBook(folder, client, OWNER, async () => true, () => {});
 const count = async (table: string) => (await db.query<{ n: number }>(`select count(*)::int as n from ${table}`)).rows[0]!.n;
 
 test('refuses a book whose build did not finish', async () => {
@@ -88,10 +88,31 @@ test('a failed upload is recorded and can be repeated', async () => {
   await cp(folder.path, broken.path, { recursive: true });
   await writeFile(join(broken.path, 'cover.pdf'), 'not a pdf');
   const before = files.size;
-  await assert.rejects(publishBook(broken, client, OWNER, () => {}));
+  await assert.rejects(publishBook(broken, client, OWNER, async () => true, () => {}));
   assert.ok(files.size > before, 'the files of the good upload stay');
   const { rows } = await db.query<{ status: string }>('select status from public.books');
   assert.deepEqual(rows, [{ status: 'failed' }]);
   await publish();
   assert.equal(files.size, before);
+});
+
+test('a fifth book removes the oldest one, but only if its original is on this computer', async () => {
+  const publishCopy = async (slug: string, hasOriginal: boolean) => {
+    const copy = new BookFolder(root, slug);
+    await cp(folder.path, copy.path, { recursive: true });
+    await copy.write('book.json', JSON.stringify({ ...settings, slug }));
+    await publishBook(copy, client, OWNER, async () => hasOriginal, () => {});
+  };
+  const slugs = async () => (await db.query<{ slug: string }>('select slug from public.books order by created_at')).rows.map(({ slug }) => slug);
+  await db.query('delete from public.books');
+  files.clear();
+  for (const slug of ['one', 'two', 'three', 'four']) await publishCopy(slug, false);
+  const perBook = files.size / 4;
+
+  await assert.rejects(publishCopy('five', false), /is not on this computer/);
+  assert.deepEqual(await slugs(), ['one', 'two', 'three', 'four']);
+  await publishCopy('two', false);
+  await publishCopy('five', true);
+  assert.deepEqual(await slugs(), ['two', 'three', 'four', 'five']);
+  assert.equal(files.size, perBook * 4);
 });
