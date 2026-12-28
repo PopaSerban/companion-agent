@@ -13,9 +13,10 @@ import { ImageKitStorage, type FileStorage } from './gallery/fileStorage.ts';
 import { galleryRoutes } from './gallery/routes.ts';
 import { errorHandler, notFound } from './http/errors.ts';
 import { logRequests } from './http/logging.ts';
-import { OpenAiArtist, type Artist } from './images/artist.ts';
 import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts';
+import { FalImageModel, type ImageModel } from './images/imageModel.ts';
 import { imageRoutes } from './images/routes.ts';
+import { OpenAiSceneWriter, type SceneWriter } from './images/sceneWriter.ts';
 import { SupabaseJobStore } from './jobs/jobStore.ts';
 import { Queue } from './jobs/queue.ts';
 import { Worker } from './jobs/worker.ts';
@@ -31,11 +32,12 @@ const limitPerAddress = (minutes: number, limit: number) =>
   });
 
 /** Outside services that tests replace. */
-export type Services = { files: FileStorage; artist: Artist; stripe?: Stripe };
+export type Services = { files: FileStorage; writer: SceneWriter; images: ImageModel; stripe?: Stripe };
 
-export const connectServices = ({ imageKit, openAi, stripe }: Config): Services => ({
+export const connectServices = ({ imageKit, openAi, falKey, stripe }: Config): Services => ({
   files: new ImageKitStorage(imageKit),
-  artist: new OpenAiArtist(openAi),
+  writer: new OpenAiSceneWriter(openAi),
+  images: new FalImageModel(falKey),
   stripe: stripe && new Stripe(stripe.secretKey),
 });
 
@@ -43,8 +45,8 @@ const connectSupabase = ({ supabase }: Config) =>
   createClient(supabase.url, supabase.serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
 /** Does the slow work that the routes hand in. */
-export function createWorker(config: Config, logger: Logger, { files, artist }: Services): Worker {
-  const handlers = { [COLORING_PAGES]: coloringPagesHandler(artist, files, rememberBatch, logger) };
+export function createWorker(config: Config, logger: Logger, { files, writer, images }: Services): Worker {
+  const handlers = { [COLORING_PAGES]: coloringPagesHandler(writer, images, files, rememberBatch, logger) };
   return new Worker(new SupabaseJobStore(connectSupabase(config)), handlers, logger);
 }
 

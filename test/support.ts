@@ -3,8 +3,9 @@ import { once } from 'node:events';
 import http, { type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
-import type { Artist } from '../src/images/artist.ts';
 import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
+import type { ImageModel, ImageOrder } from '../src/images/imageModel.ts';
+import type { SceneWriter } from '../src/images/sceneWriter.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const KEY_ID = 'test-key';
@@ -121,15 +122,21 @@ export class MemoryStorage implements FileStorage {
   }
 }
 
-/** Draws gray pages for free. An idea with "broken" in it fails. */
-export class FakeArtist implements Artist {
-  ideas = ['a cat', 'a broken dog', 'a bird'];
+export class FakeWriter implements SceneWriter {
+  scenes = ['a cat', 'a broken dog', 'a bird'];
 
-  async thinkOfPages() {
-    return this.ideas;
+  async write() {
+    return this.scenes;
   }
-  async draw(idea: string) {
-    if (idea.includes('broken')) throw new Error('no picture');
+}
+
+/** Draws black pages for free. A prompt with "broken" in it fails. */
+export class FakeImages implements ImageModel {
+  orders: ImageOrder[] = [];
+
+  async draw(order: ImageOrder) {
+    this.orders.push(order);
+    if (String(order.input.prompt).includes('broken')) throw new Error('no picture');
     return sharp({ create: { width: 20, height: 30, channels: 3, background: '#111' } }).png().toBuffer();
   }
 }

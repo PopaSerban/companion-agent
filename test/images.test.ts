@@ -12,7 +12,7 @@ import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
 import type { Job } from '../src/jobs/jobStore.ts';
 import { Queue } from '../src/jobs/queue.ts';
-import { FakeArtist, FakeSupabase, MemoryStorage, listen } from './support.ts';
+import { FakeImages, FakeSupabase, FakeWriter, MemoryStorage, listen } from './support.ts';
 
 const supabase = new FakeSupabase();
 const logger = createLogger('silent');
@@ -50,18 +50,36 @@ test('a batch costs only the pages that worked, and lands in the folder of its o
   const storage = new MemoryStorage();
   const batches: Batch[] = [];
   const remember = async (batch: Batch) => { batches.push(batch); throw new Error('history is down'); };
-  const { result, creditsUsed } = await coloringPagesHandler(new FakeArtist(), storage, remember, logger)(job, signal);
+  const images = new FakeImages();
+  const { result, creditsUsed } = await coloringPagesHandler(new FakeWriter(), images, storage, remember, logger)(job, signal);
 
   assert.equal(creditsUsed, 2);
   assert.equal((result as { failed: number }).failed, 1);
   assert.deepEqual([...storage.files.values()].map(({ filePath }) => filePath).sort(), ['/u_ana/batch/my_pets/page_1.png', '/u_ana/batch/my_pets/page_3.png']);
-  assert.deepEqual(batches[0]?.ideas, ['a cat', 'a bird']);
+  assert.deepEqual(batches[0]?.scenes, ['a cat', 'a bird']);
+  assert.match(images.orders[0]!.endpoint, /gpt-image/, 'bold shapes for young children');
 });
 
 test('a batch without any page fails, so all credits come back', async () => {
-  const artist = new FakeArtist();
-  artist.ideas = ['broken'];
-  await assert.rejects(coloringPagesHandler(artist, new MemoryStorage(), async () => {}, logger)(job, signal), /could not draw/);
+  const writer = new FakeWriter();
+  writer.scenes = ['broken'];
+  await assert.rejects(coloringPagesHandler(writer, new FakeImages(), new MemoryStorage(), async () => {}, logger)(job, signal), /could not draw/);
+});
+
+test('the largest batch fits in the database, so its credits are never given back by mistake', async () => {
+  const folder = 'f'.repeat(60);
+  assert.equal(ColoringPages.safeParse({ ...request, folder: `${folder}f` }).success, false);
+
+  const uuid = '00000000-0000-4000-8000-000000000001';
+  const storage = new MemoryStorage();
+  storage.upload = async (path, name) => ({ fileId: 'i'.repeat(24), url: `https://ik.imagekit.io/account${path}/${name}_123456789`, thumbnailUrl: 't'.repeat(300) });
+  const writer = new FakeWriter();
+  writer.scenes = Array.from({ length: 100 }, (_, page) => `scene ${page}`);
+  const images = new FakeImages();
+  const handler = coloringPagesHandler(writer, images, storage, async () => {}, logger);
+  const { result } = await handler({ ...job, owner_id: uuid, request: { ...request, folder, count: 100, category: 2 } }, signal);
+  assert.ok(JSON.stringify(result).length < 32_000);
+  assert.match(images.orders[0]!.endpoint, /nano-banana/, 'fine detail for adults');
 });
 
 test('a page is ready to print: full size, black lines, transparent paper', async () => {
@@ -78,7 +96,7 @@ test('a page is ready to print: full size, black lines, transparent paper', asyn
 });
 
 test('the web app gets its pictures when the job is done', async () => {
-  const files = [{ fileId: 'f', url: 'https://images.example.com/1.png', thumbnailUrl: '' }];
+  const files = [{ fileId: 'f', url: 'https://images.example.com/1.png' }];
   starting([200, { id: 'job', status: 'succeeded', result: { folder: 'pets', failed: 1, files }, error: null }]);
   const { status, body } = await order({ 'Idempotency-Key': 'click-1' });
   assert.equal(status, 200);

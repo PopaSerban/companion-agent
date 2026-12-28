@@ -40,7 +40,7 @@ export const topUp = (userId: string, amount: number): Promise<unknown> =>
   require('../services/supabase/creditsService').checkCredits({ userId, amount });
 
 /** Adds a batch to the user's history and to the numbers on the dashboard. */
-export async function rememberBatch({ userId, folder, ideas, files }: Batch): Promise<void> {
+export async function rememberBatch({ userId, folder, scenes, files }: Batch): Promise<void> {
   const history = require('../services/supabase/generationsService');
   const users = require('../services/supabase/usersService');
   await users.incrementUserGenerations(userId, files.length);
@@ -48,7 +48,7 @@ export async function rememberBatch({ userId, folder, ideas, files }: Batch): Pr
     userId,
     folderName: folder,
     folderPath: `batch/${folder}`,
-    descriptions: ideas,
+    descriptions: scenes,
     imageUrls: files.map(({ url }) => url),
     generationType: 'bookImages',
   });
