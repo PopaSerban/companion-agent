@@ -17,9 +17,9 @@ test('says why each word was rejected', () => {
   );
   assert.deepEqual(accepted, ['Bowl', 'Owlet', 'Watering can']);
   assert.deepEqual(rejected.map(({ reason }) => reason), [
-    'too short',
-    'overlaps with "Bowl"',
-    'too long',
+    'too short, 4 letters at least',
+    'already in this puzzle',
+    'too long, 12 letters at most',
     'already used in this book',
     'has characters that cannot go in a grid',
     'overlaps with "Bowl"',

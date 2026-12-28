@@ -1,6 +1,5 @@
 import type { PrintSettings } from '../book.ts';
-import { MIN_OUTSIDE_MARGIN, minInsideMargin, printedPageCount, TRIM_SIZES, type Size } from '../kdp/rules.ts';
-import { inches } from './canvas.ts';
+import { inches, MIN_OUTSIDE_MARGIN, minInsideMargin, printedPageCount, TRIM_SIZES, type Size } from '../kdp/rules.ts';
 
 /** Wider than KDP's minimum, so nothing looks cramped or gets lost in the spine. */
 const EXTRA_MARGIN = 0.25;

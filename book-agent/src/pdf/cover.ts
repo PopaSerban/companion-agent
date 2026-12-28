@@ -1,13 +1,13 @@
 import { cmyk, LineCapStyle, type Color, type PDFPage } from '@cantoo/pdf-lib';
 import type { CoverText, PrintSettings } from '../book.ts';
 import {
-  BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
+  BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, inches, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
 } from '../kdp/rules.ts';
 import { createMaze, type Maze } from '../puzzles/maze.ts';
 import { createRandom, pick } from '../random.ts';
 import {
-  addPage, createDocument, drawCentered, drawDownwards, drawParagraph, fitTextSize, inches, WHITE, type Box, type Fonts,
+  addPage, createDocument, drawCentered, drawDownwards, drawParagraph, fitTextSize, WHITE, type Box, type Fonts,
 } from './canvas.ts';
 import { isLargePrint } from './interior.ts';
 
