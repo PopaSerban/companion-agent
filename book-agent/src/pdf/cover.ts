@@ -1,9 +1,10 @@
-import { cmyk, type Color, type PDFPage } from '@cantoo/pdf-lib';
+import { cmyk, LineCapStyle, type Color, type PDFPage } from '@cantoo/pdf-lib';
 import type { CoverText, PrintSettings } from '../book.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
 } from '../kdp/rules.ts';
+import { createMaze, type Maze } from '../puzzles/maze.ts';
 import { createRandom, pick } from '../random.ts';
 import {
   addPage, createDocument, drawCentered, drawDownwards, drawParagraph, fitTextSize, inches, WHITE, type Box, type Fonts,
@@ -33,7 +34,7 @@ export async function drawCover(settings: PrintSettings, plan: CoverText, pageCo
   const front = { ...panel, x: back.x + back.width + spine };
 
   page.drawRectangle({ x: 0, y: 0, width: page.getWidth(), height: page.getHeight(), color: palette.background });
-  drawLetterPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings.seed);
+  drawPattern(page, inset(front, inches(COVER_SAFE_MARGIN)), fonts, palette, settings);
   drawFront(page, inset(front, SAFE_MARGIN), fonts, palette, settings, plan);
   drawBack(page, inset(back, SAFE_MARGIN), fonts, plan);
   if (pageCount >= MIN_PAGES_FOR_SPINE_TEXT) {
@@ -94,19 +95,42 @@ function drawSpine(page: PDFPage, spine: Box, { bold }: Fonts, settings: PrintSe
   drawDownwards(page, text, spine.x + spine.width / 2 - size * 0.25, top, { font: bold, size, color: WHITE });
 }
 
-/** Stays inside the safe area, because KDP rejects covers with letters cut at the edge. */
-function drawLetterPattern(page: PDFPage, area: Box, { bold }: Fonts, palette: Palette, seed: number): void {
+/** Shows the kind of puzzle. Stays inside the safe area, because KDP rejects covers with letters cut at the edge. */
+function drawPattern(page: PDFPage, area: Box, { bold }: Fonts, { pattern }: Palette, { kind, seed }: PrintSettings): void {
+  if (kind === 'maze') {
+    const size = Math.ceil(Math.max(area.width, area.height) / PATTERN_CELL);
+    drawMazePattern(page, area, createMaze({ size, seed }), pattern);
+    return;
+  }
   const random = createRandom(seed);
-  const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const characters = [...(kind === 'sudoku' ? '123456789' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')];
   const columns = Math.floor(area.width / PATTERN_CELL);
   const rows = Math.floor(area.height / PATTERN_CELL);
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       const x = area.x + (area.width / columns) * (column + 0.5);
       const y = area.y + (area.height / rows) * (row + 0.5);
-      drawCentered(page, pick(alphabet, random), x, y - 8, { font: bold, size: 22, color: palette.pattern });
+      drawCentered(page, pick(characters, random), x, y - 8, { font: bold, size: 22, color: pattern });
     }
   }
+}
+
+/** Fills the area with the top left part of a larger maze. */
+function drawMazePattern(page: PDFPage, area: Box, { rightWalls, bottomWalls }: Maze, color: Color): void {
+  const columns = Math.floor(area.width / PATTERN_CELL);
+  const rows = Math.floor(area.height / PATTERN_CELL);
+  const [width, height] = [area.width / columns, area.height / rows];
+  const walls = [`M 0 0 H ${area.width} V ${area.height} H 0 Z`];
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const [right, bottom] = [(column + 1) * width, (row + 1) * height];
+      if (rightWalls[row]![column]) walls.push(`M ${right} ${row * height} V ${bottom}`);
+      if (bottomWalls[row]![column]) walls.push(`M ${column * width} ${bottom} H ${right}`);
+    }
+  }
+  page.drawSvgPath(walls.join(' '), {
+    x: area.x, y: area.y + area.height, borderColor: color, borderWidth: 4, borderLineCap: LineCapStyle.Projecting,
+  });
 }
 
 function inset(box: Box, amount: number): Box {
