@@ -26,7 +26,7 @@ const EnvSchema = z.object({
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   OPENAI_API_KEY: z.string().min(1),
-  OPENAI_MODEL: z.string().default('gpt-3.5-turbo'),
+  OPENAI_TEXT_MODEL: z.string().default('gpt-6-luna'),
   FAL_KEY: z.string().min(1),
   IMAGEKIT_PUBLIC_KEY: z.string().min(1),
   IMAGEKIT_PRIVATE_KEY: z.string().min(1),
@@ -82,7 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       anonKey: settings.SUPABASE_ANON_KEY,
       serviceRoleKey: settings.SUPABASE_SERVICE_ROLE_KEY,
     },
-    openAi: { apiKey: settings.OPENAI_API_KEY, model: settings.OPENAI_MODEL },
+    openAi: { apiKey: settings.OPENAI_API_KEY, model: settings.OPENAI_TEXT_MODEL },
     falKey: settings.FAL_KEY,
     imageKit: {
       publicKey: settings.IMAGEKIT_PUBLIC_KEY,

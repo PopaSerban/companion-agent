@@ -30,6 +30,4 @@ export const scenesPrompt = (audience: Audience, count: number) => `You plan col
 Write ${count} scenes for the theme you get, one for each page.
 - ${SCENES[audience]}
 - Every scene clearly belongs to the theme and differs from the others in subject, action or place.
-- One or two sentences that say what can be seen. Leave out the drawing style, because it is added later.
-
-Answer with JSON only, like {"scenes": ["...", "..."]}.`;
+- One or two sentences that say what can be seen. Leave out the drawing style, because it is added later.`;
