@@ -49,7 +49,18 @@ This uploads the files, the check results and a preview of every page. Publishin
 | `src/preflight` | Reading the finished files back and checking them |
 | `src/run` | The book folder and the report |
 | `src/library` | Uploading finished books |
+| `src/platform` | The few parts that differ between Node and the browser |
 | `prompts`, `skills` | What the models are told |
+
+## Use in the web app
+
+`src/index.ts` lists what the web app may use. It runs the same code as the command line, so both make the same pages and the same checks. Pack it with:
+
+```bash
+npm run pack-browser
+```
+
+Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in `package.json` with every change. Run it in a Web Worker, because drawing a book takes a few seconds.
 
 ## Development
 

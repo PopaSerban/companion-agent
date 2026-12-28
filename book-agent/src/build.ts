@@ -1,11 +1,8 @@
-import type { PuzzleWords } from './book.ts';
 import type { AskClaude } from './claude.ts';
-import { drawCover } from './pdf/cover.ts';
-import { drawInterior, interiorPageCount, isLargePrint } from './pdf/interior.ts';
-import { checkCover, checkInterior, type Check } from './preflight/check.ts';
-import { readPdf } from './preflight/read-pdf.ts';
+import { makeCover, makeInterior } from './make-files.ts';
+import { interiorPageCount, isLargePrint } from './pdf/interior.ts';
+import type { Check } from './preflight/check.ts';
 import { loadPlanPrompt, loadReviewPrompt, loadWordsPrompt } from './prompts.ts';
-import { createWordSearch } from './puzzles/word-search.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatReport } from './run/report.ts';
 import { pageLimits } from './kdp/rules.ts';
@@ -33,28 +30,15 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: (line: 
     log(`Words ready for ${done.length} of ${settings.puzzles} puzzles`);
   });
 
-  log('Drawing the interior and the cover');
-  const puzzles = words.map(({ title, words: list }: PuzzleWords, index) => ({
-    title,
-    puzzle: createWordSearch({
-      words: list, size: settings.gridSize, difficulty: settings.difficulty, seed: settings.seed + index,
-    }),
-  }));
-  const interiorBytes = await drawInterior(settings, plan, puzzles);
-  const interior = await readPdf(interiorBytes);
-  const pageCount = interior.pages.length;
-  const coverBytes = await drawCover(settings, plan, pageCount);
-  const cover = await readPdf(coverBytes);
-
-  log('Checking the files against the KDP rules');
-  const checks = {
-    interior: checkInterior(interior, settings, plan),
-    cover: checkCover(cover, settings, plan, pageCount),
-  };
-  await folder.write('interior.pdf', interiorBytes);
-  await folder.write('cover.pdf', coverBytes);
+  log('Drawing the interior and the cover, and checking them against the KDP rules');
+  const interior = await makeInterior(settings, plan, words);
+  const cover = await makeCover(settings, plan, interior.pageCount);
+  const checks = { interior: interior.checks, cover: cover.checks };
+  await folder.write('interior.pdf', interior.pdf);
+  await folder.write('cover.pdf', cover.pdf);
   await folder.saveChecks(checks);
   const calls = await folder.readCalls();
+  const { pageCount } = interior;
   await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, calls }));
   return { pageCount, failedChecks: [...checks.interior, ...checks.cover].filter(({ passed }) => !passed) };
 }

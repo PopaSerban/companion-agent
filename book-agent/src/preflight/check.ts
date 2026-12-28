@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BookPlan, BookSettings } from '../book.ts';
+import type { PrintSettings, TitleText } from '../book.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_OUTSIDE_MARGIN, minInsideMargin,
   pageLimits, SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES, type Size,
@@ -21,7 +21,7 @@ type Area = { left: number; right: number; bottom: number; top: number };
 const TOLERANCE = 0.0015;
 const MAX_FILE_BYTES = 650 * 1024 * 1024;
 
-export function checkInterior(file: PdfFile, settings: BookSettings, plan: BookPlan): Check[] {
+export function checkInterior(file: PdfFile, settings: PrintSettings, plan: TitleText): Check[] {
   const pageCount = file.pages.length;
   const trim = TRIM_SIZES[settings.trim];
   const { min, max } = pageLimits(settings.trim, settings.paper);
@@ -52,7 +52,7 @@ export function checkInterior(file: PdfFile, settings: BookSettings, plan: BookP
   ];
 }
 
-export function checkCover(file: PdfFile, settings: BookSettings, plan: BookPlan, interiorPages: number): Check[] {
+export function checkCover(file: PdfFile, settings: PrintSettings, plan: TitleText, interiorPages: number): Check[] {
   const expected = coverSize(settings.trim, interiorPages, settings.paper);
   const page = file.pages[0] ?? { width: 0, height: 0, texts: [] };
   const trim = TRIM_SIZES[settings.trim];
@@ -116,7 +116,7 @@ function commonChecks(file: PdfFile): Check[] {
   ];
 }
 
-function checkTitle(texts: readonly PlacedText[], { title }: BookPlan): Check {
+function checkTitle(texts: readonly PlacedText[], { title }: TitleText): Check {
   // Long titles wrap, so the lines are joined and compared without spaces.
   const printed = texts.map(({ text }) => text).join('').replace(/\s/g, '');
   const passed = printed.includes(title.replace(/\s/g, ''));

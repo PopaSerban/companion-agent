@@ -1,6 +1,7 @@
 import type { PDFDocument, PDFPage } from '@cantoo/pdf-lib';
-import type { BookPlan, BookSettings } from '../book.ts';
+import type { TitleText, PrintSettings } from '../book.ts';
 import { MIN_OUTSIDE_MARGIN, minInsideMargin, printedPageCount, TRIM_SIZES, type Size } from '../kdp/rules.ts';
+import { forPuzzle } from '../puzzles/error.ts';
 import type { WordSearch } from '../puzzles/word-search.ts';
 import {
   addPage, BLACK, createDocument, drawCapsule, drawCentered, drawParagraph, fitTextSize, GRAY, inches,
@@ -29,8 +30,8 @@ type Layout = Margins & { document: PDFDocument; fonts: Fonts; largePrint: boole
 
 /** Title page, how-to page, one page per puzzle, then the solutions. */
 export async function drawInterior(
-  settings: BookSettings,
-  plan: BookPlan,
+  settings: PrintSettings,
+  plan: TitleText,
   puzzles: readonly TitledPuzzle[],
 ): Promise<Uint8Array> {
   const { document, fonts } = await createDocument();
@@ -39,7 +40,7 @@ export async function drawInterior(
 
   drawTitlePage(layout, settings, plan);
   drawHowToPage(layout, settings);
-  puzzles.forEach((entry, index) => drawPuzzlePage(layout, entry, index + 1));
+  puzzles.forEach((entry, index) => forPuzzle(index, () => drawPuzzlePage(layout, entry, index + 1)));
   for (let first = 0; first < puzzles.length; first += SOLUTIONS_PER_PAGE) {
     drawSolutionsPage(layout, puzzles.slice(first, first + SOLUTIONS_PER_PAGE), first + 1);
   }
@@ -52,14 +53,14 @@ export function interiorPageCount(puzzles: number): number {
 }
 
 /** Whether both the grid letters and the word lists are at least 16 pt. */
-export function isLargePrint(settings: BookSettings): boolean {
+export function isLargePrint(settings: PrintSettings): boolean {
   const { width, height } = printArea(pageMargins(settings));
   const rowCount = Math.ceil(settings.wordsPerPuzzle / WORD_COLUMNS);
   const side = gridSide({ width, height: height - PAGE_NUMBER_SPACE }, rowCount, LARGE_PRINT_SIZE);
   return (side / settings.gridSize) * LETTER_SIZE_IN_CELL >= LARGE_PRINT_SIZE;
 }
 
-function pageMargins(settings: BookSettings): Margins {
+function pageMargins(settings: PrintSettings): Margins {
   return {
     trim: TRIM_SIZES[settings.trim],
     insideMargin: inches(minInsideMargin(interiorPageCount(settings.puzzles)) + EXTRA_MARGIN),
@@ -96,7 +97,7 @@ function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {
   return { page, area: { ...area, y: area.y + PAGE_NUMBER_SPACE, height: area.height - PAGE_NUMBER_SPACE } };
 }
 
-function drawTitlePage(layout: Layout, settings: BookSettings, plan: BookPlan): void {
+function drawTitlePage(layout: Layout, settings: PrintSettings, plan: TitleText): void {
   const { page, area } = startPage(layout);
   const { bold, regular } = layout.fonts;
   const titleBox = { ...area, y: area.y + area.height * 0.5, height: area.height * 0.3 };
@@ -107,7 +108,7 @@ function drawTitlePage(layout: Layout, settings: BookSettings, plan: BookPlan): 
   drawCentered(page, settings.author, area.x + area.width / 2, area.y + 40, { font: regular, size: 16 });
 }
 
-function drawHowToPage(layout: Layout, { difficulty }: BookSettings): void {
+function drawHowToPage(layout: Layout, { difficulty }: PrintSettings): void {
   const { page, area } = startPage(layout);
   const { bold, regular } = layout.fonts;
   const directions = {

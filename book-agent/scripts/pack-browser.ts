@@ -1,0 +1,60 @@
+/**
+ * Packs the puzzle and PDF code for the web app: one JavaScript file with everything inside, and its types.
+ * The KDP numbers also get a small file of their own, for pages that draw no PDF.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build, type Plugin } from 'esbuild';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const output = `${root}dist/book-engine`;
+const run = (command: string, args: string[], cwd: string) => execFileSync(command, args, { cwd, stdio: 'inherit' });
+
+const TAKEOVER = 'this.initializeFromPort(self);';
+
+/** pdfjs answers every message of the Web Worker it is loaded in. Those messages belong to the app. */
+const keepMessagesForTheApp: Plugin = {
+  name: 'keep-messages-for-the-app',
+  setup({ onLoad }) {
+    onLoad({ filter: /pdf\.worker\.mjs$/ }, async ({ path }) => {
+      const source = await readFile(path, 'utf8');
+      if (source.split(TAKEOVER).length !== 2) throw new Error('pdfjs changed how it starts in a worker. Check pack-browser.ts.');
+      return { contents: source.replace(TAKEOVER, ''), loader: 'js' };
+    });
+  },
+};
+
+const { version } = JSON.parse(await readFile(`${root}package.json`, 'utf8')) as { version: string };
+await rm(output, { recursive: true, force: true });
+await mkdir(output, { recursive: true });
+
+await build({
+  entryPoints: { index: `${root}src/index.ts`, kdp: `${root}src/kdp/rules.ts` },
+  outdir: output,
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  loader: { '.ttf': 'binary' },
+  // The app has zod already, and its schemas must come from the same copy.
+  external: ['zod'],
+  plugins: [keepMessagesForTheApp],
+  legalComments: 'linked',
+});
+run('npx', ['tsc', '-p', 'tsconfig.browser.json'], root);
+
+const manifest = {
+  name: 'book-engine',
+  version,
+  private: true,
+  type: 'module',
+  exports: {
+    '.': { types: './types/index.d.ts', default: './index.js' },
+    './kdp': { types: './types/kdp/rules.d.ts', default: './kdp.js' },
+  },
+  dependencies: { zod: '^4.1.12' },
+};
+await writeFile(`${output}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+run('npm', ['pack', '--pack-destination', '..'], output);

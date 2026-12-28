@@ -1,5 +1,5 @@
 import { cmyk, type Color, type PDFPage } from '@cantoo/pdf-lib';
-import type { BookPlan, BookSettings } from '../book.ts';
+import type { CoverText, PrintSettings } from '../book.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
@@ -22,7 +22,7 @@ const SAFE_MARGIN = inches(COVER_SAFE_MARGIN + 0.15);
 const PATTERN_CELL = 36;
 
 /** Back cover, spine and front cover on one page, sized from the real interior page count. */
-export async function drawCover(settings: BookSettings, plan: BookPlan, pageCount: number): Promise<Uint8Array> {
+export async function drawCover(settings: PrintSettings, plan: CoverText, pageCount: number): Promise<Uint8Array> {
   const { document, fonts } = await createDocument();
   const page = addPage(document, coverSize(settings.trim, pageCount, settings.paper));
   const palette = PALETTES[settings.seed % PALETTES.length]!;
@@ -43,7 +43,7 @@ export async function drawCover(settings: BookSettings, plan: BookPlan, pageCoun
 }
 
 function drawFront(
-  page: PDFPage, area: Box, { bold, regular }: Fonts, palette: Palette, settings: BookSettings, plan: BookPlan,
+  page: PDFPage, area: Box, { bold, regular }: Fonts, palette: Palette, settings: PrintSettings, plan: CoverText,
 ): void {
   const panel = { ...area, y: area.y + area.height * 0.36, height: area.height * 0.5 };
   page.drawRectangle({ ...panel, color: palette.background, borderColor: palette.accent, borderWidth: 4 });
@@ -69,7 +69,7 @@ function drawFront(
   drawCentered(page, settings.author, area.x + area.width / 2, area.y + 14, { font: regular, size: 18, color: WHITE });
 }
 
-function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: BookPlan): void {
+function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: CoverText): void {
   const barcodeTop = area.y + inches(BARCODE_AREA.height) + 24;
   const text = { ...area, y: barcodeTop, height: area.y + area.height - barcodeTop - 40 };
   const headingSize = fitTextSize(plan.title, bold, { ...text, height: text.height * 0.3 }, 28, 14);
@@ -79,7 +79,7 @@ function drawBack(page: PDFPage, area: Box, { bold, regular }: Fonts, plan: Book
   drawParagraph(page, plan.backCoverText, body, { font: regular, size: bodySize, color: WHITE });
 }
 
-function drawSpine(page: PDFPage, spine: Box, { bold }: Fonts, settings: BookSettings, plan: BookPlan): void {
+function drawSpine(page: PDFPage, spine: Box, { bold }: Fonts, settings: PrintSettings, plan: CoverText): void {
   const text = `${plan.title}   ·   ${settings.author}`;
   const availableLength = spine.height - SAFE_MARGIN * 2;
   // Letters are about one em tall, so the size itself must fit between the clearances.

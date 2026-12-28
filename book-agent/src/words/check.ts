@@ -6,6 +6,13 @@ export type WordRules = {
   maxLetters: number;
 };
 
+const MIN_LETTERS = 4;
+const MAX_LETTERS = 14;
+
+export function wordRules({ gridSize }: { gridSize: number }): WordRules {
+  return { minLetters: MIN_LETTERS, maxLetters: Math.min(MAX_LETTERS, gridSize) };
+}
+
 export type Rejection = { word: string; reason: string };
 
 const ALLOWED_CHARACTERS = /^[\p{Script=Latin}\p{M}' -]+$/u;

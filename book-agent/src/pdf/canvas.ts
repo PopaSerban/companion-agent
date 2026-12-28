@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { readBoldFont, readRegularFont } from '#fonts';
 import * as fontkit from 'fontkit';
 import { cmyk, degrees, PDFDocument, type Color, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
 import { MIN_LINE_POINTS, POINTS_PER_INCH, type Size } from '../kdp/rules.ts';
@@ -13,20 +12,16 @@ export const BLACK = cmyk(0, 0, 0, 1);
 export const WHITE = cmyk(0, 0, 0, 0);
 export const GRAY = cmyk(0, 0, 0, 0.4);
 
-const FONT_PACKAGE = '@expo-google-fonts/atkinson-hyperlegible';
 const LINE_HEIGHT = 1.3;
-const require = createRequire(import.meta.url);
 
 export async function createDocument(): Promise<{ document: PDFDocument; fonts: Fonts }> {
   const document = await PDFDocument.create({ updateMetadata: false });
   document.registerFontkit(fontkit);
-  const embed = async (file: string) =>
-    document.embedFont(await readFile(require.resolve(`${FONT_PACKAGE}/${file}`)), { subset: true });
   return {
     document,
     fonts: {
-      regular: await embed('400Regular/AtkinsonHyperlegible_400Regular.ttf'),
-      bold: await embed('700Bold/AtkinsonHyperlegible_700Bold.ttf'),
+      regular: await document.embedFont(await readRegularFont(), { subset: true }),
+      bold: await document.embedFont(await readBoldFont(), { subset: true }),
     },
   };
 }

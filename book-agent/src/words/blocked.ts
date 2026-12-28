@@ -1,11 +1,9 @@
-import { createRequire } from 'node:module';
+import english from 'naughty-words/en.json' with { type: 'json' };
 import { toLetters } from './letters.ts';
-
-const wordLists = createRequire(import.meta.url)('naughty-words') as Record<string, string[]>;
 
 /** Single words only: phrases cannot be matched against one puzzle entry. */
 const blocked = new Set(
-  (wordLists['en'] ?? []).filter((entry) => !entry.includes(' ')).map(toLetters),
+  english.filter((entry) => !entry.includes(' ')).map(toLetters),
 );
 
 /** Whole-word match, so "class" and "cockatoo" stay allowed. */
