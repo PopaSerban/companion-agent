@@ -11,6 +11,8 @@ cp .env.example .env   # then fill in the settings; each one is explained there
 npm run dev
 ```
 
+To remove backgrounds, the server also needs a model: `npm run model` downloads it once (115 MB) and checks it. Without it everything else works. One picture takes about 8 seconds and up to 9 GB of memory for that time. On Linux, `ONNXRUNTIME_NODE_INSTALL=skip npm install` leaves out files that only help with an NVIDIA graphics card.
+
 The server listens on `http://localhost:3000`. `GET /health` says whether it runs.
 
 | Command | What it does |
@@ -18,6 +20,7 @@ The server listens on `http://localhost:3000`. `GET /health` says whether it run
 | `npm start` | Starts the server |
 | `npm run dev` | Starts it and restarts after each change |
 | `npm run account -- you@example.com --credits 500 --role admin` | Shows or changes the credits and role of one account |
+| `npm run model` | Downloads the model that removes backgrounds |
 | `npm run typecheck` | Checks the types |
 | `npm test` | Runs the tests, without the network and without costs |
 
@@ -32,6 +35,7 @@ src/
   billing/     Plans and credit packs with Stripe
   gallery/     Files and folders on ImageKit
   images/      Pictures from fal.ai
+  cutout/      Finds the subject of a picture, with a model on this server
   jobs/        Queue for slow work
   text/        Questions to the text model
   words/       Word lists for puzzles
@@ -49,6 +53,7 @@ Send `Authorization: Bearer <Supabase access token>` with every request, except 
 | `/api/auth/signup`, `login`, `logout`, `recover/request`, `recover/confirm` | Accounts |
 | `/api/user/me`, `/api/dashboard` | Profile and numbers |
 | `/api/images`, `/api/projects`, `/api/storage/*` | Gallery. `POST /api/images` saves a `picture` with a `name` in a `folder` |
+| `/api/images/subject-mask` | Takes a `picture`, answers with a gray PNG of the same size: white is the subject. Free, nothing is saved |
 | `/api/images/generate-batch`, `/api/edit-image-pro`, `/api/generate-fal-book-cover`, `/api/generate-a-plus-content` | Pictures |
 | `/api/generate-word-search-puzzles` | Word lists |
 | `/api/jobs/:id` | State and result of a queued job |

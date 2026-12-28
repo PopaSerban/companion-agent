@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Downloaded with "npm run model"
+models/
+
 # Environment variables
 .env
 

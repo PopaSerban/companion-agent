@@ -15,6 +15,8 @@ import { SupabaseAuth } from './auth/supabaseAuth.ts';
 import { Billing } from './billing/billing.ts';
 import { billingIsOff, billingRoutes, stripeWebhook } from './billing/routes.ts';
 import type { Config } from './config.ts';
+import { cutoutRoutes } from './cutout/routes.ts';
+import { LocalSubjectFinder, type SubjectFinder } from './cutout/subjectFinder.ts';
 import { ImageKitStorage, type FileStorage } from './gallery/fileStorage.ts';
 import { galleryRoutes } from './gallery/routes.ts';
 import { errorHandler, notFound } from './http/errors.ts';
@@ -53,14 +55,15 @@ const limitPerAddress = (minutes: number, limit: number) => limitRequests(minute
 /** Only after `requireUser`. */
 const limitPerUser = (minutes: number, limit: number) => limitRequests(minutes, limit, (req) => userOf(req).id);
 
-/** Outside services that tests replace. */
-export type Services = { files: FileStorage; text: TextModel; images: ImageModel; shop: BookShop; stripe?: Stripe };
+/** Outside services and heavy models that tests replace. */
+export type Services = { files: FileStorage; text: TextModel; images: ImageModel; shop: BookShop; subjects: SubjectFinder; stripe?: Stripe };
 
 export const connectServices = ({ imageKit, openAi, falKey, stripe }: Config): Services => ({
   files: new ImageKitStorage(imageKit),
   text: new OpenAiTextModel(openAi),
   images: new FalImageModel(falKey),
   shop: new AmazonShop(openWithPuppeteer),
+  subjects: new LocalSubjectFinder(),
   stripe: stripe && new Stripe(stripe.secretKey),
 });
 
@@ -88,7 +91,7 @@ export function createWorkers(config: Config, logger: Logger, { files, text, ima
 }
 
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */
-export function createApp(config: Config, logger: Logger, { files, images, stripe }: Services): Express {
+export function createApp(config: Config, logger: Logger, { files, images, subjects, stripe }: Services): Express {
   const supabase = connectSupabase(config);
   const profiles = new Profiles(supabase);
   const auth = new SupabaseAuth({ ...config.supabase, resetPage: config.resetPage });
@@ -114,8 +117,10 @@ export function createApp(config: Config, logger: Logger, { files, images, strip
   app.use(requireUser(supabase));
   // Saving is free, so this keeps one user from filling the storage. Only POST: the same path also lists the gallery.
   app.post('/api/images', limitPerUser(15, 60));
+  app.use('/api/images/subject-mask', limitPerUser(15, 30));
   app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));
+  app.use(cutoutRoutes(subjects));
   const queue = new Queue(supabase, balanceIn(supabase));
   app.use(jobRoutes(queue));
   app.use(imageRoutes(queue, images));
