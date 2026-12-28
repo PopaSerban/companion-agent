@@ -7,18 +7,23 @@ import { bookSettingsSchema, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
 import { buildBook } from './build.ts';
 import { createAskClaude } from './claude.ts';
+import { makeListing } from './listing/make.ts';
 import type { Spending } from './coloring/draw.ts';
 import { createFalImageModel, type ImageModel } from './coloring/image-model.ts';
 import { publishBook } from './library/publish.ts';
+import type { Check } from './preflight/check.ts';
 import { BookFolder } from './run/book-folder.ts';
 
 const USAGE = `Usage:
   node src/cli.ts new <name> --theme "garden birds" --author "Your Name" [options]
   node src/cli.ts build <name> [--max-cost 3.00]
+  node src/cli.ts listing <name>
   node src/cli.ts publish <name>
 
 A coloring book needs drawings. "build" says what they may cost and pays for nothing until you give a limit
 in dollars with --max-cost. You can also put your own drawings in the book's folder.
+
+"listing" writes the description, keywords and other answers for the KDP form to listing.md.
 
 "publish" uploads a finished book for the web app. Four books stay there: a fifth replaces the oldest one,
 whose original stays in its folder. It needs the settings from .env.example.
@@ -36,7 +41,7 @@ Options for "new":
   --paper       white or cream                     (white)
   --seed        changes the puzzles and cover color (random)`;
 
-const COMMANDS = ['new', 'build', 'publish'];
+const COMMANDS = ['new', 'build', 'listing', 'publish'];
 
 const publishEnvironment = z.object({
   SUPABASE_URL: z.url(),
@@ -108,14 +113,22 @@ async function main(): Promise<void> {
   }
 
   const ask = createAskClaude((call) => folder.recordCall(call));
-  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, readSpending(values['max-cost']));
-  if (failedChecks.length > 0) {
-    console.error('The files are not ready for KDP:');
-    for (const { name, detail } of failedChecks) console.error(`- ${name}: ${detail}`);
-    process.exitCode = 1;
+  if (command === 'listing') {
+    reportFailures(await makeListing(folder, ask, console.log), 'The listing breaks these rules. Correct listing.json or plan.json and run this again:');
+    console.log(`See ${folder.path}/listing.md`);
     return;
   }
+  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, readSpending(values['max-cost']));
+  if (reportFailures(failedChecks, 'The files are not ready for KDP:')) return;
   console.log(`Ready: ${pageCount} pages, all checks passed. See ${folder.path}/report.md`);
+}
+
+function reportFailures(failed: readonly Check[], heading: string): boolean {
+  if (failed.length === 0) return false;
+  console.error(heading);
+  for (const { name, detail } of failed) console.error(`- ${name}: ${detail}`);
+  process.exitCode = 1;
+  return true;
 }
 
 /** The model reads its key only when the first picture is ordered, so the key never reaches the Claude process. */

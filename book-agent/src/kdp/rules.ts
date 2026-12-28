@@ -20,6 +20,11 @@ export const SPINE_TEXT_CLEARANCE = 0.0625;
 export const COVER_SAFE_MARGIN = 0.25;
 export const BARCODE_AREA = { width: 2, height: 1.2 };
 export const MAX_TITLE_LENGTH = 199;
+/** HTML tags count. */
+export const MAX_DESCRIPTION_LENGTH = 4000;
+export const MAX_KEYWORDS = 7;
+/** KDP's help pages give no number. This is the widely reported size of a keyword box. */
+export const MAX_KEYWORD_LENGTH = 50;
 
 export const TRIM_SIZES = {
   '6x9': { width: 6, height: 9 },

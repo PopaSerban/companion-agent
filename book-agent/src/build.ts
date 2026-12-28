@@ -5,7 +5,7 @@ import { makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
 import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
 import { isLargePrint } from './pdf/interior.ts';
-import { coloringPageCount, interiorPageCount } from './pdf/layout.ts';
+import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
   loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt,
@@ -101,7 +101,7 @@ async function writeContent(
 
 /** Fails before anything is written or paid for, not after. */
 function checkPageCount(settings: BookSettings): void {
-  const pages = settings.kind === 'coloring' ? coloringPageCount(settings.drawings) : interiorPageCount(settings.puzzles);
+  const pages = bookPageCount(settings);
   const { min, max } = pageLimits(settings.trim, settings.paper);
   if (pages < min || pages > max) {
     const [amount, unit] = settings.kind === 'coloring' ? [settings.drawings, 'drawings'] : [settings.puzzles, 'puzzles'];
