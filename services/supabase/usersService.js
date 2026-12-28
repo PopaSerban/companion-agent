@@ -30,20 +30,6 @@ async function findUserByEmail(email) {
   return data;
 }
 
-async function findUserByStripeCustomerId(stripeCustomerId) {
-  if (!stripeCustomerId) return null;
-  const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .eq('stripe_customer_id', stripeCustomerId)
-    .maybeSingle();
-  if (error) {
-    console.error('[usersService.findUserByStripeCustomerId] Error:', error.message);
-    return null;
-  }
-  return data;
-}
-
 async function updateUserById(userId, update) {
   if (!userId || !update) return null;
   const { data, error } = await supabase
@@ -115,7 +101,6 @@ module.exports = {
   USER_ROLES, 
   findUserById, 
   findUserByEmail, 
-  findUserByStripeCustomerId, 
   updateUserById, 
   incrementUserGenerations
 };

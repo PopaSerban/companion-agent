@@ -8,23 +8,6 @@ class InsufficientCreditsError extends Error {
   }
 }
 
-async function addCredits({ userId, amount, reason }) {
-  if (!userId || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || !reason) {
-    throw new Error('userId, a positive amount, and reason are required.');
-  }
-
-  const { error } = await supabase.rpc('add_credits', {
-    p_user_id: userId,
-    p_amount: amount,
-    p_reason: reason,
-  });
-
-  if (error) {
-    console.error('Error adding credits:', error.message);
-    throw new Error(error.message);
-  }
-}
-
 async function spendCredits({ userId, amount, reason }) {
   if (!userId || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || !reason) {
     throw new Error('userId, a positive amount, and reason are required.');
@@ -70,7 +53,6 @@ async function checkCredits({ userId, amount }) {
 }
 
 module.exports = {
-  addCredits,
   spendCredits,
   checkCredits,
   InsufficientCreditsError,
