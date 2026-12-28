@@ -1,30 +1,49 @@
 import { z } from 'zod';
 import { MAX_TITLE_LENGTH, PAPERS, TRIM_SIZES, type PaperName, type TrimName } from './kdp/rules.ts';
+import { DIFFICULTIES } from './puzzles/difficulty.ts';
 
 const trimNames = Object.keys(TRIM_SIZES) as [TrimName, ...TrimName[]];
 const paperNames = Object.keys(PAPERS) as [PaperName, ...PaperName[]];
 
-/** Everything that decides how the pages look. */
-export const printSettingsSchema = z.strictObject({
+const common = {
   author: z.string().trim().min(1).max(80),
   puzzles: z.int().min(1).max(200),
-  wordsPerPuzzle: z.int().min(6).max(24),
-  gridSize: z.int().min(10).max(20),
-  difficulty: z.enum(['easy', 'medium', 'hard']),
+  difficulty: z.enum(DIFFICULTIES),
   trim: z.enum(trimNames),
   paper: z.enum(paperNames),
   seed: z.int().min(0),
+};
+export const wordSearchSettingsSchema = z.strictObject({
+  kind: z.literal('word-search'),
+  ...common,
+  wordsPerPuzzle: z.int().min(6).max(24),
+  gridSize: z.int().min(10).max(20),
 });
-export type PrintSettings = z.infer<typeof printSettingsSchema>;
+export const sudokuSettingsSchema = z.strictObject({ kind: z.literal('sudoku'), ...common });
+export const mazeSettingsSchema = z.strictObject({ kind: z.literal('maze'), ...common });
 
-/** What the person asks for. Saved as book.json in the book's folder. */
-export const bookSettingsSchema = z.strictObject({
-  ...printSettingsSchema.shape,
-  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, digits and single hyphens.'),
+/** Everything that decides how the pages look. */
+export const printSettingsSchema = z.discriminatedUnion('kind', [
+  wordSearchSettingsSchema, sudokuSettingsSchema, mazeSettingsSchema,
+]);
+export type PrintSettings = z.infer<typeof printSettingsSchema>;
+export type WordSearchSettings = z.infer<typeof wordSearchSettingsSchema>;
+export type SudokuSettings = z.infer<typeof sudokuSettingsSchema>;
+export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
+
+export const slugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, digits and single hyphens.');
+const request = {
+  slug: slugSchema,
   theme: z.string().trim().min(3).max(200),
   audience: z.enum(['kids', 'teens', 'adults', 'seniors']),
-});
+};
+
+/** What the person asks for. Saved as book.json in the book's folder. */
+export const bookSettingsSchema = z.discriminatedUnion('kind', [
+  wordSearchSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
+]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
+export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
 
 const titleText = {
   title: z.string().trim().min(3).max(80),
@@ -43,7 +62,7 @@ export type TitleText = z.infer<typeof titleTextSchema>;
 export const coverTextSchema = z.strictObject(coverText).refine(fitsTitleLimit, titleLimit);
 export type CoverText = z.infer<typeof coverTextSchema>;
 
-/** The words on the cover and one theme per puzzle. */
+/** The words on the cover and, for word searches, one theme per puzzle. */
 export const bookPlanSchema = z
   .strictObject({
     ...coverText,

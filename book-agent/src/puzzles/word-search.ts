@@ -1,8 +1,8 @@
 import { createRandom, pick, shuffle, type Random } from '../random.ts';
 import { BLOCKED_IN_GRID } from '../words/blocked.ts';
+import type { Difficulty } from './difficulty.ts';
 import { readsEitherWay, toLetters } from '../words/letters.ts';
 
-export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Cell = { row: number; column: number };
 export type Placement = { word: string; start: Cell; end: Cell };
 

@@ -63,7 +63,7 @@ async function saveBook(database: SupabaseClient, ownerId: string, { settings, p
   const row = {
     owner_id: ownerId,
     slug: settings.slug,
-    type: 'word_search',
+    type: settings.kind.replace('-', '_'),
     title: plan.title,
     subtitle: plan.subtitle,
     trim_size: settings.trim,

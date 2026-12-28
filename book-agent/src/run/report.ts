@@ -34,11 +34,11 @@ ${formatChecks(cover)}
 
 ## Answers for KDP's AI question
 
-- Text: AI-generated. This covers the title, subtitle, back cover text, puzzle titles and word lists.
+- Text: AI-generated. This covers the title, subtitle${settings.kind === 'word-search' ? ', back cover text, puzzle titles and word lists' : ' and back cover text'}.
 - Images: none.
 - Translations: none.
 
-The grids and solutions are made by ordinary code.
+The puzzles and solutions are made by ordinary code.
 
 ## Before you publish
 

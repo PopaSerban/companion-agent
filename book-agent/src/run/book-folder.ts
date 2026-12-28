@@ -7,6 +7,11 @@ import {
 import type { CallRecord } from '../claude.ts';
 import { checkSchema } from '../preflight/check.ts';
 
+/** Books made before there were other kinds do not name theirs. */
+const savedSettingsSchema = z.preprocess(
+  (saved) => (saved instanceof Object ? { kind: 'word-search', ...saved } : saved),
+  bookSettingsSchema,
+);
 const checksSchema = z.strictObject({ interior: z.array(checkSchema), cover: z.array(checkSchema) });
 export type BookChecks = z.infer<typeof checksSchema>;
 
@@ -31,14 +36,14 @@ export class BookFolder {
 
   async create(settings: BookSettings): Promise<void> {
     await mkdir(this.path, { recursive: true });
-    if (await this.#readJson('book.json', bookSettingsSchema)) {
+    if (await this.#readJson('book.json', savedSettingsSchema)) {
       throw new Error(`${this.path} already holds a book. Choose another name or build that one.`);
     }
     await this.#writeJson('book.json', settings);
   }
 
   async readSettings(): Promise<BookSettings> {
-    const settings = await this.#readJson('book.json', bookSettingsSchema);
+    const settings = await this.#readJson('book.json', savedSettingsSchema);
     if (!settings) throw new Error(`There is no book in ${this.path}. Create it with "new" first.`);
     return settings;
   }

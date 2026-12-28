@@ -1,8 +1,9 @@
+import { randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { bookSettingsSchema } from './book.ts';
+import { bookSettingsSchema, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
 import { buildBook } from './build.ts';
 import { createAskClaude } from './claude.ts';
@@ -17,14 +18,15 @@ const USAGE = `Usage:
 "publish" uploads a finished book for the web app. It needs the settings from .env.example.
 
 Options for "new":
+  --kind        word-search, sudoku or maze        (word-search)
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
-  --words       words per puzzle, 6 to 24          (18)
+  --words       words per word search, 6 to 24     (18)
   --grid        letters per side, 10 to 20         (15)
   --difficulty  easy, medium or hard               (medium)
   --trim        6x9, 7x10, 8x10, 8.5x8.5 or 8.5x11 (8.5x11)
   --paper       white or cream                     (white)
-  --seed        changes the grids and cover color  (1)`;
+  --seed        changes the puzzles and cover color (random)`;
 
 const COMMANDS = ['new', 'build', 'publish'];
 
@@ -41,6 +43,7 @@ async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      kind: { type: 'string', default: 'word-search' },
       theme: { type: 'string' },
       author: { type: 'string' },
       audience: { type: 'string', default: 'adults' },
@@ -50,7 +53,7 @@ async function main(): Promise<void> {
       difficulty: { type: 'string', default: 'medium' },
       trim: { type: 'string', default: '8.5x11' },
       paper: { type: 'string', default: 'white' },
-      seed: { type: 'string', default: '1' },
+      seed: { type: 'string' },
     },
   });
   const [command, slug] = positionals;
@@ -62,17 +65,18 @@ async function main(): Promise<void> {
 
   if (command === 'new') {
     const settings = bookSettingsSchema.safeParse({
+      kind: values.kind,
+      ...(values.kind === 'word-search' && { wordsPerPuzzle: Number(values.words), gridSize: Number(values.grid) }),
       slug,
       theme: values.theme,
       author: values.author,
       audience: values.audience,
       puzzles: Number(values.puzzles),
-      wordsPerPuzzle: Number(values.words),
-      gridSize: Number(values.grid),
       difficulty: values.difficulty,
       trim: values.trim,
       paper: values.paper,
-      seed: Number(values.seed),
+      // Books with the same seed would hold the same sudokus or mazes.
+      seed: values.seed === undefined ? randomInt(1_000_000) : Number(values.seed),
     });
     if (!settings.success) throw new Error(z.prettifyError(settings.error));
     const folder = new BookFolder(booksRoot, settings.data.slug);
@@ -81,7 +85,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const folder = new BookFolder(booksRoot, bookSettingsSchema.shape.slug.parse(slug));
+  const folder = new BookFolder(booksRoot, slugSchema.parse(slug));
   if (command === 'publish') {
     await publish(folder);
     return;

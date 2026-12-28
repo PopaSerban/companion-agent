@@ -58,7 +58,7 @@ function drawFront(
 
   const badge = { x: area.x + area.width * 0.2, y: area.y + area.height * 0.17, width: area.width * 0.6, height: 54 };
   page.drawRectangle({ ...badge, color: palette.accent });
-  const badgeText = `${settings.puzzles} ${isLargePrint(settings) ? 'large-print ' : ''}puzzles`;
+  const badgeText = `${settings.puzzles} ${isLargePrint(settings) ? 'large-print ' : ''}${settings.kind === 'maze' ? 'mazes' : 'puzzles'}`;
   const badgeSize = fitTextSize(badgeText, bold, { ...inset(badge, 8), height: 38 }, 24, 10);
   drawCentered(page, badgeText, badge.x + badge.width / 2, badge.y + badge.height / 2 - badgeSize * 0.35, {
     font: bold, size: badgeSize, color: palette.background,

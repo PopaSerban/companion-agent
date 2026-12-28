@@ -7,15 +7,14 @@ import { createClient } from '@supabase/supabase-js';
 import type { BookSettings } from '../src/book.ts';
 import { publishBook } from '../src/library/publish.ts';
 import { drawCover } from '../src/pdf/cover.ts';
-import { drawInterior } from '../src/pdf/interior.ts';
-import { createWordSearch } from '../src/puzzles/word-search.ts';
+import { makeInterior } from '../src/make-files.ts';
 import { BookFolder } from '../src/run/book-folder.ts';
 import { createDatabase } from '../testing/database.ts';
 import { startSupabase } from '../testing/supabase-server.ts';
 
 const OWNER = '00000000-0000-4000-8000-00000000000a';
 const settings: BookSettings = {
-  slug: 'birds', theme: 'garden birds', audience: 'adults', author: 'Sample Author', puzzles: 1,
+  kind: 'word-search', slug: 'birds', theme: 'garden birds', audience: 'adults', author: 'Sample Author', puzzles: 1,
   wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '8.5x11', paper: 'white', seed: 1,
 };
 const plan = {
@@ -44,8 +43,7 @@ await folder.create(settings);
 await folder.savePlan(plan);
 await folder.recordCall(call);
 const words = ['Robin', 'Finch', 'Heron', 'Swift', 'Eagle', 'Raven'];
-const puzzle = createWordSearch({ words, size: 12, difficulty: 'easy', seed: 1 });
-await folder.write('interior.pdf', await drawInterior(settings, plan, [{ title: 'Birds', puzzle }]));
+await folder.write('interior.pdf', (await makeInterior(settings, plan, [{ title: 'Birds', words }])).pdf);
 await folder.write('cover.pdf', await drawCover(settings, plan, 24));
 const passed = { name: 'Page size', passed: true, detail: 'fine' };
 await folder.saveChecks({ interior: [passed], cover: [passed] });

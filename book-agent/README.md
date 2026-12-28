@@ -1,6 +1,6 @@
 # Book agent
 
-Builds print-ready books for Amazon KDP from the command line. The first book type is a word search book.
+Builds print-ready books for Amazon KDP from the command line. It makes word search, sudoku and maze books.
 
 ## Requirements
 
@@ -15,13 +15,15 @@ node src/cli.ts new garden-birds --theme "garden birds" --author "Author Name"
 node src/cli.ts build garden-birds
 ```
 
+For another kind of puzzle, add `--kind sudoku` or `--kind maze`. Run `node src/cli.ts` to see every option.
+
 Each book is a folder in `books/`:
 
 | File | Content |
 |---|---|
 | `book.json` | The settings from `new` |
-| `plan.json` | Title, subtitle, back cover text and puzzle themes |
-| `words.json` | The words of each finished puzzle |
+| `plan.json` | Title, subtitle, back cover text and, for word searches, puzzle themes |
+| `words.json` | The words of each finished word search |
 | `interior.pdf`, `cover.pdf` | The files to upload to KDP |
 | `report.md`, `checks.json` | The KDP checks, for people and for programs |
 | `calls.jsonl` | Model, tokens and cost of each call |
@@ -61,6 +63,12 @@ npm run pack-browser
 ```
 
 Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in `package.json` with every change. Run it in a Web Worker, because drawing a book takes a few seconds.
+
+## Where the puzzles come from
+
+- **Word searches** come from our own engine, which proves that every word is in the grid exactly once.
+- **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
+- **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.
 
 ## Development
 
