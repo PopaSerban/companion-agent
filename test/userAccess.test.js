@@ -21,7 +21,7 @@ const supabase = http.createServer(async (req, res) => {
   }
   if (req.url.startsWith('/auth/v1/signup')) return reply(200, USERS['token-ana']);
   if (req.url.startsWith('/auth/v1/user')) return USERS[token] ? reply(200, USERS[token]) : reply(403, { msg: 'bad token' });
-  return reply(200, [{ id: 'row', role: 'basic' }]);
+  return reply(200, [{ id: 'row', role: 'basic', credits: { total: 2 } }]);
 });
 
 const app = express();
@@ -89,4 +89,10 @@ test('logout ends only the session of the token', async () => {
   assert.equal((await send('POST', '/api/auth/logout', {}, 'token-ana')).status, 200);
   assert.equal(requests.at(-1).path, '/auth/v1/logout');
   assert.equal(requests.at(-1).token, 'token-ana');
+});
+
+test('the credit check compares the balance', async () => {
+  const { checkCredits, InsufficientCreditsError } = require('../services/supabase/creditsService');
+  assert.equal(await checkCredits({ userId: 'ana', amount: 2 }), 2);
+  await assert.rejects(checkCredits({ userId: 'ana', amount: 3 }), InsufficientCreditsError);
 });
