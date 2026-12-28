@@ -1,22 +1,7 @@
-// Preprompt for generating coloring book images suitable for Amazon KDP
-// Based on KDP guidelines: 300 DPI, recommended trim sizes, and best practices for line art
+/** Who the book is for. The web app sends these numbers. */
+export type Audience = 0 | 1 | 2;
 
-// const COLORING_BOOK_PREPROMPT = `Create a high-resolution black and white line art illustration suitable for a children's coloring book.
-// - The image should be clear, crisp, and have bold, clean black lines ideal for coloring.
-// - Use a transparent background ONLY.
-// - Absolutely NO color, NO colored or filled areas, NO colored outlines, NO colored details, and NO shading of any kind.
-// - All regions except for the black outlines should be left completely blank (white), with NO gray, NO fills, and NO colored or shaded regions.
-// - No shadows. No black filled areas. No gradients.
-// - The image must be pure line art—no coloring, no fills, no shading, no colored or gray regions anywhere.
-// - The image should be portrait orientation, 1024x1536 pixels (the largest supported by gpt-image-1), and easily upscalable to 8.5 x 11 inches at 300 DPI for Amazon KDP.
-// - The style should be simple, engaging, and age-appropriate.
-// - Avoid shading, gradients, or gray tones—use only black outlines.
-// - Ensure lines are thick enough (minimum 2-3px at 300 DPI) for coloring but not too thick.
-// - Do not include any text, watermark, or signature.
-// - The subject should be centered and fill the page well, leaving a margin around the edges.
-// - Suitable for Amazon KDP coloring books.`;
-
-const COLORING_BOOK_PREPROMPT_0_6 = `
+const SMALL_CHILDREN = `
 Technical Requirements:
 - Pure black line art ONLY—zero fills, zero shading, zero gradients, zero gray areas, zero white spots inside outlines.
 - Transparent background (no white background).
@@ -38,7 +23,7 @@ Critical Reminder:
 - Every shape must be an open outline with a transparent interior.
 - If the AI adds white fills, reject the image and enforce strict line art rules.`;
 
-const COLORING_BOOK_PREPROMPT_6_12 = `
+const OLDER_CHILDREN = `
 Technical Requirements:
 - Pure black line art ONLY—no fills, no shading, no gradients, no gray areas, no white spots inside outlines.
 - Transparent or plain white background ONLY (no filled backgrounds, no scenery clutter).
@@ -62,7 +47,7 @@ Critical Reminder:
 - Every shape must be an open outline with a transparent or white interior.
 - If the AI adds white fills, shading, gradients, or grayscale, reject the image and enforce strict line art rules.`;
 
-const COLORING_BOOK_PREPROMPT_ADULT = `
+const ADULTS = `
 Technical Requirements:
 - Pure black line art ONLY—no fills, no shading, no gradients, no gray areas, no white spots inside outlines.
 - Plain white background (no color, no transparency, no gradients).
@@ -89,15 +74,43 @@ Critical Reminder:
 - Every shape must be an open outline with a white interior.
 - If the AI adds fills, shading, gradients, or grayscale, reject the image and enforce strict line art rules.`;
 
-function getColoringBookPreprompt(category) {
-  if (category === 1) return COLORING_BOOK_PREPROMPT_6_12;
-  if (category === 2) return COLORING_BOOK_PREPROMPT_ADULT;
-  return COLORING_BOOK_PREPROMPT_0_6; // default to 0-6
-}
+const DRAWING_RULES: Record<Audience, string> = { 0: SMALL_CHILDREN, 1: OLDER_CHILDREN, 2: ADULTS };
 
-module.exports = {
-  COLORING_BOOK_PREPROMPT_0_6,
-  COLORING_BOOK_PREPROMPT_6_12,
-  COLORING_BOOK_PREPROMPT_ADULT,
-  getColoringBookPreprompt
+const IDEA_RULES: Record<Audience, string> = {
+  0: `IMPORTANT: These are for young children (ages 0-6). Generate simple, bold, and cartoonish subjects with easy-to-color shapes. Avoid excessive detail.`,
+  1: `IMPORTANT: These are for older kids and teens (ages 12-24). Generate engaging, detailed designs with clean lines and moderate complexity. The style should be appealing to this age group, which can include:
+
+1. Stylized characters and scenes (anime, comic, or semi-realistic)
+2. Dynamic action poses and expressive characters
+3. Detailed backgrounds and environments
+4. Themed collections (fantasy, sci-fi, nature, animals, etc.)
+
+Each description should specify: clean line art, balanced detail, and clear outlines. The complexity should be engaging but not overwhelming, with attention to age-appropriate content.
+
+Examples:
+- "A fierce dragon in mid-flight, with intricate scales and flowing mane, dynamic action pose, clean line art, detailed but not overly complex"
+- "A futuristic cityscape with flying vehicles and neon lights, detailed buildings, clean perspective, engaging for teens"`,
+  2: `IMPORTANT: These are for adult relaxation coloring books. Generate detailed, intricate designs that can include:
+1. Stylized interpretations of the requested subject with decorative patterns and textures
+2. Complex mandala or geometric designs if no specific subject is mentioned
+3. Creative fusions where the subject is integrated with patterns (e.g., an elephant filled with intricate tribal patterns)
+
+Each description should specify: clean, crisp, black and white vector line art, high contrast, print quality, and uncolored designs. Focus on promoting mindfulness and stress relief through detailed, engaging artwork.
+
+Examples:
+- For "elephant": "A majestic elephant with a highly detailed pattern of tribal designs and geometric shapes within its body, clean line art, uncolored, black and white, crisp lines, high contrast, vector art, print quality, designed for adult relaxation coloring book."
+- For "forest": "A dense forest scene where trees form natural patterns and leaves create flowing, repetitive designs, clean line art, uncolored, black and white, crisp lines, high contrast, vector art, print quality, promoting mindfulness and stress relief."`,
 };
+
+export const drawingPrompt = (audience: Audience, idea: string) => `${DRAWING_RULES[audience]}\n${idea}`;
+
+export const ideasPrompt = (audience: Audience, count: number) => `You are a creative assistant for coloring books.
+
+Given a theme, write ${count} descriptions of coloring book pages.
+
+${IDEA_RULES[audience]}
+
+Guidelines:
+- Each description is notably different from the others and has 5 to 300 characters.
+- Each description suits the age group.
+- Answer with JSON only, like {"descriptions": ["...", "..."]}.`;

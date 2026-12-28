@@ -2,6 +2,8 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import http, { type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import sharp from 'sharp';
+import type { Artist } from '../src/images/artist.ts';
 import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -29,6 +31,8 @@ export class FakeSupabase {
   /** The row that every table answers with. */
   row: object | null = { id: ROW_ID, role: 'basic', credits: { total: 2 } };
   databaseIsDown = false;
+  /** Status and body for single paths, instead of the row above. */
+  answers: Record<string, [number, unknown]> = {};
   readonly tokens = { ana: tokenFor('ana'), ben: tokenFor('ben') };
 
   readonly listener: RequestListener = async (req, res) => {
@@ -59,6 +63,7 @@ export class FakeSupabase {
       return name ? [200, { id: name }] : [403, { msg: 'bad token' }];
     }
     if (path.startsWith('/auth/v1/admin/users/')) return [200, { id: ROW_ID, email: 'ana@example.com', email_confirmed_at: '2026-01-01' }];
+    if (this.answers[path]) return this.answers[path];
     if (this.databaseIsDown) return [500, { message: 'database is down' }];
     return [200, this.row ? [this.row] : []];
   }
@@ -109,5 +114,22 @@ export class MemoryStorage implements FileStorage {
   }
   async deleteFile(fileId: string) {
     this.files.delete(fileId);
+  }
+  async upload(folder: string, name: string, _data: Buffer, tags: string[]) {
+    this.add(name, `${folder}/${name}`, tags);
+    return { fileId: name, url: this.files.get(name)!.url, thumbnailUrl: '' };
+  }
+}
+
+/** Draws gray pages for free. An idea with "broken" in it fails. */
+export class FakeArtist implements Artist {
+  ideas = ['a cat', 'a broken dog', 'a bird'];
+
+  async thinkOfPages() {
+    return this.ideas;
+  }
+  async draw(idea: string) {
+    if (idea.includes('broken')) throw new Error('no picture');
+    return sharp({ create: { width: 20, height: 30, channels: 3, background: '#111' } }).png().toBuffer();
   }
 }

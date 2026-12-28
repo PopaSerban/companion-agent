@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import { after, before, beforeEach, test } from 'node:test';
+import { createClient } from '@supabase/supabase-js';
+import express from 'express';
+import sharp from 'sharp';
+import { requireUser } from '../src/auth/requireUser.ts';
+import { errorHandler } from '../src/http/errors.ts';
+import { createLogger, logRequests } from '../src/http/logging.ts';
+import { ColoringPages, coloringPagesHandler, type Batch } from '../src/images/coloringPages.ts';
+import { toPrintPage } from '../src/images/printPage.ts';
+import { imageRoutes } from '../src/images/routes.ts';
+import type { Job } from '../src/jobs/jobStore.ts';
+import { Queue } from '../src/jobs/queue.ts';
+import { FakeArtist, FakeSupabase, MemoryStorage, listen } from './support.ts';
+
+const supabase = new FakeSupabase();
+const logger = createLogger('silent');
+const servers: Server[] = [];
+let api: string;
+
+before(async () => {
+  const database = await listen(supabase.listener);
+  const client = createClient(database.url, 'service', { auth: { persistSession: false } });
+  const app = express();
+  const queue = new Queue(client, () => Promise.reject(new Error('no admin')));
+  app.use(logRequests(logger), express.json(), requireUser(client), imageRoutes(queue), errorHandler);
+  const server = await listen(app);
+  servers.push(database.server, server.server);
+  api = server.url;
+});
+beforeEach(() => { supabase.requests = []; });
+after(() => servers.forEach((server) => server.close()));
+
+const request = ColoringPages.parse({ description: 'pets', folder: 'My Pets!', count: 3, category: 0 });
+const job: Job = { id: 'job', owner_id: 'ana', kind: 'coloring_pages', request, credits_reserved: 3, attempts: 1 };
+const { signal } = new AbortController();
+
+async function order(headers: Record<string, string> = {}, body: object = { description: 'pets', count: 3, category: 0 }) {
+  const response = await fetch(`${api}/api/images/generate-batch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supabase.tokens.ana}`, ...headers },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: (await response.json()) as any };
+}
+const starting = (answer: [number, unknown]) => { supabase.answers['/rest/v1/rpc/start_job'] = answer; };
+
+test('a batch costs only the pages that worked, and lands in the folder of its owner', async () => {
+  const storage = new MemoryStorage();
+  const batches: Batch[] = [];
+  const remember = async (batch: Batch) => { batches.push(batch); throw new Error('history is down'); };
+  const { result, creditsUsed } = await coloringPagesHandler(new FakeArtist(), storage, remember, logger)(job, signal);
+
+  assert.equal(creditsUsed, 2);
+  assert.equal((result as { failed: number }).failed, 1);
+  assert.deepEqual([...storage.files.values()].map(({ filePath }) => filePath).sort(), ['/u_ana/batch/my_pets/page_1.png', '/u_ana/batch/my_pets/page_3.png']);
+  assert.deepEqual(batches[0]?.ideas, ['a cat', 'a bird']);
+});
+
+test('a batch without any page fails, so all credits come back', async () => {
+  const artist = new FakeArtist();
+  artist.ideas = ['broken'];
+  await assert.rejects(coloringPagesHandler(artist, new MemoryStorage(), async () => {}, logger)(job, signal), /could not draw/);
+});
+
+test('a page is ready to print: full size, black lines, transparent paper', async () => {
+  const paper = { create: { width: 1024, height: 1536, channels: 3 as const, background: '#fff' } };
+  const line = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#000' } }).png().toBuffer();
+  const page = sharp(await toPrintPage(await sharp(paper).composite([{ input: line, left: 0, top: 0 }]).png().toBuffer()));
+  const { width, height, density } = await page.metadata();
+  assert.deepEqual([width, height, density], [2550, 3300, 300]);
+
+  const { data } = await page.raw().toBuffer({ resolveWithObject: true });
+  const alphaAt = (x: number, y: number) => data[(y * 2550 + x) * 4 + 3];
+  assert.equal(alphaAt(300, 200), 255, 'line');
+  assert.equal(alphaAt(1275, 1650), 0, 'paper');
+});
+
+test('the web app gets its pictures when the job is done', async () => {
+  const files = [{ fileId: 'f', url: 'https://images.example.com/1.png', thumbnailUrl: '' }];
+  starting([200, { id: 'job', status: 'succeeded', result: { folder: 'pets', failed: 1, files }, error: null }]);
+  const { status, body } = await order({ 'Idempotency-Key': 'click-1' });
+  assert.equal(status, 200);
+  assert.equal(body.images[0].imagekit.upscaled.url, files[0]!.url);
+  assert.deepEqual([body.generated, body.failed, body.total], [1, 1, 2]);
+
+  const sent = supabase.requests.find(({ path }) => path === '/rest/v1/rpc/start_job')?.body;
+  assert.deepEqual([sent.p_owner_id, sent.p_idempotency_key, sent.p_credits], ['ana', 'click-1', 3]);
+});
+
+test('a client can take the job and come back later', async () => {
+  starting([200, { id: 'job', status: 'queued', result: null, error: null, request: { secret: true } }]);
+  const { status, body } = await order({ Prefer: 'respond-async' });
+  assert.equal(status, 202);
+  assert.deepEqual(body, { id: 'job', status: 'queued', result: null, error: null });
+
+  const id = '00000000-0000-4000-8000-000000000009';
+  await fetch(`${api}/api/jobs/${id}`, { headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
+  assert.match(supabase.requests.at(-1)!.query, /owner_id=eq\.ana/, 'only the jobs of the user');
+});
+
+test('problems are told plainly', async () => {
+  starting([400, { message: 'Insufficient credits', code: 'P0001' }]);
+  assert.equal((await order()).status, 402);
+
+  starting([200, { id: 'job', status: 'failed', result: null, error: 'We could not draw any page.' }]);
+  const failed = await order();
+  assert.deepEqual([failed.status, failed.body.error], [422, 'We could not draw any page.']);
+  assert.equal((await order({}, { description: 'pets', count: 101, category: 0 })).status, 400);
+});

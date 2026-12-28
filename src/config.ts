@@ -25,6 +25,9 @@ const EnvSchema = z.object({
   SUPABASE_URL: url,
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  OPENAI_API_KEY: z.string().min(1),
+  OPENAI_MODEL: z.string().default('gpt-3.5-turbo'),
+  OPENAI_IMAGE_MODEL: z.string().default('gpt-image-1'),
   IMAGEKIT_PUBLIC_KEY: z.string().min(1),
   IMAGEKIT_PRIVATE_KEY: z.string().min(1),
   IMAGEKIT_URL_ENDPOINT: url,
@@ -44,6 +47,7 @@ export type Config = {
   /** Where Stripe sends customers back to. */
   webApp: string;
   supabase: { url: string; anonKey: string; serviceRoleKey: string };
+  openAi: { apiKey: string; textModel: string; imageModel: string };
   imageKit: { publicKey: string; privateKey: string; urlEndpoint: string };
   /** Missing on a server that sells nothing. */
   stripe?: { secretKey: string; webhookSecret: string; prices: Prices };
@@ -76,6 +80,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       url: settings.SUPABASE_URL,
       anonKey: settings.SUPABASE_ANON_KEY,
       serviceRoleKey: settings.SUPABASE_SERVICE_ROLE_KEY,
+    },
+    openAi: {
+      apiKey: settings.OPENAI_API_KEY,
+      textModel: settings.OPENAI_MODEL,
+      imageModel: settings.OPENAI_IMAGE_MODEL,
     },
     imageKit: {
       publicKey: settings.IMAGEKIT_PUBLIC_KEY,

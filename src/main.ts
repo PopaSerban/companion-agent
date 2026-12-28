@@ -1,4 +1,4 @@
-import { connectServices, createApp } from './app.ts';
+import { connectServices, createApp, createWorker } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createLogger } from './http/logging.ts';
 
@@ -8,16 +8,24 @@ const SHUTDOWN_LIMIT_MS = 25_000;
 const config = loadConfig(process.env);
 const logger = createLogger(config.logLevel);
 
-const server = createApp(config, logger, connectServices(config)).listen(config.port, (error) => {
+const services = connectServices(config);
+const worker = createWorker(config, logger, services);
+
+const server = createApp(config, logger, services).listen(config.port, (error) => {
   if (error) throw error;
+  worker.start();
   logger.info(`Server running at http://localhost:${config.port}`);
 });
 
-/** Finishes the open requests before leaving, so a deployment does not cut anyone off. */
+/**
+ * Finishes the open requests and jobs before leaving. A job that needs longer is not lost:
+ * another server, or this one after its restart, starts it again.
+ */
 function shutDown(signal: string) {
-  logger.info(`${signal} received, finishing open requests`);
+  logger.info(`${signal} received, finishing open work`);
   setTimeout(() => process.exit(1), SHUTDOWN_LIMIT_MS).unref();
-  server.close(() => process.exit(0));
+  const closed = new Promise((resolve) => server.close(resolve));
+  void Promise.all([closed, worker.stop()]).then(() => process.exit(0));
 }
 
 process.once('SIGTERM', shutDown);

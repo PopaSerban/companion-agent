@@ -10,7 +10,7 @@ export type Handler = (job: Job, signal: AbortSignal) => Promise<Outcome>;
 type Options = { concurrency: number; leaseSeconds: number; idleMs: number };
 const HOUR_MS = 60 * 60 * 1000;
 const KEEP_FINISHED_MS = 30 * 24 * HOUR_MS;
-const DEFAULTS: Options = { concurrency: 4, leaseSeconds: 120, idleMs: 2_000 };
+const DEFAULTS: Options = { concurrency: 4, leaseSeconds: 120, idleMs: 3_000 };
 
 /**
  * Takes jobs from the database and runs them, a few at a time.
@@ -34,8 +34,7 @@ export class Worker {
   }
 
   start(): void {
-    this.loops = Array.from({ length: this.options.concurrency }, () => this.loop());
-    this.loops.push(this.cleanUp());
+    this.loops = [this.takeJobs(), this.cleanUp()];
   }
 
   /** Takes no new jobs and waits for the running ones. */
@@ -44,13 +43,24 @@ export class Worker {
     await Promise.all(this.loops);
   }
 
-  private async loop() {
+  /** Only one loop asks for jobs, so an idle server hardly bothers the database. */
+  private async takeJobs() {
     const { signal } = this.stopping;
+    const running = new Set<Promise<void>>();
     while (!signal.aborted) {
+      if (running.size >= this.options.concurrency) {
+        await Promise.race(running);
+        continue;
+      }
       const job = await this.claim();
-      if (job) await this.run(job);
-      else await sleep(this.options.idleMs, undefined, { signal }).catch(() => {});
+      if (!job) {
+        await sleep(this.options.idleMs, undefined, { signal }).catch(() => {});
+        continue;
+      }
+      const work: Promise<void> = this.run(job).finally(() => running.delete(work));
+      running.add(work);
     }
+    await Promise.all(running);
   }
 
   /** Keeps the database small. */

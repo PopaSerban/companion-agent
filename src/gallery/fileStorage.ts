@@ -11,6 +11,8 @@ export type StoredFile = {
   createdAt: string;
 };
 
+export type UploadedFile = { fileId: string; url: string; thumbnailUrl: string };
+
 /** What the gallery needs from a file store. Tests use one that lives in memory. */
 export interface FileStorage {
   /** Files directly in the folder. */
@@ -25,6 +27,8 @@ export interface FileStorage {
   moveFile(path: string, toFolder: string): Promise<void>;
   setTags(fileId: string, tags: string[]): Promise<StoredFile>;
   deleteFile(fileId: string): Promise<void>;
+  /** Creates the folder when it is missing, and never replaces a file with the same name. */
+  upload(folder: string, name: string, data: Buffer, tags: string[]): Promise<UploadedFile>;
 }
 
 const PAGE_SIZE = 1000; // The most ImageKit returns at once.
@@ -92,6 +96,12 @@ export class ImageKitStorage implements FileStorage {
 
   async deleteFile(fileId: string) {
     await this.call(this.client.deleteFile(fileId));
+  }
+
+  async upload(folder: string, name: string, data: Buffer, tags: string[]) {
+    const file = this.client.upload({ file: data, fileName: name, folder, useUniqueFileName: true, tags });
+    const { fileId, url, thumbnailUrl } = await this.call(file);
+    return { fileId, url, thumbnailUrl };
   }
 
   private async searchFiles(query: { path?: string; searchQuery: string }) {

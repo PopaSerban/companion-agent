@@ -13,7 +13,13 @@ import { ImageKitStorage, type FileStorage } from './gallery/fileStorage.ts';
 import { galleryRoutes } from './gallery/routes.ts';
 import { errorHandler, notFound } from './http/errors.ts';
 import { logRequests } from './http/logging.ts';
-import { legacyPublicRoutes, legacyUserRoutes } from './legacy.ts';
+import { OpenAiArtist, type Artist } from './images/artist.ts';
+import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts';
+import { imageRoutes } from './images/routes.ts';
+import { SupabaseJobStore } from './jobs/jobStore.ts';
+import { Queue } from './jobs/queue.ts';
+import { Worker } from './jobs/worker.ts';
+import { legacyPublicRoutes, legacyUserRoutes, rememberBatch, topUp } from './legacy.ts';
 
 const limitPerAddress = (minutes: number, limit: number) =>
   rateLimit({
@@ -25,18 +31,26 @@ const limitPerAddress = (minutes: number, limit: number) =>
   });
 
 /** Outside services that tests replace. */
-export type Services = { files: FileStorage; stripe?: Stripe };
+export type Services = { files: FileStorage; artist: Artist; stripe?: Stripe };
 
-export const connectServices = ({ imageKit, stripe }: Config): Services => ({
+export const connectServices = ({ imageKit, openAi, stripe }: Config): Services => ({
   files: new ImageKitStorage(imageKit),
+  artist: new OpenAiArtist(openAi),
   stripe: stripe && new Stripe(stripe.secretKey),
 });
 
+const connectSupabase = ({ supabase }: Config) =>
+  createClient(supabase.url, supabase.serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
+/** Does the slow work that the routes hand in. */
+export function createWorker(config: Config, logger: Logger, { files, artist }: Services): Worker {
+  const handlers = { [COLORING_PAGES]: coloringPagesHandler(artist, files, rememberBatch, logger) };
+  return new Worker(new SupabaseJobStore(connectSupabase(config)), handlers, logger);
+}
+
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */
 export function createApp(config: Config, logger: Logger, { files, stripe }: Services): Express {
-  const supabase = createClient(config.supabase.url, config.supabase.serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const supabase = connectSupabase(config);
 
   const app = express();
   app.set('trust proxy', config.trustedProxies);
@@ -57,6 +71,7 @@ export function createApp(config: Config, logger: Logger, { files, stripe }: Ser
 
   app.use(requireUser(supabase));
   app.use(galleryRoutes(files, supabase));
+  app.use(imageRoutes(new Queue(supabase, topUp)));
   app.use(billing ? billingRoutes(billing) : billingIsOff());
   app.use(legacyUserRoutes());
 
