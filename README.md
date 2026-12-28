@@ -11,7 +11,7 @@ cp .env.example .env   # then fill in the settings; each one is explained there
 npm run dev
 ```
 
-To remove backgrounds, the server also needs a model: `npm run model` downloads it once (115 MB) and checks it. Without it everything else works. One picture takes about 8 seconds and up to 9 GB of memory for that time. On Linux, `ONNXRUNTIME_NODE_INSTALL=skip npm install` leaves out files that only help with an NVIDIA graphics card.
+Finding the subject of a picture with a model on this server (`src/cutout`) is off for now, because it needs up to 9 GB of memory for each picture. The lines for it in `src/app.ts` are commented out. To use it again, bring them back and run `npm run model` once (115 MB).
 
 The server listens on `http://localhost:3000`. `GET /health` says whether it runs.
 
@@ -20,7 +20,7 @@ The server listens on `http://localhost:3000`. `GET /health` says whether it run
 | `npm start` | Starts the server |
 | `npm run dev` | Starts it and restarts after each change |
 | `npm run account -- you@example.com --credits 500 --role admin` | Shows or changes the credits and role of one account |
-| `npm run model` | Downloads the model that removes backgrounds |
+| `npm run model` | Downloads the model for `src/cutout`, which is off for now |
 | `npm run typecheck` | Checks the types |
 | `npm test` | Runs the tests, without the network and without costs |
 
@@ -35,7 +35,7 @@ src/
   billing/     Plans and credit packs with Stripe
   gallery/     Files and folders on ImageKit
   images/      Pictures from fal.ai
-  cutout/      Finds the subject of a picture, with a model on this server
+  cutout/      Off for now: finds the subject of a picture, with a model on this server
   jobs/        Queue for slow work
   text/        Questions to the text model
   words/       Word lists for puzzles
