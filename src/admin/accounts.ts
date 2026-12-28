@@ -10,6 +10,14 @@ export async function findAccount(supabase: SupabaseClient, email: string): Prom
   const { data, error } = await supabase.from('users').select('id, email, role, credits').eq('email', email).maybeSingle();
   if (error) throw error;
   if (!data) throw new Error(`No account uses ${email}. Sign up in the web app first.`);
+
+  // The profile only holds a copy of the address, and anyone can sign up with an address they do not own.
+  const login = await supabase.auth.admin.getUserById(data.id);
+  if (login.error) throw login.error;
+  const { email: loginEmail, email_confirmed_at: confirmed } = login.data.user;
+  if (!confirmed || loginEmail?.toLowerCase() !== email.toLowerCase()) {
+    throw new Error(`The login of this account has not confirmed ${email}.`);
+  }
   return data;
 }
 

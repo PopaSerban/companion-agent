@@ -27,3 +27,7 @@ test('a new balance goes through the credit history in both directions', async (
     [['/rest/v1/rpc/grant_credits', 8], ['/rest/v1/rpc/spend_credits', 2]],
   );
 });
+
+test('an account is only found through the address its login has confirmed', async () => {
+  await assert.rejects(findAccount(supabase, 'ben@example.com'), /has not confirmed/);
+});
