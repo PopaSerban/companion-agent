@@ -48,7 +48,7 @@ Send `Authorization: Bearer <Supabase access token>` with every request, except 
 | --- | --- |
 | `/api/auth/signup`, `login`, `logout`, `recover/request`, `recover/confirm` | Accounts |
 | `/api/user/me`, `/api/dashboard` | Profile and numbers |
-| `/api/images`, `/api/projects`, `/api/storage/*` | Gallery |
+| `/api/images`, `/api/projects`, `/api/storage/*` | Gallery. `POST /api/images` saves a `picture` with a `name` in a `folder` |
 | `/api/images/generate-batch`, `/api/edit-image-pro`, `/api/generate-fal-book-cover`, `/api/generate-a-plus-content` | Pictures |
 | `/api/generate-word-search-puzzles` | Word lists |
 | `/api/jobs/:id` | State and result of a queued job |

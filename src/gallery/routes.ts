@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { userOf } from '../auth/requireUser.ts';
+import { HttpError } from '../http/errors.ts';
+import { inspectPicture, readPictures } from '../images/uploads.ts';
 import type { FileStorage } from './fileStorage.ts';
 import { Gallery } from './gallery.ts';
 
@@ -10,6 +12,8 @@ const text = z.string().trim().min(1).max(500);
 const fileId = z.string().regex(/^[\w-]+$/);
 
 const ListImages = z.object({ path: text.optional() });
+/** Without a folder, a picture goes into the user's own main folder. */
+const SaveImage = z.object({ name: text, folder: z.string().trim().max(500).default('') });
 const MoveImage = z.object({ fileId, destinationPath: text });
 const ChangeTags = z.object({ fileId, tags: z.array(z.string().trim().min(1).max(50)).min(1).max(20) });
 const NewProject = z.object({ projectName: text });
@@ -21,6 +25,9 @@ const FolderPath = z
 const FileName = z
   .object({ fileName: text.optional(), name: text.optional() })
   .transform(({ fileName, name }, context) => fileName ?? name ?? missing(context, 'fileName'));
+
+/** The smallest limit that ImageKit has for a picture. */
+const MOST_MB = 20;
 
 function missing(context: z.RefinementCtx, field: string): never {
   context.addIssue({ code: 'custom', path: [field], message: 'Required' });
@@ -34,6 +41,14 @@ export function galleryRoutes(storage: FileStorage, supabase: SupabaseClient): R
   router.get('/api/images', async (req, res) => {
     const { path } = ListImages.parse(req.query);
     res.json(path ? await galleryOf(req).listFiles(path) : await galleryOf(req).listFilesByFolder());
+  });
+
+  router.post('/api/images', readPictures('picture', { files: 1, mb: MOST_MB }), async (req, res) => {
+    const { name, folder } = SaveImage.parse(req.body);
+    const [picture] = req.files as Express.Multer.File[];
+    if (!picture) throw new HttpError(400, 'no_picture', 'Add a picture.');
+    const { format } = await inspectPicture(picture.buffer);
+    res.status(201).json(await galleryOf(req).saveFile(folder, name, format, picture.buffer));
   });
 
   router.post('/api/images/move', async (req, res) => {

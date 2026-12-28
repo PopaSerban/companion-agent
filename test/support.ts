@@ -82,6 +82,8 @@ export async function listen(listener: RequestListener): Promise<{ server: Serve
 export class MemoryStorage implements FileStorage {
   files = new Map<string, StoredFile>();
   folders = new Set<string>();
+  /** What was uploaded, by path. */
+  data = new Map<string, Buffer>();
 
   add(fileId: string, filePath: string, tags: string[] = []) {
     const name = filePath.slice(filePath.lastIndexOf('/') + 1);
@@ -118,7 +120,8 @@ export class MemoryStorage implements FileStorage {
   async deleteFile(fileId: string) {
     this.files.delete(fileId);
   }
-  async upload(folder: string, name: string, _data: Buffer, tags: string[]) {
+  async upload(folder: string, name: string, data: Buffer, tags: string[]) {
+    this.data.set(`${folder}/${name}`, data);
     this.add(name, `${folder}/${name}`, tags);
     return { fileId: name, url: this.files.get(name)!.url, thumbnailUrl: '' };
   }
