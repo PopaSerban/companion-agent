@@ -10,6 +10,7 @@ class MemoryJobs implements JobStore {
   ended: Record<string, unknown> = {};
   owned = true;
   saveErrors = 0;
+  keptDays = 0;
   private readonly waiting: string[];
 
   constructor(...waiting: string[]) {
@@ -18,6 +19,9 @@ class MemoryJobs implements JobStore {
   async claim(): Promise<Job | null> {
     const id = this.waiting.shift();
     return id ? { id, owner_id: 'ana', kind: 'image', request: {}, credits_reserved: 5, attempts: 1 } : null;
+  }
+  async deleteFinishedBefore(date: Date) {
+    this.keptDays = Math.round((Date.now() - date.getTime()) / 86_400_000);
   }
   async renew() {
     return this.owned;
@@ -63,6 +67,7 @@ test('stopping waits for the running job, and saving it is tried again', async (
   await sleep(10);
   await worker.stop();
   assert.deepEqual(store.ended, { slow: 1 });
+  assert.equal(store.keptDays, 30, 'older jobs are deleted');
 });
 
 test('a job that another server took over is left alone', async () => {

@@ -8,6 +8,8 @@ export type Outcome = { result: object; creditsUsed: number };
 export type Handler = (job: Job, signal: AbortSignal) => Promise<Outcome>;
 
 type Options = { concurrency: number; leaseSeconds: number; idleMs: number };
+const HOUR_MS = 60 * 60 * 1000;
+const KEEP_FINISHED_MS = 30 * 24 * HOUR_MS;
 const DEFAULTS: Options = { concurrency: 4, leaseSeconds: 120, idleMs: 2_000 };
 
 /**
@@ -33,6 +35,7 @@ export class Worker {
 
   start(): void {
     this.loops = Array.from({ length: this.options.concurrency }, () => this.loop());
+    this.loops.push(this.cleanUp());
   }
 
   /** Takes no new jobs and waits for the running ones. */
@@ -47,6 +50,17 @@ export class Worker {
       const job = await this.claim();
       if (job) await this.run(job);
       else await sleep(this.options.idleMs, undefined, { signal }).catch(() => {});
+    }
+  }
+
+  /** Keeps the database small. */
+  private async cleanUp() {
+    const { signal } = this.stopping;
+    while (!signal.aborted) {
+      await this.store
+        .deleteFinishedBefore(new Date(Date.now() - KEEP_FINISHED_MS))
+        .catch((error: unknown) => this.logger.warn({ err: error }, 'could not delete old jobs'));
+      await sleep(HOUR_MS, undefined, { signal }).catch(() => {});
     }
   }
 

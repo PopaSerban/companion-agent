@@ -13,6 +13,8 @@ export interface JobStore {
   succeed(job: Job, result: object, creditsUsed: number): Promise<boolean>;
   /** Also gives all credits back. */
   fail(job: Job, message: string): Promise<boolean>;
+  /** Deletes the jobs that ended long ago. What they cost stays in the credit history. */
+  deleteFinishedBefore(date: Date): Promise<void>;
 }
 
 /** Uses the same Supabase key as the rest of the server, so the queue needs no database password. */
@@ -38,6 +40,11 @@ export class SupabaseJobStore implements JobStore {
 
   fail(job: Job, message: string): Promise<boolean> {
     return this.end(job, { p_succeeded: false, p_credits_used: 0, p_result: null, p_error: message });
+  }
+
+  async deleteFinishedBefore(date: Date): Promise<void> {
+    const { error } = await this.supabase.from('jobs').delete().lt('finished_at', date.toISOString());
+    if (error) throw error;
   }
 
   private end(job: Job, outcome: object): Promise<boolean> {

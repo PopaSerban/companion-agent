@@ -1,10 +1,14 @@
 -- Lets servers take jobs from the jobs table, so it is also the queue.
--- Adds two columns and three functions. Changes no existing row.
+-- Adds two columns, a size limit and three functions. Changes no existing row.
 
 alter table public.jobs
   add column attempts integer not null default 0,
   -- A running job belongs to one server until this time. A dead server stops moving it forward.
-  add column lease_until timestamptz;
+  add column lease_until timestamptz,
+  -- Links and short details only. Pictures belong in ImageKit.
+  add constraint jobs_stay_small check (
+    octet_length(request::text) <= 65536 and octet_length(coalesce(result::text, '')) <= 65536
+  );
 
 -- Takes the oldest waiting job, or one whose server died. Returns no row when there is nothing to do.
 create function public.claim_job(p_kinds text[], p_lease_seconds integer) returns setof public.jobs

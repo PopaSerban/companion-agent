@@ -108,3 +108,9 @@ test('a job survives one dead server, and gives its credits back after two', asy
   assert.equal((await one<{ status: string }>('select status from public.jobs')).status, 'failed');
   assert.equal(await balance(), 10);
 });
+
+test('a job cannot store a picture', async () => {
+  const picture = JSON.stringify({ image: 'x'.repeat(70_000) });
+  await assert.rejects(database.query(`select public.start_job($1, 'image', 'big', $2, 1)`, [ANA, picture]), /jobs_stay_small/);
+  assert.equal(await balance(), 10);
+});
