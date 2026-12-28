@@ -186,7 +186,9 @@ test('an edited picture lands in the gallery of its owner', async () => {
 test('a transparent background is ordered as png, and one that is still there costs nothing', async () => {
   assert.equal((await edit({ background: 'transparent', outputFormat: 'jpeg' })).status, 400);
   const request = { prompt: 'cut out', resolution: '2K', outputFormat: 'png', enableWebSearch: false, background: 'transparent', imageUrls: [] } as const;
-  assert.equal(editRecipe.order({ ...request, imageUrls: [] }).input.background, 'transparent');
+  const { input } = editRecipe.order({ ...request, prompt: 'keep the background', imageUrls: [] });
+  assert.equal(input.background, 'transparent');
+  assert.match(String(input.prompt), /^Remove the background/);
   // The stand-in model answers with a picture without any transparency.
   await assert.rejects(make(editRecipe, { ...request, imageUrls: [] }, 3), { code: 'background_kept' });
   const clear = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#0000' } }).png().toBuffer();

@@ -119,6 +119,8 @@ export function createApp(config: Config, logger: Logger, { files, images, /* su
   app.use(requireUser(supabase));
   // Saving is free, so this keeps one user from filling the storage. Only POST: the same path also lists the gallery.
   app.post('/api/images', limitPerUser(15, 60));
+  // An edit that fails gives the credits back, but we may have paid for it already.
+  app.use('/api/edit-image-pro', limitPerUser(15, 20));
   // app.use('/api/images/subject-mask', limitPerUser(15, 30));
   app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));
