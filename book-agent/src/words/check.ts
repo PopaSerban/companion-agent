@@ -10,21 +10,25 @@ export type Rejection = { word: string; reason: string };
 
 const ALLOWED_CHARACTERS = /^[\p{Script=Latin}\p{M}' -]+$/u;
 
-/**
- * Keeps the words that can go into one puzzle, in the order they were written.
- * `usedLetters` holds the words already used elsewhere in the book.
- */
+export type ExistingWords = {
+  /** Words already chosen for this puzzle. */
+  inPuzzle: readonly string[];
+  /** Words of the whole book, in grid letters. */
+  inBook: ReadonlySet<string>;
+};
+
+/** Keeps the candidates that can join the puzzle, in the order they were written. */
 export function selectWords(
   candidates: readonly string[],
   rules: WordRules,
-  usedLetters: ReadonlySet<string>,
+  existing: ExistingWords,
 ): { accepted: string[]; rejected: Rejection[] } {
   const accepted: string[] = [];
   const rejected: Rejection[] = [];
 
   for (const candidate of candidates) {
     const word = candidate.trim().replace(/\s+/g, ' ');
-    const reason = findProblem(word, rules, usedLetters, accepted);
+    const reason = findProblem(word, rules, existing.inBook, [...existing.inPuzzle, ...accepted]);
     if (reason) rejected.push({ word, reason });
     else accepted.push(word);
   }
@@ -34,8 +38,8 @@ export function selectWords(
 function findProblem(
   word: string,
   { minLetters, maxLetters }: WordRules,
-  usedLetters: ReadonlySet<string>,
-  accepted: readonly string[],
+  inBook: ReadonlySet<string>,
+  inPuzzle: readonly string[],
 ): string | undefined {
   if (!ALLOWED_CHARACTERS.test(word)) return 'has characters that cannot go in a grid';
 
@@ -43,10 +47,10 @@ function findProblem(
   if (letters.length < minLetters) return 'too short';
   if (letters.length > maxLetters) return 'too long';
   if (isBlocked(word)) return 'blocked word';
-  if (usedLetters.has(letters)) return 'already used in this book';
+  if (inBook.has(letters)) return 'already used in this book';
 
   // A word inside another word would be findable in two places.
-  const overlap = accepted.find((other) => {
+  const overlap = inPuzzle.find((other) => {
     const otherLetters = toLetters(other);
     return readsEitherWay(otherLetters, letters) || readsEitherWay(letters, otherLetters);
   });

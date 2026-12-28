@@ -6,14 +6,14 @@ const rules = { minLetters: 4, maxLetters: 12 };
 
 test('keeps ordinary words that merely contain a rude one', () => {
   const words = ['Classic', 'Cockatoo', 'Document', 'Titmouse'];
-  assert.deepEqual(selectWords(words, rules, new Set()).accepted, words);
+  assert.deepEqual(selectWords(words, rules, { inPuzzle: [], inBook: new Set() }).accepted, words);
 });
 
 test('says why each word was rejected', () => {
   const { accepted, rejected } = selectWords(
     ['Bowl', 'Owlet', 'Bow', 'BOWL', 'Watering can', 'Wheelbarrow race', 'Robin', 'Route 66', 'Lwob'],
     rules,
-    new Set(['ROBIN']),
+    { inPuzzle: [], inBook: new Set(['ROBIN']) },
   );
   assert.deepEqual(accepted, ['Bowl', 'Owlet', 'Watering can']);
   assert.deepEqual(rejected.map(({ reason }) => reason), [
