@@ -10,7 +10,7 @@ import { EditForm, editCredits, type EditRequest } from './edits.ts';
 import type { ImageModel } from './imageModel.ts';
 import { A_PLUS_CONTENT, BOOK_COVER, IMAGE_EDIT } from './recipes.ts';
 import type { PictureResult } from './singlePicture.ts';
-import { checkPicture, readPictures } from './uploads.ts';
+import { preparePicture, readPictures } from './uploads.ts';
 
 function batchAnswer({ id, result }: JobView) {
   const { folder, failed, files } = result as ColoringPagesResult;
@@ -57,10 +57,9 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
 
   /** Lends the pictures of a form to the model, once the user can pay for the work. */
   async function lendPictures(req: Request, credits: number): Promise<string[]> {
-    const pictures = req.files as Express.Multer.File[];
     await queue.checkCredits(userOf(req).id, credits);
-    await Promise.all(pictures.map(({ buffer }) => checkPicture(buffer)));
-    return Promise.all(pictures.map(({ buffer, mimetype }) => model.lend(buffer, mimetype)));
+    const pictures = await Promise.all((req.files as Express.Multer.File[]).map(preparePicture));
+    return Promise.all(pictures.map(({ data, type }) => model.lend(data, type)));
   }
 
   router.post(['/api/images/generate-batch', '/api/generate-batch-images'], async (req, res) => {

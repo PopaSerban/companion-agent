@@ -14,6 +14,7 @@ import type { APlusRequest } from '../src/images/aPlusContent.ts';
 import { CoverForm, toPrintCover } from '../src/images/covers.ts';
 import { aPlusRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
 import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
+import { preparePicture } from '../src/images/uploads.ts';
 import type { Job } from '../src/jobs/jobStore.ts';
 import { Queue } from '../src/jobs/queue.ts';
 import { jobRoutes } from '../src/jobs/routes.ts';
@@ -194,6 +195,12 @@ test('a cover form becomes one order with the words and things of the book', asy
   const styled = await make(coverRecipe, { ...form, imageUrls: ['https://fal.example.com/a'] }, 5);
   assert.equal(styled.order.endpoint, 'google/nano-banana-3/edit');
   assert.equal(CoverForm.safeParse({ ...coverFields, frontObjects: '[broken' }).success, false);
+});
+
+test('a transparent page gets white paper before the model sees it', async () => {
+  const buffer = await sharp({ create: { width: 4, height: 4, channels: 4, background: '#0000' } }).png().toBuffer();
+  const { data } = await preparePicture({ buffer, mimetype: 'image/png' } as Express.Multer.File);
+  assert.deepEqual([...(await sharp(data).raw().toBuffer()).subarray(0, 3)], [255, 255, 255]);
 });
 
 test('a cover has the exact print size with bleed', async () => {

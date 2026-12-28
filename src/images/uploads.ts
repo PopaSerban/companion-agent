@@ -25,8 +25,13 @@ export const readPictures = (field: string): RequestHandler => (req, res, next) 
   });
 };
 
-/** The browser only claims what a file is. This looks inside. */
-export async function checkPicture(file: Buffer): Promise<void> {
-  const { format } = await sharp(file).metadata().catch(() => ({ format: undefined }));
+/**
+ * The browser only claims what a file is. This looks inside.
+ * Our own coloring pages are transparent, and a model may see that as black, so they get white paper.
+ */
+export async function preparePicture({ buffer, mimetype }: Express.Multer.File): Promise<{ data: Buffer; type: string }> {
+  const { format, hasAlpha } = await sharp(buffer).metadata().catch(() => ({ format: undefined, hasAlpha: false }));
   if (!format || !ALLOWED.has(`image/${format}`)) throw wrongType();
+  if (!hasAlpha) return { data: buffer, type: mimetype };
+  return { data: await sharp(buffer).flatten({ background: 'white' }).png().toBuffer(), type: 'image/png' };
 }
