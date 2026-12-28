@@ -31,8 +31,8 @@ const EnvSchema = z.object({
   IMAGEKIT_PUBLIC_KEY: z.string().min(1),
   IMAGEKIT_PRIVATE_KEY: z.string().min(1),
   IMAGEKIT_URL_ENDPOINT: url,
-  FRONTEND_URL: url.default('http://localhost:3001'),
-  FRONTEND_RESET_URL: url.default('http://localhost:3001/recoverPassword'),
+  FRONTEND_URL: url.default('http://localhost:5173'),
+  FRONTEND_RESET_URL: url.optional(),
   DISABLE_CORS: flag,
   // How many proxies stand in front of the server. Wrong values let clients fake their IP address.
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -70,6 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   }
 
   const settings = parsed.data;
+  const webApp = settings.FRONTEND_URL.replace(/\/$/, '');
   const production = settings.NODE_ENV === 'production';
   if (production && settings.DISABLE_CORS) throw new Error('DISABLE_CORS is for local development only.');
 
@@ -79,8 +80,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: settings.LOG_LEVEL,
     allowedOrigin: settings.DISABLE_CORS ? 'any' : new URL(settings.FRONTEND_URL).origin,
     trustedProxies: settings.TRUST_PROXY,
-    webApp: settings.FRONTEND_URL.replace(/\/$/, ''),
-    resetPage: settings.FRONTEND_RESET_URL,
+    webApp,
+    resetPage: settings.FRONTEND_RESET_URL ?? `${webApp}/reset-password`,
     supabase: {
       url: settings.SUPABASE_URL,
       anonKey: settings.SUPABASE_ANON_KEY,

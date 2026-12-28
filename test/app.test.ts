@@ -84,7 +84,8 @@ test('errors have one shape and give nothing internal away', async () => {
   assert.equal('stack' in ((await badJson.json()) as object), false);
 });
 
-test('a missing setting stops the start and names the setting, not its value', () => {
+test('the reset page follows the web app, and a missing setting is named without its value', () => {
+  assert.equal(loadConfig({ ...process.env, FRONTEND_URL: 'https://app.example.com/' }).resetPage, 'https://app.example.com/reset-password');
   assert.throws(() => loadConfig({ SUPABASE_URL: 'my-secret' }), (error: Error) => {
     assert.match(error.message, /SUPABASE_SERVICE_ROLE_KEY/);
     assert.doesNotMatch(error.message, /my-secret/);
