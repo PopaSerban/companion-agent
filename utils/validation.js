@@ -10,16 +10,6 @@ const aPlusContentSchema = z.object({
   folderName: z.string().optional()
 });
 
-// Schema for batch image generation
-const batchImagesSchema = z.object({
-  description: z.string().min(1, 'Description is required'),
-  folder: z.string().optional(),
-  count: z.number().int().min(1).max(100).optional(),
-  category: z.number().int().refine((val) => [0, 1, 2].includes(val), {
-    message: 'Category must be 0 (kids), 1 (mature kids), or 2 (adults).'
-  })
-});
-
 // Schema for word search puzzle generation
 const wordSearchSchema = z.object({
   description: z.string().min(1, 'Description is required'),
@@ -36,21 +26,6 @@ const getNicheDataSchema = z.object({
   message: 'Missing or invalid niche parameter',
 });
 
-// Schema for generateBookImage controller
-const generateBookImageSchema = z.object({
-  prompt: z.string().min(1, 'Prompt is required.')
-});
-
-// Schema for KBI batch generation (identical to batchImagesSchema)
-const kbiBatchSchema = z.object({
-  description: z.string().min(1, 'Description is required'),
-  folder: z.string().optional(),
-  count: z.number().int().min(1).max(100).optional(),
-  category: z.number().int().refine((val) => [0, 1, 2].includes(val), {
-    message: 'Category must be 0 (kids), 1 (mature kids), or 2 (adults).'
-  })
-});
-
 const nanoBananaEditSchema = z.object({
   prompt: z.string().min(1, 'Prompt is required'),
   resolution: z.enum(['1K', '2K', '4K']).optional().default('1K'),
@@ -60,10 +35,7 @@ const nanoBananaEditSchema = z.object({
 
 module.exports = {
   aPlusContentSchema,
-  batchImagesSchema,
   wordSearchSchema,
   getNicheDataSchema,
-  generateBookImageSchema,
-  kbiBatchSchema,
   nanoBananaEditSchema
 };

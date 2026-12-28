@@ -14,6 +14,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@fal-ai/client": "^1.11.0",
     "@fal-ai/serverless-client": "^0.14.3",
     "@langchain/core": "^0.3.50",
     "@langchain/openai": "^0.5.10",
@@ -33,7 +34,6 @@
     "multer": "^1.4.5-lts.2",
     "openai": "^4.96.2",
     "p-limit": "^6.2.0",
-    "p-queue": "^8.1.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "puppeteer": "^24.7.2",
