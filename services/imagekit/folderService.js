@@ -4,8 +4,7 @@
  */
 
 const ImageKit = require('imagekit');
-const { getProfileById } = require('../supabase/usersService');
-const supabase = require('../supabase/supabaseAdmin');
+const { getProfileById, updateUserById } = require('../supabase/usersService');
 const USE_IMAGEKIT = process.env.USE_IMAGEKIT === 'true';
 let imagekit = null;
 if (USE_IMAGEKIT) {
@@ -313,16 +312,8 @@ async function getFolderTree(user) {
 async function updateFolderTree(userId, newTree) {
   if (!userId || !newTree) throw new Error('User ID and a folder tree are required.');
 
-  const { data, error } = await supabase.functions.invoke('update-folder-tree', {
-    body: { userId, folderTree: newTree },
-  });
-
-  if (error) {
-    console.error('[updateFolderTree] Error invoking function:', error);
-    throw new Error(`Failed to update folder tree: ${error.message}`);
-  }
-
-  return data;
+  const user = await updateUserById(userId, { folder_tree: newTree });
+  if (!user) throw new Error('Failed to update folder tree');
 }
 
 module.exports = {

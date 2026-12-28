@@ -61,11 +61,12 @@ async function checkCredits({ userId, amount }) {
     throw new Error(error.message);
   }
 
-  if (!data || (data.credits || 0) < amount) {
+  const total = data?.credits?.total ?? 0;
+  if (total < amount) {
     throw new InsufficientCreditsError();
   }
 
-  return data.credits;
+  return total;
 }
 
 module.exports = {
