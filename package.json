@@ -1,11 +1,13 @@
 {
   "name": "companion-agent",
   "version": "1.0.0",
-  "description": "A Node.js Express project scaffold with LangChain integration.",
-  "main": "index.js",
+  "description": "Backend of the KDP book tools.",
+  "main": "src/main.ts",
   "scripts": {
-    "start": "node -r dotenv/config index.js",
-    "test": "node --test test/userAccess.test.js"
+    "start": "node -r dotenv/config src/main.ts",
+    "test": "node --test 'test/**/*.test.ts'",
+    "dev": "node --watch -r dotenv/config src/main.ts",
+    "typecheck": "tsc"
   },
   "keywords": [],
   "author": "",
@@ -14,13 +16,14 @@
     "@fal-ai/serverless-client": "^0.14.3",
     "@langchain/core": "^0.3.50",
     "@langchain/openai": "^0.5.10",
-    "@supabase/supabase-js": "^2.43.4",
+    "@supabase/supabase-js": "^2.121.0",
     "axios": "^1.9.0",
     "bcrypt": "^6.0.0",
     "bottleneck": "^2.19.5",
     "chromadb": "^2.3.0",
+    "cors": "^2.8.6",
     "dotenv": "^16.5.0",
-    "express": "^5.1.0",
+    "express": "^5.3.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.1.0",
     "imagekit": "^6.0.0",
@@ -30,12 +33,24 @@
     "openai": "^4.96.2",
     "p-limit": "^6.2.0",
     "p-queue": "^8.1.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
     "puppeteer": "^24.7.2",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
     "sharp": "^0.34.5",
     "stripe": "^16.0.0",
     "word-list": "^4.1.0",
-    "zod": "^3.23.8"
-  }
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "private": true
 }
