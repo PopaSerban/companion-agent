@@ -46,7 +46,8 @@ export function readSearch(html: string): SearchPage {
   const books = new Map<string, FoundBook>();
   const items = $('[data-component-type="s-search-result"]');
   if (items.length === 0 && !/No results for/i.test($('body').text())) {
-    throw new HttpError(502, 'amazon_unreadable', 'We could not read the page of Amazon. Your credits are back.');
+    const seen = new Error(`Page "${tidy($('title').first().text())}" with ${html.length} characters has no results`);
+    throw new HttpError(502, 'amazon_unreadable', 'We could not read the page of Amazon. Your credits are back.', { cause: seen });
   }
 
   for (const element of items) {

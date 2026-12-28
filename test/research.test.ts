@@ -97,3 +97,13 @@ test('a suggestion reads the books of two ideas only and explains the better one
   assert.deepEqual(alsoLookedAt.map((other) => [other.niche, other.medianReviews]), [['cat mazes', 60], ['hard mazes', 5000]]);
   assert.equal(shop.booksRead.filter((asin) => asin.startsWith('hard')).length, 0);
 });
+
+test('a suggestion goes on without an idea whose page is odd, but not without three', async () => {
+  const search = FakeShop.prototype.search;
+  const shop = Object.assign(new FakeShop(), {
+    search: async (niche: string) => (niche.startsWith('odd') ? readSearch('<title>Odd</title>') : search.call(new FakeShop(), niche)),
+  });
+  const suggest = (...ideas: string[]) => suggestNiche(new FakeText({ ideas }, { reasoning: 'Good.' }), shop, { interests: '' }, signal);
+  assert.equal((await suggest('odd 1', 'mazes', 'odd 2')).niche, 'mazes');
+  await assert.rejects(suggest('odd 1', 'mazes', 'odd 2', 'odd 3'), { code: 'amazon_unreadable' });
+});
