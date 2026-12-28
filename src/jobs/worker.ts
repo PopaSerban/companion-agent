@@ -1,0 +1,98 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Logger } from 'pino';
+import { HttpError } from '../http/errors.ts';
+import type { Job, JobStore } from './jobStore.ts';
+
+export type Outcome = { result: object; creditsUsed: number };
+/** Does the work of one kind of job. The signal fires when another server has taken the job over. */
+export type Handler = (job: Job, signal: AbortSignal) => Promise<Outcome>;
+
+type Options = { concurrency: number; leaseSeconds: number; idleMs: number };
+const DEFAULTS: Options = { concurrency: 4, leaseSeconds: 120, idleMs: 2_000 };
+
+/**
+ * Takes jobs from the database and runs them, a few at a time.
+ *
+ * A job that throws fails at once and gives its credits back. A job whose server dies is not
+ * lost: nobody renews its lease, so another server takes it over.
+ */
+export class Worker {
+  private readonly store: JobStore;
+  private readonly handlers: Record<string, Handler>;
+  private readonly logger: Logger;
+  private readonly options: Options;
+  private readonly stopping = new AbortController();
+  private loops: Promise<void>[] = [];
+
+  constructor(store: JobStore, handlers: Record<string, Handler>, logger: Logger, options: Partial<Options> = {}) {
+    this.store = store;
+    this.handlers = handlers;
+    this.logger = logger;
+    this.options = { ...DEFAULTS, ...options };
+  }
+
+  start(): void {
+    this.loops = Array.from({ length: this.options.concurrency }, () => this.loop());
+  }
+
+  /** Takes no new jobs and waits for the running ones. */
+  async stop(): Promise<void> {
+    this.stopping.abort();
+    await Promise.all(this.loops);
+  }
+
+  private async loop() {
+    const { signal } = this.stopping;
+    while (!signal.aborted) {
+      const job = await this.claim();
+      if (job) await this.run(job);
+      else await sleep(this.options.idleMs, undefined, { signal }).catch(() => {});
+    }
+  }
+
+  private async claim(): Promise<Job | null> {
+    try {
+      return await this.store.claim(Object.keys(this.handlers), this.options.leaseSeconds);
+    } catch (error) {
+      this.logger.error({ err: error }, 'could not take a job');
+      return null;
+    }
+  }
+
+  private async run(job: Job) {
+    const log = this.logger.child({ job: job.id, kind: job.kind, attempt: job.attempts });
+    const lost = new AbortController();
+    const renewal = setInterval(() => {
+      this.store.renew(job, this.options.leaseSeconds).then(
+        (kept) => kept || lost.abort(),
+        (error: unknown) => log.warn({ err: error }, 'could not renew the job'),
+      );
+    }, (this.options.leaseSeconds * 1000) / 3);
+
+    try {
+      const { result, creditsUsed } = await this.handlers[job.kind]!(job, lost.signal);
+      await this.finish(() => this.store.succeed(job, result, creditsUsed));
+      log.info({ creditsUsed }, 'job done');
+    } catch (error) {
+      log.error({ err: error }, 'job failed');
+      // After a takeover, the other server decides how the job ends.
+      if (lost.signal.aborted) return;
+      const message = error instanceof HttpError ? error.message : 'Something went wrong on our side. Your credits are back.';
+      await this.finish(() => this.store.fail(job, message)).catch((cause: unknown) => log.error({ err: cause }, 'could not end the job'));
+    } finally {
+      clearInterval(renewal);
+    }
+  }
+
+  /** Tries more than once, because a finished job that is not saved would run, and cost, again. */
+  private async finish(save: () => Promise<void>) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await save();
+      } catch (error) {
+        if (attempt === 3) throw error;
+        await sleep(this.options.idleMs * attempt);
+      }
+    }
+  }
+}
