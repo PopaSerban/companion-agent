@@ -2,7 +2,7 @@
 // Centralized configuration and environment variable loading
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-3.5-turbo';
+const OPENAI_MODEL = process.env.OPENAI_TEXT_MODEL || 'gpt-6-luna';
 const OPENAI_IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || 'dall-e-3';
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
