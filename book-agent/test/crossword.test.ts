@@ -18,6 +18,14 @@ test('every seed gives one connected crossword in which each word has a clue', (
   assert.deepEqual(createCrossword({ entries, count: 16, maxSize: 15, seed: 3 }), createCrossword({ entries, count: 16, maxSize: 15, seed: 3 }));
 });
 
+test('joins a list that has no spare words', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const typed = entries.slice(seed % 10, (seed % 10) + 12);
+    const { across, down } = createCrossword({ entries: typed, count: 12, maxSize: 15, seed });
+    assert.equal(across.length + down.length, 12);
+  }
+});
+
 test('the check finds a loose word, a missing clue and a wrong letter', () => {
   const place = (answer: string, row: number, column: number) => ({ answer, clue: 'Clue', number: 1, start: { row, column } });
   const rows = [['C', 'A', 'T'], [null, null, null], ['D', 'O', 'G']];

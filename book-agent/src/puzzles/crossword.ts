@@ -29,6 +29,8 @@ type Placed = Word & Spot;
 type Square = { letter: string; across: boolean; down: boolean };
 
 const LAYOUTS = 30;
+/** A tight list may need many more tries before one layout holds every word. */
+const MAX_LAYOUTS = 600;
 
 /**
  * Joins the answers into one crossword. The best of several layouts wins: the one with the most
@@ -39,7 +41,7 @@ export function createCrossword({ entries, count, maxSize, seed }: CrosswordOpti
   const words = entries.map((entry) => ({ entry, letters: toLetters(entry.answer) }));
   let best: Layout | undefined;
   let most = 0;
-  for (let attempt = 0; attempt < LAYOUTS; attempt++) {
+  for (let attempt = 0; attempt < LAYOUTS || (!best && attempt < MAX_LAYOUTS); attempt++) {
     const layout = joinWords(words, count, maxSize, random);
     most = Math.max(most, layout.placed.length);
     if (layout.placed.length === count && (!best || layout.score > best.score)) best = layout;
@@ -169,11 +171,12 @@ class Board {
     return spots;
   }
 
-  /** Crossings count most. After that, a spot is better the less the grid grows. */
+  /** Crossings count most. Long words go early, while there is room, and the grid should grow little. */
   rate(letters: string, spot: Spot): number {
     const crossings = cellsOf(letters, spot).filter(({ row, column }) => this.#squares[row]![column]).length;
     const { height, width } = this.#sizeWith(letters, spot);
-    return crossings * 3 - (Math.max(height, width) - this.longestSide);
+    const growth = height - (this.#bottom - this.#top + 1) + width - (this.#right - this.#left + 1);
+    return crossings * 3 + (letters.length - growth) / 2;
   }
 
   #fits(letters: string, spot: Spot): boolean {

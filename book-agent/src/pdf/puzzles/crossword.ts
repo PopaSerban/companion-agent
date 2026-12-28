@@ -10,12 +10,13 @@ export type TitledCrossword = { title: string; puzzle: Crossword };
 
 /** One answer in this many has its first letter printed. */
 const GIVEN_LETTERS: Record<Difficulty, number> = { easy: 1, medium: 4, hard: Infinity };
-const MAX_CELL = 34;
+const MAX_CELL = 46;
+const MAX_SOLUTION_CELL = 34;
 /** About a quarter of an inch, enough to write in by hand. */
 const MIN_CELL = 18;
 /** Clues may grow only while the cells stay at least this large. */
 const GOOD_CELL = 24;
-const MAX_CLUE_SIZE = 14;
+const MAX_CLUE_SIZE = 16;
 const MIN_CLUE_SIZE = 9;
 const CLUE_LINE_HEIGHT = 1.25;
 const COLUMN_GAP = 18;
@@ -54,7 +55,7 @@ export function crosswordPages({ difficulty }: CrosswordSettings, puzzles: reado
     },
     drawSolution(page, square, fonts, index) {
       const { puzzle } = puzzles[index]!;
-      const cell = Math.min(square.width / longestSide(puzzle), MAX_CELL);
+      const cell = Math.min(square.width / longestSide(puzzle), MAX_SOLUTION_CELL);
       const grid = centerGrid(puzzle, square, cell);
       drawBoxes(page, puzzle, grid, cell);
       drawLetters(page, puzzle, grid, cell, fonts);
@@ -67,7 +68,9 @@ function fitPage(puzzle: Crossword, area: Box, fonts: Fonts): { cell: number; si
   const columnWidth = (area.width - COLUMN_GAP) / 2;
   const layouts = [];
   for (let size = MAX_CLUE_SIZE; size >= MIN_CLUE_SIZE; size--) {
-    const columns = [clueLines('Across', puzzle.across, columnWidth, size, fonts), clueLines('Down', puzzle.down, columnWidth, size, fonts)];
+    const columns = splitClues(
+      clueBlocks('Across', puzzle.across, columnWidth, size, fonts), clueBlocks('Down', puzzle.down, columnWidth, size, fonts),
+    );
     const cluesHeight = GAP_BELOW_GRID + Math.max(...columns.map(({ length }) => length)) * size * CLUE_LINE_HEIGHT;
     const { rows } = puzzle;
     const cell = Math.min(area.width / rows[0]!.length, (area.height - cluesHeight) / rows.length, MAX_CELL);
@@ -78,15 +81,24 @@ function fitPage(puzzle: Crossword, area: Box, fonts: Fonts): { cell: number; si
   return layout;
 }
 
-function clueLines(heading: string, entries: readonly PlacedEntry[], width: number, size: number, { regular }: Fonts): Line[] {
-  return [
-    { text: heading, isHeading: true },
-    ...entries.flatMap(({ number, answer, clue }) => {
-      const words = answer.trim().split(/\s+/).length;
-      const lines = wrapText(words > 1 ? `${clue} (${words} words)` : clue, regular, size, width - size * NUMBER_SPACE);
-      return lines.map((text, line) => (line === 0 ? { text, number } : { text }));
-    }),
-  ];
+/** The lines of each clue. The heading stays with the first one. */
+function clueBlocks(heading: string, entries: readonly PlacedEntry[], width: number, size: number, { regular }: Fonts): Line[][] {
+  return entries.map(({ number, answer, clue }, index) => {
+    const words = answer.trim().split(/\s+/).length;
+    const texts = wrapText(words > 1 ? `${clue} (${words} words)` : clue, regular, size, width - size * NUMBER_SPACE);
+    const lines: Line[] = texts.map((text, line) => (line === 0 ? { text, number } : { text }));
+    return index === 0 ? [{ text: heading, isHeading: true }, ...lines] : lines;
+  });
+}
+
+/** Down starts the second column, unless breaking the list elsewhere makes the longer column much shorter. */
+function splitClues(across: Line[][], down: Line[][]): Line[][] {
+  const blocks = [...across, ...down];
+  const splitAt = (count: number) => [blocks.slice(0, count).flat(), blocks.slice(count).flat()];
+  const height = (columns: Line[][]) => Math.max(...columns.map(({ length }) => length));
+  const usual = splitAt(across.length);
+  const shortest = blocks.map((_, count) => splitAt(count)).reduce((best, next) => (height(next) < height(best) ? next : best), usual);
+  return height(usual) - height(shortest) > 2 ? shortest : usual;
 }
 
 const longestSide = ({ rows }: Crossword) => Math.max(rows.length, rows[0]!.length);
