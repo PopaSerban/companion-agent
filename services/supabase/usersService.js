@@ -44,21 +44,6 @@ async function findUserByStripeCustomerId(stripeCustomerId) {
   return data;
 }
 
-async function getProfileById(userId) {
-  if (!userId) return null;
-  const { data, error } = await supabase
-    .from('users')
-    .select('id, folder_tree')
-    .eq('id', userId)
-    .maybeSingle();
-
-  if (error) {
-    console.error('[usersService.getProfileById] Error:', error.message);
-    return null;
-  }
-  return data;
-}
-
 async function updateUserById(userId, update) {
   if (!userId || !update) return null;
   const { data, error } = await supabase
@@ -132,6 +117,5 @@ module.exports = {
   findUserByEmail, 
   findUserByStripeCustomerId, 
   updateUserById, 
-  getProfileById,
   incrementUserGenerations
 };
