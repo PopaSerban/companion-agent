@@ -5,7 +5,8 @@ import {
 } from '../kdp/rules.ts';
 import type { PdfFile, PlacedText } from './read-pdf.ts';
 
-export type Check = { name: string; passed: boolean; detail: string };
+/** One KDP rule and what was measured. A failed check says what to do, and where if it concerns pages. */
+export type Check = { name: string; passed: boolean; detail: string; pages?: number[]; fix?: string };
 type Area = { left: number; right: number; bottom: number; top: number };
 
 /** About a tenth of a point, to absorb rounding in the PDF. */
@@ -30,14 +31,15 @@ export function checkInterior(file: PdfFile, settings: BookSettings, plan: BookP
   });
 
   return [
-    {
-      name: 'Page count',
-      passed: pageCount >= min && pageCount <= max && pageCount % 2 === 0,
-      detail: `${pageCount} pages; KDP accepts ${min} to ${max} for this size and paper`,
-    },
-    { name: 'Page size', ...noneOf(wrongSize, `all pages are ${trim.width} × ${trim.height} in`) },
-    { name: 'Margins', ...noneOf(outsideMargins, 'all text is inside the margins') },
-    titleCheck(file.pages[0]?.texts ?? [], plan),
+    check(
+      'Page count',
+      pageCount >= min && pageCount <= max && pageCount % 2 === 0,
+      `${pageCount} pages; KDP accepts ${min} to ${max} for this size and paper`,
+      'Change the number of puzzles.',
+    ),
+    checkPages('Page size', wrongSize, `all pages are ${trim.width} × ${trim.height} in`, 'Build the book again after changing its trim size.'),
+    checkPages('Margins', outsideMargins, 'all text is inside the margins', 'Move the text on these pages inward.'),
+    checkTitle(file.pages[0]?.texts ?? [], plan),
     ...commonChecks(file),
   ];
 }
@@ -65,61 +67,70 @@ export function checkCover(file: PdfFile, settings: BookSettings, plan: BookPlan
   const onBarcode = page.texts.filter((text) => overlaps(text, barcode));
 
   return [
-    {
-      name: 'Cover size',
-      passed: file.pages.length === 1 && isSameSize(page, expected),
-      detail:
-        `${page.width.toFixed(3)} × ${page.height.toFixed(3)} in; ` +
+    check(
+      'Cover size',
+      file.pages.length === 1 && isSameSize(page, expected),
+      `${page.width.toFixed(3)} × ${page.height.toFixed(3)} in; ` +
         `${interiorPages} pages need ${expected.width.toFixed(3)} × ${expected.height.toFixed(3)} in`,
-    },
-    { name: 'Safe area', ...noText(misplaced, 'all text keeps clear of the edges and the spine folds') },
-    { name: 'Barcode area', ...noText(onBarcode, 'left clear') },
-    titleCheck(page.texts, plan),
+      'Build the cover again from the final page count.',
+    ),
+    checkTexts('Safe area', misplaced, 'all text keeps clear of the edges and the spine folds', 'Move or shorten this text.'),
+    checkTexts('Barcode area', onBarcode, 'left clear', 'Shorten the back cover text.'),
+    checkTitle(page.texts, plan),
     ...commonChecks(file),
   ];
 }
 
 function commonChecks(file: PdfFile): Check[] {
-  const sizes = file.pages.flatMap((page) => page.texts.map(({ fontSize }) => fontSize));
-  const smallest = Math.min(...sizes);
+  const smallest = Math.min(...file.pages.flatMap((page) => page.texts.map(({ fontSize }) => fontSize)));
+  const fonts = file.unembeddedFonts;
   return [
-    {
-      name: 'Text size',
-      passed: smallest >= MIN_FONT_POINTS,
-      detail: `smallest text is ${smallest.toFixed(1)} pt; KDP needs ${MIN_FONT_POINTS} pt`,
-    },
-    {
-      name: 'Embedded fonts',
-      passed: file.unembeddedFonts.length === 0,
-      detail: file.unembeddedFonts.length === 0 ? 'all fonts are embedded' : `missing: ${file.unembeddedFonts.join(', ')}`,
-    },
-    { name: 'No metadata', passed: !file.hasMetadata, detail: file.hasMetadata ? 'metadata found' : 'none found' },
-    {
-      name: 'File size',
-      passed: file.bytes <= MAX_FILE_BYTES,
-      detail: `${(file.bytes / 1024 / 1024).toFixed(1)} MB; the limit is 650 MB`,
-    },
+    check(
+      'Text size',
+      smallest >= MIN_FONT_POINTS,
+      `smallest text is ${smallest.toFixed(1)} pt; KDP needs ${MIN_FONT_POINTS} pt`,
+      'Use fewer words or a larger page.',
+    ),
+    check(
+      'Embedded fonts',
+      fonts.length === 0,
+      fonts.length === 0 ? 'all fonts are embedded' : `missing: ${fonts.join(', ')}`,
+      'Embed these fonts.',
+    ),
+    check('No transparency', !file.hasTransparency, file.hasTransparency ? 'found' : 'none found', 'Flatten images onto white.'),
+    check('No metadata', !file.hasMetadata, file.hasMetadata ? 'found' : 'none found', 'Save the PDF without document details.'),
+    check(
+      'File size',
+      file.bytes <= MAX_FILE_BYTES,
+      `${(file.bytes / 1024 / 1024).toFixed(1)} MB; the limit is 650 MB`,
+      'Use smaller images.',
+    ),
   ];
 }
 
-function titleCheck(texts: readonly PlacedText[], { title }: BookPlan): Check {
+function checkTitle(texts: readonly PlacedText[], { title }: BookPlan): Check {
   // Long titles wrap, so the lines are joined and compared without spaces.
   const printed = texts.map(({ text }) => text).join('').replace(/\s/g, '');
   const passed = printed.includes(title.replace(/\s/g, ''));
-  return { name: 'Title', passed, detail: passed ? `reads "${title}"` : `"${title}" was not found` };
+  return check('Title', passed, passed ? `reads "${title}"` : `"${title}" was not found`, 'Print the title exactly as planned.');
+}
+
+function checkPages(name: string, badPages: number[], success: string, fix: string): Check {
+  if (badPages.length === 0) return check(name, true, success, fix);
+  return { ...check(name, false, `problem on pages ${badPages.join(', ')}`, fix), pages: badPages };
+}
+
+function checkTexts(name: string, badTexts: readonly PlacedText[], success: string, fix: string): Check {
+  const found = badTexts.map(({ text }) => `"${text}"`).join(', ');
+  return check(name, badTexts.length === 0, badTexts.length === 0 ? success : `misplaced: ${found}`, fix);
+}
+
+function check(name: string, passed: boolean, detail: string, fix: string): Check {
+  return passed ? { name, passed, detail } : { name, passed, detail, fix };
 }
 
 function pagesWhere(file: PdfFile, isBad: (page: PdfFile['pages'][number], number: number) => boolean): number[] {
   return file.pages.flatMap((page, index) => (isBad(page, index + 1) ? [index + 1] : []));
-}
-
-function noneOf(pages: readonly number[], success: string): Omit<Check, 'name'> {
-  return { passed: pages.length === 0, detail: pages.length === 0 ? success : `problem on pages ${pages.join(', ')}` };
-}
-
-function noText(texts: readonly PlacedText[], success: string): Omit<Check, 'name'> {
-  const found = texts.map(({ text }) => `"${text}"`).join(', ');
-  return { passed: texts.length === 0, detail: texts.length === 0 ? success : `misplaced: ${found}` };
 }
 
 function isSameSize(actual: Size, expected: Size): boolean {

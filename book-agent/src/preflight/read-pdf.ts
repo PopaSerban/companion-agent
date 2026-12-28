@@ -1,11 +1,11 @@
-import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream } from '@cantoo/pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { POINTS_PER_INCH, type Size } from '../kdp/rules.ts';
 
 /** Positions in inches from the bottom left corner, font size in points. */
 export type PlacedText = { text: string; left: number; right: number; bottom: number; top: number; fontSize: number };
 export type PdfPage = Size & { texts: PlacedText[] };
-export type PdfFile = { pages: PdfPage[]; bytes: number; unembeddedFonts: string[]; hasMetadata: boolean };
+export type PdfFile = { pages: PdfPage[]; bytes: number; unembeddedFonts: string[]; hasMetadata: boolean; hasTransparency: boolean };
 
 /** Rough height above and depth below the baseline, as a share of the font size. */
 const ASCENT = 0.75;
@@ -55,9 +55,12 @@ function placeText({ str, transform, width }: { str: string; transform: number[]
   };
 }
 
-async function readStructure(bytes: Uint8Array): Promise<Pick<PdfFile, 'unembeddedFonts' | 'hasMetadata'>> {
+async function readStructure(bytes: Uint8Array): Promise<Omit<PdfFile, 'pages' | 'bytes'>> {
   const { context, catalog } = await PDFDocument.load(bytes, { updateMetadata: false });
-  const dictionaries = context.enumerateIndirectObjects().flatMap(([, object]) => (object instanceof PDFDict ? [object] : []));
+  const dictionaries = context.enumerateIndirectObjects().flatMap(([, object]) => {
+    if (object instanceof PDFDict) return [object];
+    return object instanceof PDFStream ? [object.dict] : [];
+  });
   const unembeddedFonts = dictionaries
     .filter((dictionary) => isType(dictionary, 'FontDescriptor'))
     .filter((dictionary) => !['FontFile', 'FontFile2', 'FontFile3'].some((key) => dictionary.has(PDFName.of(key))))
@@ -70,9 +73,20 @@ async function readStructure(bytes: Uint8Array): Promise<Pick<PdfFile, 'unembedd
   return {
     unembeddedFonts: [...unembeddedFonts, ...standardFonts],
     hasMetadata: catalog.has(PDFName.of('Metadata')) || context.trailerInfo.Info !== undefined,
+    hasTransparency: dictionaries.some(isTransparent),
   };
 }
 
 function isType(dictionary: PDFDict, type: string): boolean {
   return dictionary.get(PDFName.of('Type')) === PDFName.of(type);
+}
+
+/** Soft masks on images, and see-through strokes (CA) or fills (ca). */
+function isTransparent(dictionary: PDFDict): boolean {
+  const softMask = dictionary.get(PDFName.of('SMask'));
+  const isSeeThrough = ['CA', 'ca'].some((key) => {
+    const opacity = dictionary.get(PDFName.of(key));
+    return opacity instanceof PDFNumber && opacity.asNumber() < 1;
+  });
+  return isSeeThrough || (softMask !== undefined && softMask !== PDFName.of('None'));
 }

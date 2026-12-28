@@ -54,5 +54,7 @@ ${calls.length} calls, ${totalTokens.toLocaleString('en-US')} tokens. At API pri
 }
 
 function formatChecks(checks: readonly Check[]): string {
-  return checks.map(({ name, passed, detail }) => `- ${passed ? 'Pass' : 'FAIL'}: ${name}, ${detail}`).join('\n');
+  return checks
+    .map(({ name, passed, detail, fix }) => `- ${passed ? 'Pass' : 'FAIL'}: ${name}, ${detail}${fix ? `. ${fix}` : ''}`)
+    .join('\n');
 }

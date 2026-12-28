@@ -17,6 +17,6 @@ Back cover text:
 Puzzle themes:
 - Return exactly the requested number, each different enough that its words will not come up in another puzzle.
 - Each needs a rich vocabulary of its own: at least 40 good words. "Birds of Prey" works, "Red Birds" does not.
-- The title is at most 32 characters and is printed above the puzzle.
+- The title is at most 32 characters and is printed above the puzzle. It covers the whole scope: a list with hummingbirds and kingfishers cannot be called "Doves and Owls".
 - The scope says in one sentence which words belong and, where themes are close, which do not.
 - Start with inviting, familiar themes and keep the variety going to the last page.

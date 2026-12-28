@@ -64,6 +64,7 @@ test('preflight catches a file made for another trim size', async () => {
   const bytes = await drawInterior({ ...settings, puzzles: 1 }, plan, [{ title: 'One', puzzle }]);
   const failed = checkInterior(await readPdf(bytes), { ...settings, trim: '6x9' }, plan).filter(({ passed }) => !passed);
   assert.deepEqual(failed.map(({ name }) => name), ['Page count', 'Page size', 'Margins']);
+  assert.deepEqual(failed.at(-1)?.pages, [1, 2, 3, 4]);
 });
 
 test('asks again only for missing words, and never uses a flagged word', async () => {
