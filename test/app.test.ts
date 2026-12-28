@@ -207,8 +207,9 @@ test('a second batch in a folder keeps the pages of the first', async () => {
   assert.match(decodeURIComponent(lastRequest()!.query), /on_conflict=user_id,folder_path/);
 });
 
-test('saving pictures has a limit of its own, and the gallery still opens', async () => {
+test('saving pictures has a limit for each user, and the gallery still opens', async () => {
   for (let count = 0; count < 60; count++) assert.equal((await send('POST', '/api/images', {}, supabase.tokens.ana)).status, 400);
   assert.equal((await send('POST', '/api/images', {}, supabase.tokens.ana)).status, 429);
+  assert.equal((await send('POST', '/api/images', {}, supabase.tokens.ben)).status, 400);
   assert.equal((await send('GET', '/api/images', undefined, supabase.tokens.ana)).status, 200);
 });

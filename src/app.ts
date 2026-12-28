@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
@@ -9,7 +9,7 @@ import { balanceIn } from './account/balance.ts';
 import { History } from './account/history.ts';
 import { Profiles } from './account/profiles.ts';
 import { accountRoutes } from './account/routes.ts';
-import { requireUser } from './auth/requireUser.ts';
+import { requireUser, userOf } from './auth/requireUser.ts';
 import { authRoutes } from './auth/routes.ts';
 import { SupabaseAuth } from './auth/supabaseAuth.ts';
 import { Billing } from './billing/billing.ts';
@@ -36,14 +36,22 @@ import { OpenAiTextModel, type TextModel } from './text/textModel.ts';
 import { wordRoutes } from './words/routes.ts';
 import { WORD_LIST, wordListHandler } from './words/wordList.ts';
 
-const limitPerAddress = (minutes: number, limit: number) =>
+type Who = (req: Request) => string;
+
+const limitRequests = (minutes: number, limit: number, who?: Who) =>
   rateLimit({
+    // Without a name, requests are counted by address.
+    ...(who && { keyGenerator: who }),
     windowMs: minutes * 60_000,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests, please try again later.', code: 'rate_limited' },
   });
+
+const limitPerAddress = (minutes: number, limit: number) => limitRequests(minutes, limit);
+/** Only after `requireUser`. */
+const limitPerUser = (minutes: number, limit: number) => limitRequests(minutes, limit, (req) => userOf(req).id);
 
 /** Outside services that tests replace. */
 export type Services = { files: FileStorage; text: TextModel; images: ImageModel; shop: BookShop; stripe?: Stripe };
@@ -101,11 +109,11 @@ export function createApp(config: Config, logger: Logger, { files, images, strip
 
   app.use(['/api/auth/login', '/api/auth/signup'], limitPerAddress(15, 20));
   app.use('/api/auth/recover', limitPerAddress(15, 5));
-  // Saving is free, so this keeps one user from filling the storage. Only POST: the same path also lists the gallery.
-  app.post('/api/images', limitPerAddress(15, 60));
   app.use(authRoutes(auth, supabase, profiles));
 
   app.use(requireUser(supabase));
+  // Saving is free, so this keeps one user from filling the storage. Only POST: the same path also lists the gallery.
+  app.post('/api/images', limitPerUser(15, 60));
   app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));
   const queue = new Queue(supabase, balanceIn(supabase));
