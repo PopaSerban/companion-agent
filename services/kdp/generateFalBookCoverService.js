@@ -77,7 +77,7 @@ async function generateFalBookCover(opts) {
   }
 
   // 4. Analyze top covers with LLM (only if we have books)
-  const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.3 });
+  const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL });
   
   let marketAnalysis = '';
   let topCovers = [];

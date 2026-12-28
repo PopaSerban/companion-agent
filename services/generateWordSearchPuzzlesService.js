@@ -3,13 +3,9 @@ const { OpenAI } = require('openai');
 const { ChatOpenAI } = require('@langchain/openai');
 const { z } = require('zod');
 const { getWordSearchPrompt } = require('../utils/wordSearchPrompt');
-const { OPENAI_API_KEY } = require('../config');
+const { OPENAI_API_KEY, OPENAI_MODEL } = require('../config');
 const { filterDictionaryWords } = require('../utils/dictionaryFilter');
 const LDNOOBW = require('../utils/ldnoobw');
-
-// Use GPT-4-0613 as default for word search generation
-const OPENAI_MODEL = 'gpt-3.5-turbo';
-const OPENAI_MODEL_NSFW = 'gpt-4-0613';
 
 // Strict schema validation for word search words
 // - Ensures words are only letters (a-z), no numbers, spaces, hyphens, or special chars
@@ -65,8 +61,7 @@ async function generateWordSearchPuzzles(description, puzzles = 50, wordsPerPuzz
   // Initialize clients and constants
   const llm = new ChatOpenAI({
     openAIApiKey: OPENAI_API_KEY,
-    modelName: OPENAI_MODEL,
-    temperature: 1.0 // High temperature for creativity and uniqueness
+    modelName: OPENAI_MODEL
   });
   const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
 
@@ -79,19 +74,13 @@ async function generateWordSearchPuzzles(description, puzzles = 50, wordsPerPuzz
   const maxAttempts = 18; // Increased as requested
   const batchSize = 300; // Increased batch size for better throughput
 
-  let nsfwLowYield = false;
-  let nsfwTriedGpt4 = false;
-
   console.log(`[WordSearch] Phase 1: Collecting ~${targetWordCount} unique raw words (max ${maxAttempts} attempts)...`);
-
-
 
   while (uniqueWords.size < targetWordCount && attempts < maxAttempts) {
     attempts++;
     
     // Get system prompt from the utility
     let systemPrompt, userPrompt;
-    let modelToUse = OPENAI_MODEL;
     if (nsfw) {
       systemPrompt = `You are an expert in adult, NSFW, and slang vocabulary. ONLY use words from the following list for the puzzle: [${LDNOOBW.slice(0, 200).join(', ')} ...]. Avoid irrelevant, made-up, or non-sexual words. Output a JSON array. GOOD: [sex, dildo, sperm, ...] BAD: [bonefish, chernobyl, cappucino].`;
       userPrompt = `Generate ${batchSize} single-word adult/NSFW terms for a word search puzzle, using ONLY words from the provided list (LDNOOBW). Do NOT include irrelevant, non-sexual, or made-up words. Do NOT include any of these words already collected: [${Array.from(uniqueWords).join(', ')}]. Output a JSON array only.`;
@@ -100,12 +89,6 @@ async function generateWordSearchPuzzles(description, puzzles = 50, wordsPerPuzz
         userPrompt += `\n\nDO NOT include any of these words you've already generated: [${recentWords}]`;
       }
       userPrompt += `\n\nFormat your response as a valid JSON array only: [\"word1\", \"word2\", ...]. No other text.`;
-      // If low yield and not yet tried, switch to GPT-4
-      if (nsfwLowYield && !nsfwTriedGpt4) {
-        modelToUse = OPENAI_MODEL_NSFW;
-        nsfwTriedGpt4 = true;
-        console.log('[WordSearch] Switching to GPT-4 for NSFW due to low yield.');
-      }
     } else {
       systemPrompt = getWordSearchPrompt(description, puzzles, wordsPerPuzzle);
       userPrompt = `Generate ${batchSize} single-word terms related to: "${description}"
@@ -127,8 +110,6 @@ RULES:
       }
       userPrompt += `\n\nFormat your response as a valid JSON array only: ["word1", "word2", ...]. No other text.`;
     }
-    // Use correct model for this attempt
-    llm.modelName = modelToUse;
     console.log(`[WordSearch] LLM call #${attempts} requesting ${batchSize} words...`);
     
     let candidates = [];
@@ -233,19 +214,8 @@ RULES:
     console.log(`[WordSearch] Rejected ${rejectedCount} words with common roots`);
     
     console.log(`[WordSearch] Added ${addedCount} new valid words. Total unique: ${uniqueWords.size}/${targetWordCount}`);
-    
-    // If we're making very little progress, try a different approach
-    if (addedCount < 20 && attempts < maxAttempts) {
-      console.log(`[WordSearch] Low yield detected. Trying alternative prompt in next call...`);
-      // For next attempt, try a more forceful prompt if we're not getting enough words
-      if (attempts % 3 === 0) {
-        // Every third attempt with low yield, increase temperature temporarily
-        llm.temperature = Math.min(llm.temperature + 0.1, 1.3);
-        console.log(`[WordSearch] Increased temperature to ${llm.temperature} to encourage variety`);
-      }
-    }
   }
-  
+
   // PHASE 2: Dictionary filtering before semantic deduplication
   const candidateWords = Array.from(uniqueWords);
   let filteredWords;
