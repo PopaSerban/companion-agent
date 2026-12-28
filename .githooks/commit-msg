@@ -1,0 +1,7 @@
+#!/bin/sh
+# Reject commit messages that credit an AI assistant.
+pattern='^co-authored-by:.*(claude|anthropic|openai|chatgpt|codex)|^claude-session:|generated (with|by).*(claude|codex|chatgpt)|claude\.ai/'
+if grep -Eiq "$pattern" "$1"; then
+  echo "Commit rejected: remove the AI attribution line." >&2
+  exit 1
+fi

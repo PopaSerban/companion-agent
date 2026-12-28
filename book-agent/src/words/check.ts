@@ -1,0 +1,58 @@
+import { isBlocked } from './blocked.ts';
+import { readsEitherWay, toLetters } from './letters.ts';
+
+export type WordRules = {
+  minLetters: number;
+  maxLetters: number;
+};
+
+export type Rejection = { word: string; reason: string };
+
+const ALLOWED_CHARACTERS = /^[\p{Script=Latin}\p{M}' -]+$/u;
+
+export type ExistingWords = {
+  /** Words already chosen for this puzzle. */
+  inPuzzle: readonly string[];
+  /** Words of the whole book, in grid letters. */
+  inBook: ReadonlySet<string>;
+};
+
+/** Keeps the candidates that can join the puzzle, in the order they were written. */
+export function selectWords(
+  candidates: readonly string[],
+  rules: WordRules,
+  existing: ExistingWords,
+): { accepted: string[]; rejected: Rejection[] } {
+  const accepted: string[] = [];
+  const rejected: Rejection[] = [];
+
+  for (const candidate of candidates) {
+    const word = candidate.trim().replace(/\s+/g, ' ');
+    const reason = findProblem(word, rules, existing.inBook, [...existing.inPuzzle, ...accepted]);
+    if (reason) rejected.push({ word, reason });
+    else accepted.push(word);
+  }
+  return { accepted, rejected };
+}
+
+function findProblem(
+  word: string,
+  { minLetters, maxLetters }: WordRules,
+  inBook: ReadonlySet<string>,
+  inPuzzle: readonly string[],
+): string | undefined {
+  if (!ALLOWED_CHARACTERS.test(word)) return 'has characters that cannot go in a grid';
+
+  const letters = toLetters(word);
+  if (letters.length < minLetters) return 'too short';
+  if (letters.length > maxLetters) return 'too long';
+  if (isBlocked(word)) return 'blocked word';
+  if (inBook.has(letters)) return 'already used in this book';
+
+  // A word inside another word would be findable in two places.
+  const overlap = inPuzzle.find((other) => {
+    const otherLetters = toLetters(other);
+    return readsEitherWay(otherLetters, letters) || readsEitherWay(letters, otherLetters);
+  });
+  return overlap && `overlaps with "${overlap}"`;
+}

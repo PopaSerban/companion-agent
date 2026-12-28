@@ -40,3 +40,6 @@ ehthumbs.db
 # Exclude specific image directories that should be tracked
 !assets/images/**
 !public/images/**
+
+# Supabase CLI state
+supabase/.temp/
