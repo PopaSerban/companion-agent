@@ -23,13 +23,25 @@ Empower anyone to publish smarter, faster, and at scale on Amazon KDP—leveragi
 
 ## 🗂️ Project Structure
 ```
-controllers/   # Feature logic (auth, kdp, batch, puzzles, etc.)
-routes/        # Express routes, organized by feature
-services/      # Business logic and integrations
-models/        # Data models (User, Book, etc.)
-utils/         # Utilities (db, jwt, scraping, image, etc.)
-agents/        # LangChain-powered AI agent tools
+src/           # The TypeScript server. New and rewritten code goes here
+  main.ts      # Starts and stops the server
+  app.ts       # Order of the middleware and routes
+  config.ts    # Reads and checks the settings
+  legacy.ts    # The old JavaScript routes that are still in use
+test/          # Tests of the server, against a stand-in for Supabase
+book-agent/    # Builds print-ready books from the command line
+supabase/      # Database migrations
+controllers/, routes/, services/, utils/, agents/   # Old JavaScript, moving to src/
 ```
+
+Node 22.18 or newer runs the TypeScript directly, so there is no build step.
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Starts the server |
+| `npm run dev` | Starts it and restarts after each change |
+| `npm run typecheck` | Checks the types |
+| `npm test` | Runs the tests |
 
 ---
 
@@ -47,9 +59,9 @@ Learn more, contribute, or get in touch to see how Companion Agent can power you
 2. **Configure environment**
    - Copy `.env.example` to `.env` and fill in:
      ```env
-     MONGODB_URI=your_mongodb_atlas_uri
-     JWT_SECRET=your_jwt_secret
-     PORT=3000
+     SUPABASE_URL=https://your-project.supabase.co
+     SUPABASE_ANON_KEY=your_anon_key
+     SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
      ```
 3. **Start the server**
    ```bash
