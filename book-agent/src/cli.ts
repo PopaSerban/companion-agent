@@ -24,11 +24,11 @@ in dollars with --max-cost. You can also put your own drawings in the book's fol
 whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
-  --kind        word-search, sudoku, maze or coloring (word-search)
+  --kind        word-search, crossword, sudoku, maze or coloring (word-search)
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
-  --words       words per word search, 6 to 24     (18)
-  --grid        letters per side, 10 to 20         (15)
+  --words       words per puzzle, 6 to 24          (18, crosswords 16)
+  --grid        most letters per side, 10 to 20    (15)
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
       author: { type: 'string' },
       audience: { type: 'string', default: 'adults' },
       puzzles: { type: 'string', default: '60' },
-      words: { type: 'string', default: '18' },
+      words: { type: 'string' },
       grid: { type: 'string', default: '15' },
       difficulty: { type: 'string', default: 'medium' },
       drawings: { type: 'string', default: '30' },
@@ -82,7 +82,9 @@ async function main(): Promise<void> {
       ...(values.kind === 'coloring'
         ? { drawings: Number(values.drawings), detail: values.detail }
         : { puzzles: Number(values.puzzles), difficulty: values.difficulty }),
-      ...(values.kind === 'word-search' && { wordsPerPuzzle: Number(values.words), gridSize: Number(values.grid) }),
+      ...(['word-search', 'crossword'].includes(values.kind) && {
+        wordsPerPuzzle: Number(values.words ?? (values.kind === 'crossword' ? 16 : 18)), gridSize: Number(values.grid),
+      }),
       slug,
       theme: values.theme,
       author: values.author,

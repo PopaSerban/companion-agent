@@ -1,17 +1,18 @@
 import {
-  coloringPlanSchema, coverPlanSchema, wordSearchPlanSchema, type BookPlan, type ColoringBook, type PuzzleBook,
+  coloringPlanSchema, coverPlanSchema, themedPlanSchema, type BookPlan, type ColoringBook, type CrosswordBook, type PuzzleBook,
   type WordSearchBook,
 } from '../book.ts';
 import { tag, type AskClaude } from '../claude.ts';
 
 /** The cover text and one theme per puzzle. */
-export async function planWordSearchBook(
-  settings: WordSearchBook, largePrint: boolean, instructions: string, ask: AskClaude,
+export async function planThemedBook(
+  settings: WordSearchBook | CrosswordBook, largePrint: boolean, instructions: string, ask: AskClaude,
 ): Promise<BookPlan> {
-  const schema = wordSearchPlanSchema.refine(({ puzzleThemes }) => puzzleThemes.length === settings.puzzles, {
+  const schema = themedPlanSchema.refine(({ puzzleThemes }) => puzzleThemes.length === settings.puzzles, {
     message: `Return exactly ${settings.puzzles} puzzle themes.`,
   });
-  return { ...(await ask({ role: 'plan', instructions, input: describePuzzles(settings, largePrint), schema })), drawings: [] };
+  const input = [tag('kind_of_puzzle', settings.kind), describePuzzles(settings, largePrint)].join('\n');
+  return { ...(await ask({ role: 'plan', instructions, input, schema })), drawings: [] };
 }
 
 /** Sudoku and mazes need no words of their own, so only the cover text is written. */

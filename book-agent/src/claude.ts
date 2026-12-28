@@ -7,6 +7,8 @@ import { z } from 'zod';
 export const MODELS = {
   plan: { model: 'opus', effort: 'high' },
   write: { model: 'sonnet', effort: 'medium' },
+  /** A wrong clue spoils a puzzle, so this check needs a model that knows more. */
+  factCheck: { model: 'sonnet', effort: 'medium' },
   review: { model: 'haiku', effort: undefined },
 } as const;
 

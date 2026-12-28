@@ -16,6 +16,7 @@ export type Report = {
 
 const WRITTEN_BY_CLAUDE = {
   'word-search': 'the title, subtitle, back cover text, puzzle titles and word lists',
+  crossword: 'the title, subtitle, back cover text, puzzle titles, answers and clues',
   sudoku: 'the title, subtitle and back cover text',
   maze: 'the title, subtitle and back cover text',
   coloring: 'the title, subtitle and back cover text',
@@ -49,7 +50,7 @@ ${formatChecks(cover)}
 
 ${settings.kind === 'coloring' ? '' : 'The puzzles and solutions are made by ordinary code.\n\n'}## Before you publish
 
-- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'coloring' ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
+- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'crossword' ? '\n- Read every clue. A model wrote and checked them, and it can be wrong about facts. Correct them in clues.json and build again.' : ''}${settings.kind === 'coloring' ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
 - Search the title for existing trademarks.
 - Enter the title, subtitle and author in KDP exactly as printed.
 - Compare the cover size with KDP's cover calculator.

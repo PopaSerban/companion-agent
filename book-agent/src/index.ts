@@ -1,12 +1,13 @@
 /** What the web app may use. Everything here runs in Node and in a browser worker. */
 export * from './form.ts';
 export * from './kdp/rules.ts';
-export { makeCover, makeInterior, makePreview, type OnProgress, type PrintFile } from './make-files.ts';
+export { makeCover, makeInterior, makePreview, type OnProgress, type PrintFile, type PuzzleContent } from './make-files.ts';
 export type { CoverDesign } from './pdf/cover.ts';
 export { isLargePrint } from './pdf/interior.ts';
 export type { Check, InteriorFormat } from './preflight/check.ts';
 export { checkInteriorPdf } from './preflight/check-interior-pdf.ts';
 export { PuzzleError } from './puzzles/error.ts';
+export { createCrossword, findCrosswordProblems, type Crossword, type PlacedEntry } from './puzzles/crossword.ts';
 export { createMaze, MAZE_SIZES, type Maze } from './puzzles/maze.ts';
 export { createSudoku, type Sudoku } from './puzzles/sudoku.ts';
 export { createWordSearch, type Cell, type Placement, type WordSearch } from './puzzles/word-search.ts';

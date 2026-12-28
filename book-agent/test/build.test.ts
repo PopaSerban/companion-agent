@@ -39,6 +39,7 @@ function fakeClaude({ wordsPerAnswer = 20, flags = [] as { number: number; word:
       write: { puzzles: numbers.map((number) => ({ number, words: Array.from({ length: wordsPerAnswer }, makeWord) })) },
       review: { flags },
     };
+    if (role === 'factCheck') throw new Error('Word searches have no clues to check.');
     return schema.parse(answers[role]);
   };
   return { ask, calls };
@@ -108,4 +109,30 @@ test('builds sudoku and maze books, and asks Claude only for the cover text', as
     assert.deepEqual(await buildBook(folder, ask, () => {}), { pageCount: 90, failedChecks: [] });
     assert.deepEqual(roles, ['plan']);
   }
+});
+
+test('builds a crossword book, leaves out flagged clues and never writes finished puzzles again', async () => {
+  const folder = new BookFolder(root, 'crossword');
+  await folder.create({ ...settings, kind: 'crossword', slug: 'crossword', puzzles: 20 });
+  const flagged: string[] = [];
+  const roles: string[] = [];
+  const ask: AskClaude = async ({ role, input, schema }) => {
+    roles.push(role);
+    const numbers = [...input.matchAll(/<puzzle number="(\d+)">/g)].map((match) => Number(match[1]));
+    if (role === 'plan') return schema.parse({ ...plan, puzzleThemes: plan.puzzleThemes.slice(0, 20) });
+    if (role === 'factCheck') {
+      const answer = input.match(/<entry>([^:]+)/)![1]!;
+      flagged.push(answer);
+      return schema.parse({ flags: [{ number: 1, answer, reason: 'wrong' }] });
+    }
+    const entries = () => Array.from({ length: 20 }, () => ({ answer: makeWord().slice(0, 6), clue: 'It has six letters' }));
+    return schema.parse({ puzzles: numbers.map((number) => ({ number, entries: entries() })) });
+  };
+  assert.deepEqual(await buildBook(folder, ask, () => {}), { pageCount: 28, failedChecks: [] });
+  const answers = (await folder.readClues()).flatMap(({ clues }) => clues.map(({ answer }) => answer));
+  assert.ok(flagged.length > 0 && flagged.every((answer) => !answers.includes(answer)));
+
+  roles.length = 0;
+  await buildBook(folder, ask, () => {});
+  assert.deepEqual(roles, []);
 });

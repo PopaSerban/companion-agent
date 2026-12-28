@@ -1,18 +1,20 @@
-import type { BookPlan, BookSettings, ColoringBook, PuzzleBook, PuzzleWords, WordSearchBook } from './book.ts';
+import type { BookPlan, BookSettings, ColoringBook, PuzzleBook } from './book.ts';
 import type { AskClaude } from './claude.ts';
 import { drawMissing, type Spending } from './coloring/draw.ts';
 import { makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
-import { makeCover, makeInterior, type PrintFile } from './make-files.ts';
+import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
 import { isLargePrint } from './pdf/interior.ts';
 import { coloringPageCount, interiorPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
-  loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt, loadWordsPrompt,
+  loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt,
+  loadWordsPrompt,
 } from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatReport } from './run/report.ts';
-import { planColoringBook, planCover, planWordSearchBook } from './words/plan.ts';
+import { planColoringBook, planCover, planThemedBook } from './words/plan.ts';
+import { writeClues } from './words/write-clues.ts';
 import { writeWords } from './words/write.ts';
 
 export type BuildResult = { pageCount: number; failedChecks: Check[] };
@@ -51,7 +53,8 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, sp
 
 async function planBook(settings: BookSettings, largePrint: boolean, ask: AskClaude): Promise<BookPlan> {
   switch (settings.kind) {
-    case 'word-search': return planWordSearchBook(settings, largePrint, await loadPlanPrompt(), ask);
+    case 'word-search':
+    case 'crossword': return planThemedBook(settings, largePrint, await loadPlanPrompt(), ask);
     case 'coloring': return planColoringBook(settings, await loadColoringPlanPrompt(), ask);
     default: return planCover(settings, largePrint, await loadCoverPrompt(), ask);
   }
@@ -60,9 +63,9 @@ async function planBook(settings: BookSettings, largePrint: boolean, ask: AskCla
 async function makePuzzleFiles(
   settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
 ): Promise<PrintFiles> {
-  const words = settings.kind === 'word-search' ? await writeAllWords(settings, plan, folder, ask, log) : [];
+  const content = await writeContent(settings, plan, folder, ask, log);
   log('Drawing the interior and the cover, and checking them against the KDP rules');
-  const interior = await makeInterior(settings, plan, words);
+  const interior = await makeInterior(settings, plan, content);
   return { interior, cover: await makeCover(settings, plan, interior.pageCount) };
 }
 
@@ -75,14 +78,25 @@ async function makeColoringFiles(
   return { interior, cover: await makeCover(settings, plan, interior.pageCount, { drawing: interior.firstDrawing }) };
 }
 
-async function writeAllWords(
-  settings: WordSearchBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
-): Promise<PuzzleWords[]> {
-  const prompts = { write: await loadWordsPrompt(), review: await loadReviewPrompt() };
-  return writeWords(settings, plan.puzzleThemes, await folder.readWords(), prompts, ask, async (done) => {
-    await folder.saveWords(done);
-    log(`Words ready for ${done.length} of ${settings.puzzles} puzzles`);
-  });
+/** Sudokus and mazes need no words. */
+async function writeContent(
+  settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
+): Promise<PuzzleContent> {
+  if (settings.kind === 'word-search') {
+    const prompts = { write: await loadWordsPrompt(), review: await loadReviewPrompt() };
+    return writeWords(settings, plan.puzzleThemes, await folder.readWords(), prompts, ask, async (done) => {
+      await folder.saveWords(done);
+      log(`Words ready for ${done.length} of ${settings.puzzles} puzzles`);
+    });
+  }
+  if (settings.kind === 'crossword') {
+    const prompts = { write: await loadCluesPrompt(), review: await loadClueReviewPrompt() };
+    return writeClues(settings, plan.puzzleThemes, await folder.readClues(), prompts, ask, async (done) => {
+      await folder.saveClues(done);
+      log(`Clues ready for ${done.length} of ${settings.puzzles} puzzles`);
+    });
+  }
+  return [];
 }
 
 /** Fails before anything is written or paid for, not after. */

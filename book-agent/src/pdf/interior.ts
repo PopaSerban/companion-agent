@@ -29,6 +29,8 @@ export function isLargePrint(settings: PrintSettings): boolean {
   switch (settings.kind) {
     case 'word-search': return hasLargeLetters(settings);
     case 'sudoku': return hasLargeDigits(settings);
+    // Clues and cell numbers are smaller than 16 pt.
+    case 'crossword': return false;
     case 'maze': return false;
   }
 }

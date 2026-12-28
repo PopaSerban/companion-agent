@@ -7,8 +7,13 @@ export const loadColoringPlanPrompt = () => readFile(new URL('prompts/plan-color
 export const loadCoverPrompt = () => readFile(new URL('prompts/write-cover.md', root), 'utf8');
 export const loadReviewPrompt = () => readFile(new URL('prompts/review-words.md', root), 'utf8');
 
-/** The word-writing skill doubles as the prompt, so both always follow the same rules. */
-export async function loadWordsPrompt(): Promise<string> {
-  const skill = await readFile(new URL('skills/puzzle-words/SKILL.md', root), 'utf8');
+export const loadClueReviewPrompt = () => readFile(new URL('prompts/review-clues.md', root), 'utf8');
+
+export const loadWordsPrompt = () => loadSkill('puzzle-words');
+export const loadCluesPrompt = () => loadSkill('puzzle-clues');
+
+/** The writing skills double as prompts, so both always follow the same rules. */
+async function loadSkill(name: string): Promise<string> {
+  const skill = await readFile(new URL(`skills/${name}/SKILL.md`, root), 'utf8');
   return skill.replace(/^---\n[\s\S]*?\n---\n/, '').trim();
 }
