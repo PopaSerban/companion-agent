@@ -28,10 +28,17 @@ const number = (text = '') => {
 };
 const tidy = (text: string) => text.replace(/[\u200e\u200f]/g, '').replace(/\s+/g, ' ').trim();
 
-const BLOCK_PAGE = /validateCaptcha|opfcaptcha|api-services-support@amazon|<title[^>]*>\s*(Robot Check|Sorry! Something went wrong)|continue shopping<\/button>/i;
-
-/** Amazon asks for a captcha, or tells us to go away. */
-export const isBlocked = (status: number, html: string) => status === 429 || status === 503 || BLOCK_PAGE.test(html);
+/**
+ * Amazon asks for a captcha, or tells us to go away. This looks at the build of the page and never
+ * at its text, because a search page repeats the words that a user typed.
+ */
+export function isBlocked(status: number, html: string): boolean {
+  if (status === 429 || status === 503) return true;
+  const $ = load(html);
+  if ($('[data-component-type="s-search-result"], #productTitle').length > 0) return false;
+  const button = $('form button').toArray().some((element) => /^continue shopping$/i.test(tidy($(element).text())));
+  return button || $('form[action*="validateCaptcha"]').length > 0 || /^(Robot Check|Sorry! Something went wrong)/.test(tidy($('title').first().text()));
+}
 
 /** Reads the books that Amazon itself puts on the page. Ads and repeated books are left out. */
 export function readSearch(html: string): SearchPage {

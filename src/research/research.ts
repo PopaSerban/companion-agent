@@ -54,8 +54,13 @@ const order = { go: 3, watch: 2, unclear: 1, skip: 0 };
 const better = (a: NicheReport, b: NicheReport) =>
   order[b.verdict] - order[a.verdict] || b.newcomers - a.newcomers || a.established - b.established;
 
+/** The kinds of work that open pages of Amazon. */
+export const AMAZON_WORK = [NICHE_REPORT, NICHE_SUGGESTION];
+
 /** Compares eight ideas by one search page each, and reads the books of the best two. */
 export async function suggestNiche(text: TextModel, shop: BookShop, request: IdeasRequest, signal: AbortSignal): Promise<Suggestion> {
+  // The ideas cost money, so look first whether Amazon answers.
+  shop.mustBeOpen();
   const looked = [];
   for (const niche of await findIdeas(text, request, 8, signal)) looked.push({ niche, ...(await shop.search(niche, signal)) });
   looked.sort((a, b) => withinReach(b.books) - withinReach(a.books));
@@ -77,7 +82,7 @@ export function researchHandlers(
   shop: BookShop,
   countWork: (userId: string, count: number) => Promise<void>,
   logger: Logger,
-): Record<string, Handler> {
+): Record<typeof NICHE_IDEAS | typeof NICHE_REPORT | typeof NICHE_SUGGESTION, Handler> {
   const handler = (work: (request: any, signal: AbortSignal) => Promise<object>): Handler => async (job: Job, signal) => {
     const result = await work(job.request, signal);
     await countWork(job.owner_id, 1).catch((error: unknown) => logger.warn({ err: error, job: job.id }, 'could not count the research'));

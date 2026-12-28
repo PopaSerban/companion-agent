@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readBook, readSearch } from '../src/research/amazonPages.ts';
+import { isBlocked, readBook, readSearch } from '../src/research/amazonPages.ts';
 import { AmazonShop } from '../src/research/bookShop.ts';
 import { summarize, type NicheBook } from '../src/research/nicheReport.ts';
 import { suggestNiche } from '../src/research/research.ts';
@@ -62,7 +62,20 @@ test('after a captcha, nothing is opened for an hour', async () => {
   }, { betweenPagesMs: 0 });
   await assert.rejects(shop.search('mazes', signal), { code: 'amazon_blocked' });
   await assert.rejects(shop.book('B000000002', signal), /60 minutes\. Your credits are back/);
+  // The text model costs money, so it is not even asked.
+  const text = new FakeText({ ideas: ['mazes'] });
+  await assert.rejects(suggestNiche(text, shop, { interests: '' }, signal), { code: 'amazon_blocked' });
+  assert.equal(text.inputs.length, 0);
   assert.equal(opened, 1);
+});
+
+test('words that a user typed never look like a block', () => {
+  const typed = 'validateCaptcha api-services-support@amazon Robot Check continue shopping';
+  assert.equal(isBlocked(200, `<title>Amazon.com : ${typed}</title><input value="${typed}">${searchPage}`), false);
+  assert.equal(isBlocked(200, `<title>Amazon.com : ${typed}</title><p>No results for ${typed}</p>`), false);
+  assert.equal(isBlocked(200, '<title>Robot Check</title>'), true);
+  assert.equal(isBlocked(200, '<form><button>Continue shopping</button></form>'), true);
+  assert.equal(isBlocked(503, ''), true);
 });
 
 test('the verdict needs books that sell with few reviews', () => {
