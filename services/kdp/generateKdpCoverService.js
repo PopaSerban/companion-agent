@@ -45,7 +45,7 @@ async function generateKdpCover(opts) {
 
   // 2. Generate image descriptions for each cover
   console.log('[KDP AGENT] Generating cover descriptions...');
-  const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.5 });
+  const llm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL });
   let bookCoverDescriptions = [];
   if (books.length > 0) {
     for (const book of books) {
@@ -86,7 +86,7 @@ async function generateKdpCover(opts) {
     try {
       // Use LLM to analyze and select the best covers
       const analysisPrompt = `You are a publishing market analyst. Review the following Amazon KDP book covers for the niche "${niche}". For each, consider the title, visual style, and description. Select the 5 most visually appealing and marketable covers for this niche. For each, explain why you selected it. Then, summarize the key visual trends and what could be improved for a new cover to stand out.\n\n${bookCoverDescriptions.map((b, i) => `#${i+1}\nTitle: ${b.title}\nDescription: ${b.description || 'N/A'}\nImage: ${b.image || 'N/A'}`).join('\n\n')}`;
-      const analysisLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.2 });
+      const analysisLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL });
       const analysisResult = await analysisLlm.invoke(analysisPrompt);
       reasoning = analysisResult.content || analysisResult.text || analysisResult;
       // Try to extract top 5 covers (by index)
@@ -104,7 +104,7 @@ async function generateKdpCover(opts) {
   // 4. Generate final cover prompt for image model, injecting KDP/Book Bolt context as system message
   console.log('[KDP AGENT] Generating final prompt for image model...');
   const { getKdpBookBoltCoverContext } = require('../../utils/kdp/kdpBookBoltContext');
-  const coverPromptLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL, temperature: 0.7 });
+  const coverPromptLlm = new ChatOpenAI({ apiKey: OPENAI_API_KEY, model: OPENAI_MODEL });
 
   // Compose prompt dynamically
   let customPromptParts = [];

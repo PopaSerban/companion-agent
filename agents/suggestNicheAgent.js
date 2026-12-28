@@ -1,6 +1,7 @@
 // LangChain agent that orchestrates KDP niche suggestion and analysis
 const { decideOnCategoriesTool, getNicheDataTool } = require('./langchainTools');
 const { ChatOpenAI } = require('@langchain/openai');
+const { OPENAI_MODEL } = require('../config');
 const { NicheAnalysisSchema } = require('./structuredNicheSchema');
 const { initializeAgentExecutorWithOptions } = require('langchain/agents');
 
@@ -74,8 +75,7 @@ async function suggestNicheAgent(userPreferences = {}) {
   // Use up-to-date LangChainJS parameter names and message-based prompt
   const llm = new ChatOpenAI({
     apiKey: process.env.OPENAI_API_KEY,
-    temperature: 0.7,
-    model: process.env.OPENAI_MODEL || 'gpt-3.5-turbo'
+    model: OPENAI_MODEL
   });
 
   // Message-based prompt for clarity and extensibility

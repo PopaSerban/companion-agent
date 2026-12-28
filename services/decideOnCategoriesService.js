@@ -19,8 +19,7 @@ const { OPENAI_API_KEY, OPENAI_MODEL } = require('../config');
 async function decideOnCategories() {
   const llm = new ChatOpenAI({
     apiKey: OPENAI_API_KEY,
-    model: OPENAI_MODEL,
-    temperature: 0.7
+    model: OPENAI_MODEL
   });
 
   try {
