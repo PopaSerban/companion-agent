@@ -27,9 +27,20 @@ Each book is a folder in `books/`:
 | `clues.json` | The answers and clues of each finished crossword, with a few spare ones |
 | `interior.pdf`, `cover.pdf` | The files to upload to KDP |
 | `report.md`, `checks.json` | The KDP checks, for people and for programs |
+| `listing.json`, `listing.md` | The Amazon description and keywords, and everything to type into the KDP form |
 | `calls.jsonl` | Model, tokens and cost of each call |
 
 Building again skips finished steps. Edit `plan.json`, `words.json` or `clues.json` to change the text, or delete one to have it written again. If you delete `plan.json`, delete `words.json` or `clues.json` too.
+
+## Write the KDP listing
+
+```bash
+node src/cli.ts listing garden-birds
+```
+
+`listing.md` then holds the answers for KDP's form in its own order: description, seven keywords, category ideas, print options and the AI answers. Code checks the text against KDP's published rules and against the book, so a wrong puzzle count is found. To change something, edit `listing.json` and run the command again. It checks your text and asks Claude nothing.
+
+The wording rules follow [kdp-listing-check](https://github.com/mfahryf/kdp-listing-check), written again in TypeScript. We added the comparison with the finished book.
 
 ## Show a book in the web app
 
@@ -52,6 +63,7 @@ Four books stay online, to save storage. A fifth one removes the oldest from the
 | `src/puzzles` | Puzzle engines |
 | `src/pdf` | Drawing the interior and the cover |
 | `src/preflight` | Reading the finished files back and checking them |
+| `src/listing` | Writing and checking the Amazon listing |
 | `src/run` | The book folder and the report |
 | `src/library` | Uploading finished books |
 | `src/platform` | The few parts that differ between Node and the browser |

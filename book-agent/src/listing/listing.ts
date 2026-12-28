@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import type { BookSettings, TitleText } from '../book.ts';
+
+const text = (min: number, max: number) => z.string().trim().min(min).max(max);
+
+/** What Claude writes for the book's page on Amazon. Plain text: code adds the HTML. */
+export const listingSchema = z.strictObject({
+  /** The bold first line, the part people see before "Read more". */
+  opening: text(20, 200),
+  paragraphs: z.array(text(40, 700)).min(1).max(3),
+  features: z.array(text(5, 140)).min(3).max(6),
+  keywords: z.array(text(3, 100)),
+});
+export type Listing = z.infer<typeof listingSchema>;
+
+/** Uses only tags that KDP allows. */
+export function descriptionHtml({ opening, paragraphs, features }: Listing): string {
+  return [
+    `<p><b>${escapeHtml(opening)}</b></p>`,
+    ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
+    `<ul>${features.map((feature) => `<li>${escapeHtml(feature)}</li>`).join('')}</ul>`,
+  ].join('\n');
+}
+
+/** The facts a buyer may read in the listing. Any other number in it would be a mistake. */
+export function bookFacts(settings: BookSettings, pageCount: number, largePrint: boolean): Record<string, string | number> {
+  const { trim, paper } = settings;
+  const common = { pages: pageCount, page_size_in_inches: trim.replace('x', ' x '), paper, large_print: largePrint ? 'yes' : 'no' };
+  if (settings.kind === 'coloring') {
+    return { drawings: settings.drawings, detail: settings.detail, back_of_each_drawing: 'empty', ...common };
+  }
+  const puzzles = { puzzles: settings.puzzles, difficulty: settings.difficulty, solutions: 'at the back', ...common };
+  if (settings.kind !== 'word-search' && settings.kind !== 'crossword') return puzzles;
+  const grid = `${settings.kind === 'crossword' ? 'up to ' : ''}${settings.gridSize} x ${settings.gridSize}`;
+  return { words_per_puzzle: settings.wordsPerPuzzle, grid, ...puzzles };
+}
+
+/** Names to look for in KDP's category list. KDP publishes no full list, so these are not exact paths. */
+export function categoryIdeas({ kind, audience }: Pick<BookSettings, 'kind' | 'audience'>): string[] {
+  const own = {
+    'word-search': ['Word Search', 'Word Games'],
+    crossword: ['Crossword Puzzles', 'Word Games'],
+    sudoku: ['Sudoku', 'Logic & Brain Teasers'],
+    maze: ['Mazes', 'Logic & Brain Teasers'],
+    coloring: ['Coloring Books', 'Drawing'],
+  }[kind];
+  return audience === 'kids' ? [...own, "Children's Activity Books"] : [...own, 'Puzzles & Games'];
+}
+
+export type ListedBook = { cover: TitleText; facts: Record<string, string | number> };
+
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}

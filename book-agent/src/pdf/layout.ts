@@ -23,6 +23,10 @@ export function coloringPageCount(drawings: number): number {
   return COLORING_FRONT_PAGES + drawings * 2;
 }
 
+export function bookPageCount(book: { kind: 'coloring'; drawings: number } | { kind: PrintSettings['kind']; puzzles: number }): number {
+  return 'drawings' in book ? coloringPageCount(book.drawings) : interiorPageCount(book.puzzles);
+}
+
 export function pageMargins(trim: TrimName, pageCount: number): Margins {
   return {
     trim: TRIM_SIZES[trim],

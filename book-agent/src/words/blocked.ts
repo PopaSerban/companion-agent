@@ -3,12 +3,18 @@ import { toLetters } from './letters.ts';
 
 /** Single words only: phrases cannot be matched against one puzzle entry. */
 const blocked = new Set(
-  english.filter((entry) => !entry.includes(' ')).map(toLetters),
+  // The list also holds an emoji, which has no letters.
+  english.filter((entry) => !entry.includes(' ')).map(toLetters).filter(Boolean),
 );
 
 /** Whole-word match, so "class" and "cockatoo" stay allowed. */
 export function isBlocked(text: string): boolean {
-  return text.split(/[\s-]+/).some((part) => blocked.has(toLetters(part))) || blocked.has(toLetters(text));
+  return findBlocked(text).length > 0 || blocked.has(toLetters(text));
+}
+
+/** The blocked words in a longer text. */
+export function findBlocked(text: string): string[] {
+  return text.split(/[\s-]+/).filter((part) => blocked.has(toLetters(part)));
 }
 
 /** Words that must not show up by accident in the filler letters of a grid. */

@@ -44,9 +44,7 @@ ${formatChecks(cover)}
 
 ## Answers for KDP's AI question
 
-- Text: AI-generated. This covers ${WRITTEN_BY_CLAUDE[settings.kind]}.
-- Images: ${settings.kind === 'coloring' ? 'AI-generated, inside and on the cover. Answer differently only if you drew every picture yourself' : 'none'}.
-- Translations: none.
+${formatAiAnswers(settings.kind)}
 
 ${settings.kind === 'coloring' ? '' : 'The puzzles and solutions are made by ordinary code.\n\n'}## Before you publish
 
@@ -61,13 +59,19 @@ ${calls.length} calls, ${totalTokens.toLocaleString('en-US')} tokens. At API pri
 ${formatImageCosts(imageOrders)}`;
 }
 
+export function formatAiAnswers(kind: BookSettings['kind']): string {
+  return `- Text: AI-generated. This covers ${WRITTEN_BY_CLAUDE[kind]}.
+- Images: ${kind === 'coloring' ? 'AI-generated, inside and on the cover. Answer differently only if you drew every picture yourself' : 'none'}.
+- Translations: none.`;
+}
+
 function formatImageCosts(orders: readonly ImageOrder[]): string {
   if (orders.length === 0) return '';
   const cost = orders.reduce((sum, { maxCostUsd }) => sum + maxCostUsd, 0);
   return `\n## Image costs\n\n${orders.length} drawings ordered from fal.ai, for up to $${cost.toFixed(2)}.\n`;
 }
 
-function formatChecks(checks: readonly Check[]): string {
+export function formatChecks(checks: readonly Check[]): string {
   return checks
     .map(({ name, passed, detail, fix }) => `- ${passed ? 'Pass' : 'FAIL'}: ${name}, ${detail}${fix ? `. ${fix}` : ''}`)
     .join('\n');

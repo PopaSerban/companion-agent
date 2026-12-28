@@ -25,6 +25,8 @@ The tool in `book-agent/` does the work. Run its commands from that folder, and 
 
 4. Read `books/<name>/report.md`. Tell the person whether every check passed, where `interior.pdf` and `cover.pdf` are, and what to declare to KDP about AI.
 
+5. When the person wants to upload the book, run `node src/cli.ts listing <name>` and give them `books/<name>/listing.md`. It holds the description, keywords and other answers for KDP's form. They upload the book themselves.
+
 If the build stops, it says what to change. Fix that and run `build` again: finished steps are kept. To change words or titles by hand, edit `words.json`, `clues.json` or `plan.json` and build again. Never edit the PDFs.
 
 To show a finished book in the web app, run `node src/cli.ts publish <name>`. Do this only when the person asks for it. The web app keeps four books, so a fifth removes the oldest one there. Tell the person which book was removed. It needs `book-agent/.env`, which the person fills in. Never read or print that file.

@@ -6,6 +6,7 @@ import {
   type PuzzleWords,
 } from '../book.ts';
 import type { CallRecord } from '../claude.ts';
+import { listingSchema, type Listing } from '../listing/listing.ts';
 import { checkSchema } from '../preflight/check.ts';
 
 /** Books made before there were other kinds do not name theirs. */
@@ -84,6 +85,14 @@ export class BookFolder {
 
   saveClues(clues: PuzzleClues[]): Promise<void> {
     return this.#writeJson('clues.json', clues);
+  }
+
+  readListing(): Promise<Listing | undefined> {
+    return this.#readJson('listing.json', listingSchema);
+  }
+
+  saveListing(listing: Listing): Promise<void> {
+    return this.#writeJson('listing.json', listing);
   }
 
   recordCall(call: CallRecord): Promise<void> {
