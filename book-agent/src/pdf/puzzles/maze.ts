@@ -2,12 +2,15 @@ import { LineCapStyle, type Color, type PDFPage } from '@cantoo/pdf-lib';
 import type { MazeSettings } from '../../book.ts';
 import { MIN_LINE_POINTS } from '../../kdp/rules.ts';
 import { DIFFICULTY_TEXT } from '../../puzzles/difficulty.ts';
-import type { Maze } from '../../puzzles/maze.ts';
+import { MAZE_SIZES, type Maze } from '../../puzzles/maze.ts';
 import { BLACK, drawCentered, GRAY, type Box } from '../canvas.ts';
+import { puzzleArea } from '../layout.ts';
 import { topSquare, type PuzzlePages } from './pages.ts';
 
 const LABEL_SIZE = 14;
 const LABEL_SPACE = 24;
+/** An eighth of an inch, so that a pencil line fits between the walls. */
+export const MIN_MAZE_CELL = 9;
 
 export function mazePages({ difficulty }: MazeSettings, puzzles: readonly Maze[]): PuzzlePages {
   return {
@@ -34,6 +37,12 @@ export function mazePages({ difficulty }: MazeSettings, puzzles: readonly Maze[]
       drawPath(page, maze, square);
     },
   };
+}
+
+/** In points. */
+export function mazeCellSize(settings: MazeSettings): number {
+  const { width, height } = puzzleArea(settings);
+  return Math.min(width, height - LABEL_SPACE * 2) / MAZE_SIZES[settings.difficulty];
 }
 
 /** All walls are one shape, which keeps the file small. */

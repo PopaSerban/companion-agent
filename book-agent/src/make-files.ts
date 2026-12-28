@@ -48,13 +48,14 @@ export async function makeInterior(
 }
 
 /**
- * The title page, the how-to page, the first puzzle and its solution, exactly as in the finished book.
+ * The title page, the how-to page, the first page of puzzles and their solutions, exactly as in the finished book.
  * Fast enough to draw again whenever a setting changes. It is not checked, so it is not for upload.
  */
 export function makePreview(settings: PrintSettings, text: TitleText, content: PuzzleContent = []): Promise<Uint8Array> {
-  const firstPuzzle = createPages({ ...settings, puzzles: 1 }, content.slice(0, 1) as PuzzleContent, () => {});
+  const puzzles = Math.min('puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1, settings.puzzles);
+  const firstPage = createPages({ ...settings, puzzles }, content.slice(0, puzzles) as PuzzleContent, () => {});
   // The margins depend on the length of the whole book, so the real settings are used here.
-  return drawInterior(settings, text, firstPuzzle);
+  return drawInterior(settings, text, firstPage);
 }
 
 /** Draws the cover for a finished interior, whose page count decides the width of the spine. */

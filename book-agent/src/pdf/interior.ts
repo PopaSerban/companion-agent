@@ -2,25 +2,31 @@ import type { PDFPage } from '@cantoo/pdf-lib';
 import type { PrintSettings, TitleText } from '../book.ts';
 import { forPuzzle } from '../puzzles/error.ts';
 import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, type Box } from './canvas.ts';
-import { HEADING_HEIGHT, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, SOLUTIONS_PER_PAGE } from './layout.ts';
+import {
+  bookPageCount, headingHeight, interiorPageCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, SOLUTIONS_PER_PAGE,
+} from './layout.ts';
 import { drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
-import { hasLargeDigits } from './puzzles/sudoku.ts';
+import { MIN_MAZE_CELL, mazeCellSize } from './puzzles/maze.ts';
+import { digitSize, MIN_DIGIT_SIZE } from './puzzles/sudoku.ts';
 import { hasLargeLetters } from './puzzles/word-search.ts';
 
-/** Title page, how-to page, one page per puzzle, then the solutions. */
+/** Title page, how-to page, the puzzles, then the solutions. */
 export async function drawInterior(settings: PrintSettings, text: TitleText, pages: PuzzlePages): Promise<Uint8Array> {
+  const problem = findSizeProblem(settings);
+  if (problem) throw new Error(problem);
   const { document, fonts } = await createDocument();
-  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, interiorPageCount(settings.puzzles)) };
+  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, bookPageCount(settings)) };
   const { headings } = pages;
+  const perPage = 'puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1;
 
   drawTitlePage(layout, settings, text);
   drawHowToPage(layout, pages.howToPlay);
-  headings.forEach((heading, index) => forPuzzle(index, () => drawPuzzlePage(layout, heading, pages, index)));
+  for (let first = 0; first < headings.length; first += perPage) drawPuzzlePage(layout, pages, first, perPage);
   for (let first = 0; first < headings.length; first += SOLUTIONS_PER_PAGE) {
     drawSolutionsPage(layout, headings.slice(first, first + SOLUTIONS_PER_PAGE), pages, first);
   }
-  if (document.getPageCount() < interiorPageCount(headings.length)) addPage(document, layout.trim);
+  if (document.getPageCount() < interiorPageCount(headings.length, perPage)) addPage(document, layout.trim);
   return document.save();
 }
 
@@ -28,11 +34,28 @@ export async function drawInterior(settings: PrintSettings, text: TitleText, pag
 export function isLargePrint(settings: PrintSettings): boolean {
   switch (settings.kind) {
     case 'word-search': return hasLargeLetters(settings);
-    case 'sudoku': return hasLargeDigits(settings);
+    case 'sudoku': return digitSize(settings) >= LARGE_PRINT_SIZE;
     // Clues and cell numbers are smaller than 16 pt.
     case 'crossword': return false;
     case 'maze': return false;
   }
+}
+
+/** Why these settings make puzzles that are too small, before any page is drawn. */
+export function findSizeProblem(settings: PrintSettings): string | undefined {
+  const advice = 'Put fewer puzzles on a page or choose a larger page size.';
+  if (settings.kind === 'sudoku' && digitSize(settings) < MIN_DIGIT_SIZE) {
+    return `The digits would be ${digitSize(settings).toFixed(1)} pt, and less than ${MIN_DIGIT_SIZE} pt is hard to read. ${advice}`;
+  }
+  if (settings.kind === 'maze' && mazeCellSize(settings) < MIN_MAZE_CELL) {
+    return `The paths would be too narrow for a pencil. ${advice} An easier maze also has wider paths.`;
+  }
+  if ('largePrint' in settings && settings.largePrint && !isLargePrint(settings)) {
+    return settings.kind === 'sudoku'
+      ? `Large print needs digits of 16 pt, and these would be ${digitSize(settings).toFixed(1)} pt. ${advice}`
+      : 'Large print needs letters and words of 16 pt. Use a smaller grid, fewer words or a larger page size.';
+  }
+  return undefined;
 }
 
 function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {
@@ -54,12 +77,17 @@ function drawHowToPage(layout: Layout, paragraphs: readonly string[]): void {
   }
 }
 
-function drawPuzzlePage(layout: Layout, heading: string, pages: PuzzlePages, index: number): void {
+function drawPuzzlePage(layout: Layout, pages: PuzzlePages, first: number, perPage: number): void {
   const { page, area } = startNumberedPage(layout);
   const { bold } = layout.fonts;
-  const size = fitTextSize(heading, bold, { ...area, height: 34 }, 24, 14);
-  drawCentered(page, heading, area.x + area.width / 2, area.y + area.height - 24, { font: bold, size });
-  pages.drawPuzzle(page, { ...area, height: area.height - HEADING_HEIGHT }, layout.fonts, index);
+  const [largest, smallest] = perPage === 1 ? [24, 14] : [16, 16];
+  const headings = pages.headings.slice(first, first + perPage);
+  headings.forEach((heading, position) => forPuzzle(first + position, () => {
+    const slot = puzzleSlots(area, perPage)[position]!;
+    const size = fitTextSize(heading, bold, { ...slot, height: 34 }, largest, smallest);
+    drawCentered(page, heading, slot.x + slot.width / 2, slot.y + slot.height - largest, { font: bold, size });
+    pages.drawPuzzle(page, { ...slot, height: slot.height - headingHeight(perPage) }, layout.fonts, first + position);
+  }));
 }
 
 function drawSolutionsPage(layout: Layout, headings: readonly string[], pages: PuzzlePages, first: number): void {

@@ -4,12 +4,13 @@ import { MIN_LINE_POINTS } from '../../kdp/rules.ts';
 import { DIFFICULTY_TEXT } from '../../puzzles/difficulty.ts';
 import type { Sudoku } from '../../puzzles/sudoku.ts';
 import { BLACK, drawCentered, GRAY, type Box, type Fonts } from '../canvas.ts';
-import { LARGE_PRINT_SIZE, puzzleArea } from '../layout.ts';
+import { puzzleArea } from '../layout.ts';
 import { topSquare, type PuzzlePages } from './pages.ts';
 
 const CELLS = 9;
 const CELLS_PER_BOX = 3;
 const DIGIT_SIZE_IN_CELL = 0.6;
+export const MIN_DIGIT_SIZE = 10;
 
 export function sudokuPages({ difficulty }: SudokuSettings, puzzles: readonly Sudoku[]): PuzzlePages {
   return {
@@ -33,9 +34,10 @@ export function sudokuPages({ difficulty }: SudokuSettings, puzzles: readonly Su
   };
 }
 
-export function hasLargeDigits(settings: SudokuSettings): boolean {
+/** In points. */
+export function digitSize(settings: SudokuSettings): number {
   const { width, height } = puzzleArea(settings);
-  return (Math.min(width, height) / CELLS) * DIGIT_SIZE_IN_CELL >= LARGE_PRINT_SIZE;
+  return (Math.min(width, height) / CELLS) * DIGIT_SIZE_IN_CELL;
 }
 
 function drawLines(page: PDFPage, box: Box, thickness: number): void {

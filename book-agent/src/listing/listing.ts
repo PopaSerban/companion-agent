@@ -30,7 +30,7 @@ export function bookFacts(settings: BookSettings, pageCount: number, largePrint:
     return { drawings: settings.drawings, detail: settings.detail, back_of_each_drawing: 'empty', ...common };
   }
   const puzzles = { puzzles: settings.puzzles, difficulty: settings.difficulty, solutions: 'at the back', ...common };
-  if (settings.kind !== 'word-search' && settings.kind !== 'crossword') return puzzles;
+  if (settings.kind !== 'word-search' && settings.kind !== 'crossword') return { ...puzzles, puzzles_on_a_page: settings.puzzlesPerPage ?? 1 };
   const grid = `${settings.kind === 'crossword' ? 'up to ' : ''}${settings.gridSize} x ${settings.gridSize}`;
   return { words_per_puzzle: settings.wordsPerPuzzle, grid, ...puzzles };
 }
