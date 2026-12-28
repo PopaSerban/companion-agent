@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import pLimit from 'p-limit';
 import { userOf } from '../auth/requireUser.ts';
 import { HttpError } from '../http/errors.ts';
 import { inspectPicture, readPictures } from '../images/uploads.ts';
+import { Line } from './line.ts';
 import type { SubjectFinder } from './subjectFinder.ts';
 
 const MOST_MB = 20;
@@ -15,7 +15,7 @@ const MOST_OPEN = 6;
  */
 export function cutoutRoutes(finder: SubjectFinder): Router {
   const router = Router();
-  const oneAtATime = pLimit(1);
+  const line = new Line();
   /** Who waits for an answer now. One picture for each user, so that nobody fills the line alone. */
   const waiting = new Set<string>();
 
@@ -37,8 +37,8 @@ export function cutoutRoutes(finder: SubjectFinder): Router {
     if (res.destroyed) return;
     waiting.add(id);
     try {
-      const mask = await oneAtATime(() => (left.signal.aborted ? null : finder.findMask(picture.buffer, left.signal)));
-      if (mask) res.type('png').send(mask);
+      const mask = await line.run(() => finder.findMask(picture.buffer, left.signal), left.signal);
+      res.type('png').send(mask);
     } catch (error) {
       if (!left.signal.aborted) throw error;
     }

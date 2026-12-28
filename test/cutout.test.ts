@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 import express, { type RequestHandler } from 'express';
 import sharp from 'sharp';
 import { downloadModel } from '../src/cutout/download.ts';
+import { Line } from '../src/cutout/line.ts';
 import { cutoutRoutes } from '../src/cutout/routes.ts';
 import { toInput, toMask } from '../src/cutout/pixels.ts';
 import { BROKEN_PICTURE, LocalSubjectFinder } from '../src/cutout/subjectFinder.ts';
@@ -31,6 +32,7 @@ const finder = {
   },
 };
 
+const never = new AbortController().signal;
 const signIn: RequestHandler = (req, _res, next) => {
   req.user = { id: String(req.headers.user) };
   next();
@@ -97,13 +99,30 @@ test('one picture at a time, one for each user, and a short line', async () => {
   assert.equal((await ask(picture, 'a')).status, 200);
 });
 
+test('whoever leaves the line is let go at once, and the others keep their order', async () => {
+  const line = new Line();
+  const done: string[] = [];
+  let finish = () => {};
+  const task = (name: string) => async () => void done.push(name);
+  const first = line.run(() => new Promise<void>((resolve) => { finish = resolve; }), never);
+  const leaving = new AbortController();
+  const others = [line.run(task('b'), never), line.run(task('left'), leaving.signal), line.run(task('c'), never)];
+  leaving.abort();
+  await assert.rejects(others[1], { name: 'AbortError' });
+  finish();
+  await Promise.all([first, others[0], others[2]]);
+  assert.deepEqual(done, ['b', 'c']);
+  await assert.rejects(line.run(() => Promise.reject(new Error('failed')), never), /failed/);
+  await line.run(task('d'), never);
+  assert.equal(done.at(-1), 'd');
+});
+
 /** A stand-in for the model's process. */
 async function program(code: string, longestMs?: number) {
   const path = join(folder, `${createHash('md5').update(code).digest('hex')}.mjs`);
   await writeFile(path, code);
   return new LocalSubjectFinder(path, path, longestMs);
 }
-const never = new AbortController().signal;
 const HANGS = 'setInterval(() => {}, 1000);';
 
 test('the model runs in a process of its own, without our keys', async () => {
