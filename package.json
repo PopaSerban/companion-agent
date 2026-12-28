@@ -8,6 +8,7 @@
     "test": "node --test 'test/**/*.test.ts'",
     "dev": "node --watch -r dotenv/config src/main.ts",
     "account": "node -r dotenv/config src/admin/main.ts",
+    "model": "node src/cutout/setup.ts",
     "typecheck": "tsc"
   },
   "keywords": [],
@@ -24,6 +25,7 @@
     "helmet": "^8.1.0",
     "imagekit": "^6.0.0",
     "multer": "^2.5.0",
+    "onnxruntime-node": "^1.31.1",
     "openai": "^4.96.2",
     "p-limit": "^6.2.0",
     "pino": "^10.4.0",
