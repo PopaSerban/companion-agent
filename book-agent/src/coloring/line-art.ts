@@ -14,6 +14,10 @@ const EDGE_DOTS = 2;
 const MAX_GRAY_SHARE = 0.12;
 const MAX_SOLID_SHARE = 0.04;
 const SOLID_GRID = 64;
+/** Two hundredths of an inch, about as wide as the frames that image models draw. */
+const FRAME_DOTS = 12;
+/** A shape such as an animal touches the edge in a few places. A scene that was cut off touches it in many. */
+const MIN_LINES_AT_CUT_EDGE = 8;
 
 type Gray = Size & { dots: Uint8Array };
 
@@ -40,7 +44,9 @@ export async function cleanDrawing(file: Uint8Array, areaInches: Size): Promise<
     .toColourspace('b-w')
     .raw()
     .toBuffer({ resolveWithObject: true });
-  return { art: packBits({ width: info.width, height: info.height, dots: data }), problems: await findProblems(drawing, ink) };
+  const page = { width: info.width, height: info.height, dots: data };
+  if (stopsAtItsEdges(page)) drawFrame(page);
+  return { art: packBits(page), problems: await findProblems(drawing, ink) };
 }
 
 async function readGray(image: Sharp): Promise<Gray> {
@@ -100,6 +106,39 @@ async function findProblems({ width, height, dots }: Gray, ink: Region): Promise
     ...(grayDots / dots.length > MAX_GRAY_SHARE ? ['it has gray shading'] : []),
     ...(solidCells / cells.dots.length > MAX_SOLID_SHARE ? ['it has large black areas'] : []),
   ];
+}
+
+/** Some scenes end in a straight cut without a frame, which looks like a printing mistake. */
+function stopsAtItsEdges({ width, height, dots }: Gray): boolean {
+  const isInk = (column: number, row: number) => dots[row * width + column]! < INK_BELOW;
+  const edges = [
+    countLines(height, (row, depth) => isInk(depth, row)),
+    countLines(height, (row, depth) => isInk(width - 1 - depth, row)),
+    countLines(width, (column, depth) => isInk(column, depth)),
+    countLines(width, (column, depth) => isInk(column, height - 1 - depth)),
+  ];
+  return edges.filter((lines) => lines >= MIN_LINES_AT_CUT_EDGE).length >= 2;
+}
+
+/** How many separate lines reach the strip along one edge. */
+function countLines(length: number, isInk: (along: number, depth: number) => boolean): number {
+  let lines = 0;
+  let wasInk = false;
+  for (let along = 0; along < length; along++) {
+    let hasInk = false;
+    for (let depth = 0; depth < FRAME_DOTS && !hasInk; depth++) hasInk = isInk(along, depth);
+    if (hasInk && !wasInk) lines++;
+    wasInk = hasInk;
+  }
+  return lines;
+}
+
+function drawFrame({ width, height, dots }: Gray): void {
+  for (let row = 0; row < height; row++) {
+    if (row < FRAME_DOTS || row >= height - FRAME_DOTS) dots.fill(0, row * width, (row + 1) * width);
+    dots.fill(0, row * width, row * width + FRAME_DOTS);
+    dots.fill(0, (row + 1) * width - FRAME_DOTS, (row + 1) * width);
+  }
 }
 
 function packBits({ width, height, dots }: Gray): LineArt {
