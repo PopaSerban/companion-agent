@@ -51,8 +51,8 @@ function findProblem(
   if (!ALLOWED_CHARACTERS.test(word)) return 'has characters that cannot go in a grid';
 
   const letters = toLetters(word);
-  if (letters.length < minLetters) return 'too short';
-  if (letters.length > maxLetters) return 'too long';
+  if (letters.length < minLetters) return `too short, ${minLetters} letters at least`;
+  if (letters.length > maxLetters) return `too long, ${maxLetters} letters at most`;
   if (isBlocked(word)) return 'blocked word';
   if (inBook.has(letters)) return 'already used in this book';
 
@@ -61,5 +61,6 @@ function findProblem(
     const otherLetters = toLetters(other);
     return readsEitherWay(otherLetters, letters) || readsEitherWay(letters, otherLetters);
   });
-  return overlap && `overlaps with "${overlap}"`;
+  if (overlap === undefined) return undefined;
+  return toLetters(overlap) === letters ? 'already in this puzzle' : `overlaps with "${overlap}"`;
 }

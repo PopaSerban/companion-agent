@@ -1,7 +1,7 @@
 import { readBoldFont, readRegularFont } from '#fonts';
 import * as fontkit from 'fontkit';
 import { cmyk, degrees, PDFDocument, type Color, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
-import { MIN_LINE_POINTS, POINTS_PER_INCH, type Size } from '../kdp/rules.ts';
+import { inches, MIN_LINE_POINTS, type Size } from '../kdp/rules.ts';
 
 export type Fonts = { regular: PDFFont; bold: PDFFont };
 export type Box = { x: number; y: number; width: number; height: number };
@@ -28,10 +28,6 @@ export async function createDocument(): Promise<{ document: PDFDocument; fonts: 
 
 export function addPage(document: PDFDocument, { width, height }: Size): PDFPage {
   return document.addPage([inches(width), inches(height)]);
-}
-
-export function inches(value: number): number {
-  return value * POINTS_PER_INCH;
 }
 
 /** Draws one line centered on x. `y` is the baseline. */

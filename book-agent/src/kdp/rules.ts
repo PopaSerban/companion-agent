@@ -58,6 +58,11 @@ const INSIDE_MARGINS = [
 
 export const MIN_OUTSIDE_MARGIN = 0.25;
 
+/** Inches as PDF points. */
+export function inches(value: number): number {
+  return value * POINTS_PER_INCH;
+}
+
 /** KDP prints on both sides of a sheet, so it rounds an odd page count up. */
 export function printedPageCount(pages: number): number {
   return pages + (pages % 2);

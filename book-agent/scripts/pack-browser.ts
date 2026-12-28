@@ -1,6 +1,6 @@
 /**
  * Packs the puzzle and PDF code for the web app: one JavaScript file with everything inside, and its types.
- * The KDP numbers also get a small file of their own, for pages that draw no PDF.
+ * What a settings form needs and the KDP numbers also get small files of their own, for pages that draw no PDF.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -36,7 +36,7 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
 await build({
-  entryPoints: { index: `${root}src/index.ts`, kdp: `${root}src/kdp/rules.ts` },
+  entryPoints: { index: `${root}src/index.ts`, form: `${root}src/form.ts`, kdp: `${root}src/kdp/rules.ts` },
   outdir: output,
   bundle: true,
   minify: true,
@@ -58,6 +58,7 @@ const manifest = {
   type: 'module',
   exports: {
     '.': { types: './types/index.d.ts', default: './index.js' },
+    './form': { types: './types/form.d.ts', default: './form.js' },
     './kdp': { types: './types/kdp/rules.d.ts', default: './kdp.js' },
   },
   dependencies: { zod: '^4.1.12' },
