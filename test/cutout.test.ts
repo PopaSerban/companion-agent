@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import sharp from 'sharp';
 import { downloadModel } from '../src/cutout/download.ts';
 import { cutoutRoutes } from '../src/cutout/routes.ts';
 import { toInput, toMask } from '../src/cutout/pixels.ts';
-import { LocalSubjectFinder } from '../src/cutout/subjectFinder.ts';
+import { BROKEN_PICTURE, LocalSubjectFinder } from '../src/cutout/subjectFinder.ts';
 import { errorHandler } from '../src/http/errors.ts';
 import { createLogger, logRequests } from '../src/http/logging.ts';
 import { listen } from './support.ts';
@@ -29,11 +31,15 @@ const finder = {
   },
 };
 
+const signIn: RequestHandler = (req, _res, next) => {
+  req.user = { id: String(req.headers.user) };
+  next();
+};
 const closers: (() => unknown)[] = [];
 let api: string;
 let folder: string;
 before(async () => {
-  const app = express().use(logRequests(createLogger('silent')), cutoutRoutes(finder), errorHandler);
+  const app = express().use(logRequests(createLogger('silent')), signIn, cutoutRoutes(finder), errorHandler);
   const { server, url } = await listen(app);
   closers.push(() => server.close());
   api = url;
@@ -44,14 +50,14 @@ after(() => Promise.all(closers.map((close) => close())));
 
 const plain = (width: number, height: number, background: string) => sharp({ create: { width, height, channels: 4, background } }).png().toBuffer();
 
-function ask(picture?: Buffer, signal?: AbortSignal) {
+function ask(picture?: Buffer, user = 'ana', signal?: AbortSignal) {
   const body = new FormData();
   if (picture) body.append('picture', new Blob([new Uint8Array(picture)], { type: 'image/png' }), 'page.png');
-  return fetch(`${api}/api/images/subject-mask`, { method: 'POST', body, signal });
+  return fetch(`${api}/api/images/subject-mask`, { method: 'POST', body, signal, headers: { user } });
 }
 
-async function until(done: () => boolean) {
-  while (!done()) await new Promise((resolve) => setTimeout(resolve, 5));
+async function until(done: () => boolean | Promise<boolean>) {
+  while (!(await done())) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
 test('the route answers with the mask and refuses what is not a picture', async () => {
@@ -63,37 +69,90 @@ test('the route answers with the mask and refuses what is not a picture', async 
   assert.equal((await ask(Buffer.from('<svg/>'))).status, 400);
 });
 
-test('one picture at a time, and a short line', async () => {
+test('one picture at a time, one for each user, and a short line', async () => {
   hold = true;
+  mostRunning = 0;
   const picture = await plain(3, 2, 'red');
-  const answers = Array.from({ length: 7 }, () => ask(picture).then(({ status }) => status));
-  // One runs and five wait, so the seventh is refused.
-  assert.equal(await Promise.race(answers), 503);
-  hold = false;
+  const leaving = new AbortController();
+  const answers = ['a', 'b', 'c', 'd', 'e'].map((user) => ask(picture, user));
+  const left = ask(picture, 'f', leaving.signal).catch(() => null);
   await until(() => waiting.length > 0);
+  await until(async () => (await ask(picture, 'g')).status === 503);
+  assert.equal((await ask(picture, 'a')).status, 429);
+
+  // Whoever leaves makes room at once, although the first picture still runs.
+  leaving.abort();
+  await left;
+  let late: Response | undefined;
+  await until(async () => {
+    const answer = ask(picture, 'g');
+    late = (await Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(resolve, 100))])) as Response | undefined;
+    if (late?.status !== 503) answers.push(answer);
+    return late?.status !== 503;
+  });
+  hold = false;
   waiting.splice(0).forEach((go) => go());
-  assert.deepEqual((await Promise.all(answers)).sort(), [200, 200, 200, 200, 200, 200, 503]);
+  assert.deepEqual((await Promise.all(answers)).map(({ status }) => status), [200, 200, 200, 200, 200, 200]);
   assert.equal(mostRunning, 1);
+  assert.equal((await ask(picture, 'a')).status, 200);
 });
 
-test('the model runs in a process of its own, without our keys', async () => {
-  const program = async (code: string) => {
-    const path = join(folder, `${createHash('md5').update(code).digest('hex')}.mjs`);
-    await writeFile(path, code);
-    return new LocalSubjectFinder(path, path);
-  };
-  const never = new AbortController().signal;
-  const picture = Buffer.alloc(500_000, 7);
+/** A stand-in for the model's process. */
+async function program(code: string, longestMs?: number) {
+  const path = join(folder, `${createHash('md5').update(code).digest('hex')}.mjs`);
+  await writeFile(path, code);
+  return new LocalSubjectFinder(path, path, longestMs);
+}
+const never = new AbortController().signal;
+const HANGS = 'setInterval(() => {}, 1000);';
 
+test('the model runs in a process of its own, without our keys', async () => {
+  const picture = Buffer.alloc(500_000, 7);
   assert.deepEqual(await (await program('process.stdin.pipe(process.stdout)')).findMask(picture, never), picture);
   process.env.FAL_KEY ??= 'none';
+  const listeners = process.listenerCount('exit');
   const keys = await (await program('process.stdout.write(String(process.env.FAL_KEY))')).findMask(picture, never);
   assert.equal(String(keys), 'undefined');
-  await assert.rejects((await program('throw new Error("no memory")')).findMask(picture, never), /no memory/);
+  assert.equal(process.listenerCount('exit'), listeners);
+});
 
-  const endless = await program('setInterval(() => {}, 1000)');
-  await assert.rejects(endless.findMask(picture, AbortSignal.timeout(300)), { name: 'AbortError' });
-  await assert.rejects(new LocalSubjectFinder(folder, join(folder, 'missing')).findMask(picture, never), { code: 'background_removal_off' });
+test('a process that fails, hangs or is killed gets a clear answer, and the log says why', async () => {
+  const picture = Buffer.alloc(500_000, 7);
+  const failure = (finder: LocalSubjectFinder) => finder.findMask(picture, never).then(() => assert.fail(), (error) => error);
+  const failed = await failure(await program('throw new Error("no memory")'));
+  assert.deepEqual([failed.status, failed.code], [503, 'background_removal_failed']);
+  assert.match(failed.cause.message, /ended with 1: .*no memory/s);
+  const killed = await failure(await program('process.kill(process.pid, "SIGKILL")'));
+  assert.deepEqual([killed.status, /ended with SIGKILL/.test(killed.cause.message)], [503, true]);
+  const slow = await failure(await program(HANGS, 300));
+  assert.deepEqual([slow.status, /no answer after 300 ms/.test(slow.cause.message)], [503, true]);
+  assert.equal((await failure(await program(`process.exit(${BROKEN_PICTURE})`))).status, 400);
+  assert.equal((await failure(new LocalSubjectFinder(folder, join(folder, 'missing')))).code, 'background_removal_off');
+  await assert.rejects((await program(HANGS)).findMask(picture, AbortSignal.timeout(300)), { name: 'TimeoutError' });
+});
+
+test('the model does not outlive the server', async () => {
+  const pidFile = join(folder, 'pid');
+  const hanging = join(folder, 'hanging.mjs');
+  await writeFile(hanging, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); ${HANGS}`);
+  const server = join(folder, 'server.mjs');
+  const finderPath = new URL('../src/cutout/subjectFinder.ts', import.meta.url).href;
+  await writeFile(server, `
+    import { existsSync } from 'node:fs';
+    import { BROKEN_PICTURE, LocalSubjectFinder } from ${JSON.stringify(finderPath)};
+    new LocalSubjectFinder(${JSON.stringify(hanging)}, ${JSON.stringify(hanging)}).findMask(Buffer.from('x'), new AbortController().signal).catch(() => {});
+    setInterval(() => existsSync(${JSON.stringify(pidFile)}) && setTimeout(() => process.exit(0), 100), 20);
+  `);
+  await once(spawn(process.execPath, [server]), 'close');
+  const pid = Number(await readFile(pidFile, 'utf8'));
+  const isRunning = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  await until(() => !isRunning());
 });
 
 test('the model gets normalized colors, with white behind transparent parts', async () => {
