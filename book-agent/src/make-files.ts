@@ -98,7 +98,7 @@ function reuseSudoku(difficulty: Difficulty, seed: number): Sudoku {
 
 /** A list may be shorter than the settings say, but a longer one could break the page layout. */
 function createWordSearches(
-  { puzzles, wordsPerPuzzle, gridSize, difficulty, seed }: WordSearchSettings, lists: readonly PuzzleWords[],
+  { puzzles, wordsPerPuzzle, gridSize, difficulty, seed, shape }: WordSearchSettings, lists: readonly PuzzleWords[],
   onProgress: OnProgress,
 ): { title: string; puzzle: ReturnType<typeof createWordSearch> }[] {
   checkListCount(lists, puzzles);
@@ -106,7 +106,7 @@ function createWordSearches(
     forPuzzle(index, () => {
       if (words.length === 0) throw new Error('This puzzle has no words.');
       if (words.length > wordsPerPuzzle) throw new Error(`This puzzle has ${words.length} words. The limit is ${wordsPerPuzzle}.`);
-      const puzzle = createWordSearch({ words, size: gridSize, difficulty, seed: seed + index });
+      const puzzle = createWordSearch({ words, size: gridSize, difficulty, seed: seed + index, shape });
       onProgress(index + 1, puzzles);
       return { title, puzzle };
     }),

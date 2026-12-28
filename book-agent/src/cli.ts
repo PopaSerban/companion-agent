@@ -39,8 +39,9 @@ Options for "new":
   --author      another author name for this book
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
-  --words       words per puzzle, 6 to 24          (18, crosswords 16)
-  --grid        most letters per side, 10 to 20    (15)
+  --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes 12)
+  --grid        most letters per side, 10 to 20    (15, shapes 20)
+  --shape       circle, heart, star, tree or diamond, for word searches (square)
   --per-page    sudokus or mazes on a page: 1, 2 or 4 (1)
   --large-print refuse settings whose puzzle text is under 16 pt (word search, sudoku)
   --difficulty  easy, medium or hard               (medium)
@@ -74,7 +75,8 @@ async function main(): Promise<void> {
       audience: { type: 'string', default: 'adults' },
       puzzles: { type: 'string', default: '60' },
       words: { type: 'string' },
-      grid: { type: 'string', default: '15' },
+      grid: { type: 'string' },
+      shape: { type: 'string' },
       difficulty: { type: 'string', default: 'medium' },
       drawings: { type: 'string', default: '30' },
       detail: { type: 'string', default: 'medium' },
@@ -107,14 +109,17 @@ async function main(): Promise<void> {
     if (values['large-print'] && !['word-search', 'sudoku'].includes(values.kind)) {
       throw new Error('--large-print is for word search and sudoku books.');
     }
+    if (values.shape && values.kind !== 'word-search') throw new Error('--shape is for word search books.');
+    const defaultWords = values.shape ? 12 : values.kind === 'crossword' ? 16 : 18;
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
         ? { drawings: Number(values.drawings), detail: values.detail }
         : { puzzles: Number(values.puzzles), difficulty: values.difficulty }),
       ...(['word-search', 'crossword'].includes(values.kind) && {
-        wordsPerPuzzle: Number(values.words ?? (values.kind === 'crossword' ? 16 : 18)), gridSize: Number(values.grid),
+        wordsPerPuzzle: Number(values.words ?? defaultWords), gridSize: Number(values.grid ?? (values.shape ? 20 : 15)),
       }),
+      ...(values.shape && { shape: values.shape }),
       ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),
       ...(values['large-print'] && { largePrint: true }),
       slug,

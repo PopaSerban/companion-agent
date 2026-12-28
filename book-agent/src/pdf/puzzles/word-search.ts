@@ -1,7 +1,8 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import type { WordSearchSettings } from '../../book.ts';
 import { DIFFICULTY_TEXT } from '../../puzzles/difficulty.ts';
-import type { WordSearch } from '../../puzzles/word-search.ts';
+import { shapeOutline, type Shape } from '../../puzzles/shapes.ts';
+import { OUTSIDE, type WordSearch } from '../../puzzles/word-search.ts';
 import { BLACK, drawCapsule, drawCentered, GRAY, type Box, type Fonts } from '../canvas.ts';
 import { LARGE_PRINT_SIZE } from '../layout.ts';
 import { GAP_BELOW_GRID, gridSide, hasLargeLetters, LETTER_SIZE_IN_CELL, WORD_COLUMNS, WORD_LINE_HEIGHT } from '../sizes.ts';
@@ -29,7 +30,7 @@ export function wordSearchPages(settings: WordSearchSettings, puzzles: readonly 
       const side = gridSide(area, words.length, wordSize);
       const grid = { x: area.x + (area.width - side) / 2, y: area.y + area.height - side, width: side, height: side };
       drawGrid(page, puzzle, grid, fonts);
-      page.drawRectangle({ ...grid, borderColor: BLACK, borderWidth: 1.5 });
+      drawBorder(page, grid, 1.5, settings.shape);
 
       words.forEach((word, position) => {
         const x = area.x + columnWidth * ((position % WORD_COLUMNS) + 0.5);
@@ -42,9 +43,20 @@ export function wordSearchPages(settings: WordSearchSettings, puzzles: readonly 
       const { puzzle } = puzzles[index]!;
       drawGrid(page, puzzle, square, fonts, answerCells(puzzle));
       drawAnswerOutlines(page, puzzle, square);
-      page.drawRectangle({ ...square, borderColor: BLACK, borderWidth: 1 });
+      drawBorder(page, square, 1, settings.shape);
     },
   };
+}
+
+function drawBorder(page: PDFPage, box: Box, thickness: number, shape?: Shape): void {
+  if (!shape) {
+    page.drawRectangle({ ...box, borderColor: BLACK, borderWidth: thickness });
+    return;
+  }
+  const points = shapeOutline(shape).map(({ x, y }) => `${x * box.width} ${y * box.height}`);
+  page.drawSvgPath(`M ${points.join(' L ')} Z`, {
+    x: box.x, y: box.y + box.height, borderColor: BLACK, borderWidth: thickness,
+  });
 }
 
 /** Letters outside `highlighted` are printed in gray, so the answers stand out. */
@@ -55,6 +67,7 @@ function drawGrid(
   const size = cell * LETTER_SIZE_IN_CELL;
   rows.forEach((letters, row) => {
     [...letters].forEach((letter, column) => {
+      if (letter === OUTSIDE) return;
       const { x, y } = cellCenter(box, cell, row, column);
       const color = !highlighted || highlighted.has(`${row},${column}`) ? BLACK : GRAY;
       drawCentered(page, letter, x, y - size * 0.35, { font: bold, size, color });

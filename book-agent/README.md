@@ -22,6 +22,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Shorter books.** `--per-page 2` or `--per-page 4` puts more sudokus or mazes on a page. Eighty sudokus take 102 pages one by one, and 42 pages four by four. Each page adds to the printing cost.
 
+**Shapes.** `--shape heart` puts the letters of a word search in a heart. Circle, star, tree and diamond work too. A shape has less room than a square, so it starts with 20 letters per side and 12 words. The agent says so when the words would not fit.
+
 **Large print.** `--large-print` refuses a word search or sudoku whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
 
 Each book is a folder in `books/`:
@@ -105,7 +107,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 
 ## Where the puzzles come from
 
-- **Word searches** come from our own engine, which proves that every word is in the grid exactly once.
+- **Word searches** come from our own engine, which proves that every word is in the grid exactly once. For a shape, one outline decides where letters may go and is also the printed border, so no letter can cross it. The idea of a mask comes from [word-search-generator](https://github.com/joshbduncan/word-search-generator).
 - **Crosswords** come from our own engine. It makes 30 layouts, or up to 600 when the words are hard to join, and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
 - **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
 - **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.

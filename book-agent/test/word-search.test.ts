@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Difficulty } from '../src/puzzles/difficulty.ts';
+import { SHAPES, shapeCells, wordsThatFit } from '../src/puzzles/shapes.ts';
 import { createWordSearch, findOccurrences } from '../src/puzzles/word-search.ts';
 import { BLOCKED_IN_GRID } from '../src/words/blocked.ts';
+import { selectWords, wordRules } from '../src/words/check.ts';
 import { readsEitherWay, toLetters } from '../src/words/letters.ts';
 
 const words = [
@@ -44,4 +46,18 @@ test('fails clearly when the words cannot fit', () => {
     () => createWordSearch({ words, size: 8, difficulty: 'easy', seed: 1 }),
     /Use a larger grid or fewer words/,
   );
+});
+
+test('in a shape, every letter is inside and every word is there once', () => {
+  for (const shape of SHAPES) {
+    const inside = shapeCells(shape, 18);
+    const rules = wordRules({ gridSize: 18, shape });
+    const fitting = selectWords(words, rules, { inPuzzle: [], inBook: new Set() }).accepted.slice(0, wordsThatFit(shape, 18));
+    for (let seed = 1; seed <= 5; seed++) {
+      const { rows, placements } = createWordSearch({ words: fitting, size: 18, difficulty: 'medium', seed, shape });
+      assert.deepEqual(rows.map((row) => [...row].map((letter) => letter !== ' ')), inside);
+      assert.equal(placements.length, fitting.length);
+      for (const word of fitting) assert.equal(findOccurrences(rows, toLetters(word)).length, 1, `${word} in a ${shape}`);
+    }
+  }
 });
