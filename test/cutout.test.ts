@@ -125,7 +125,7 @@ async function program(code: string, longestMs?: number) {
   await writeFile(path, code);
   return new LocalSubjectFinder(path, path, longestMs);
 }
-const HANGS = 'setInterval(() => {}, 1000);';
+const HANGS = 'console.error("busy"); setInterval(() => {}, 1000);';
 
 test('the model runs in a process of its own, without our keys', async () => {
   const picture = Buffer.alloc(500_000, 7);
@@ -145,8 +145,8 @@ test('a process that fails, hangs or is killed gets a clear answer, and the log 
   assert.match(failed.cause.message, /ended with 1: .*no memory/s);
   const killed = await failure(await program('process.kill(process.pid, "SIGKILL")'));
   assert.deepEqual([killed.status, /ended with SIGKILL/.test(killed.cause.message)], [503, true]);
-  const slow = await failure(await program(HANGS, 300));
-  assert.deepEqual([slow.status, /no answer after 300 ms/.test(slow.cause.message)], [503, true]);
+  const slow = await failure(await program(HANGS, 1000));
+  assert.deepEqual([slow.status, /no answer after 1000 ms\nbusy/.test(slow.cause.message)], [503, true]);
   assert.equal((await failure(await program(`process.exit(${BROKEN_PICTURE})`))).status, 400);
   assert.equal((await failure(new LocalSubjectFinder(folder, join(folder, 'missing')))).code, 'background_removal_off');
   await assert.rejects((await program(HANGS)).findMask(picture, AbortSignal.timeout(300)), { name: 'TimeoutError' });
