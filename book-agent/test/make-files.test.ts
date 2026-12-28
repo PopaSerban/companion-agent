@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeInterior, PuzzleError, titleTextSchema, type PrintSettings } from '../src/index.ts';
+import { readPdf } from '../src/preflight/read-pdf.ts';
+import { makeInterior, makePreview, PuzzleError, titleTextSchema, type PrintSettings } from '../src/index.ts';
 
 const settings: PrintSettings = {
   kind: 'word-search', author: 'Sample Author', puzzles: 24, wordsPerPuzzle: 6, gridSize: 12, difficulty: 'easy', trim: '6x9', paper: 'white', seed: 1,
@@ -27,4 +28,13 @@ test('needs no subtitle, and reports each finished puzzle', async () => {
   const { checks } = await makeInterior({ ...common, kind: 'maze' }, titleTextSchema.parse({ title: 'My Mazes' }), [], { onProgress });
   assert.ok(checks.every(({ passed }) => passed));
   assert.deepEqual([progress.length, progress[0], progress.at(-1)], [24, [1, 24], [24, 24]]);
+});
+
+test('the preview is the first puzzle of the same book', async () => {
+  const { wordsPerPuzzle, gridSize, ...common } = settings;
+  const sudokus = { ...common, kind: 'sudoku', puzzles: 160 } as const;
+  const preview = await readPdf(await makePreview(sudokus, text));
+  const book = await readPdf((await makeInterior(sudokus, text)).pdf);
+  assert.equal(preview.pages.length, 4);
+  assert.deepEqual(preview.pages[2], book.pages[2]);
 });
