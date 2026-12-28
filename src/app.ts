@@ -5,7 +5,11 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import Stripe from 'stripe';
+import { Profiles } from './account/profiles.ts';
+import { accountRoutes } from './account/routes.ts';
 import { requireUser } from './auth/requireUser.ts';
+import { authRoutes } from './auth/routes.ts';
+import { SupabaseAuth } from './auth/supabaseAuth.ts';
 import { Billing } from './billing/billing.ts';
 import { billingIsOff, billingRoutes, stripeWebhook } from './billing/routes.ts';
 import type { Config } from './config.ts';
@@ -20,7 +24,7 @@ import { OpenAiSceneWriter, type SceneWriter } from './images/sceneWriter.ts';
 import { SupabaseJobStore } from './jobs/jobStore.ts';
 import { Queue } from './jobs/queue.ts';
 import { Worker } from './jobs/worker.ts';
-import { legacyPublicRoutes, legacyUserRoutes, rememberBatch, topUp } from './legacy.ts';
+import { legacyUserRoutes, rememberBatch, topUp } from './legacy.ts';
 
 const limitPerAddress = (minutes: number, limit: number) =>
   rateLimit({
@@ -53,6 +57,8 @@ export function createWorker(config: Config, logger: Logger, { files, writer, im
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */
 export function createApp(config: Config, logger: Logger, { files, stripe }: Services): Express {
   const supabase = connectSupabase(config);
+  const profiles = new Profiles(supabase);
+  const auth = new SupabaseAuth({ ...config.supabase, resetPage: config.resetPage });
 
   const app = express();
   app.set('trust proxy', config.trustedProxies);
@@ -69,9 +75,11 @@ export function createApp(config: Config, logger: Logger, { files, stripe }: Ser
   app.use(express.json());
 
   app.use(['/api/auth/login', '/api/auth/signup'], limitPerAddress(15, 20));
-  app.use(legacyPublicRoutes());
+  app.use('/api/auth/recover', limitPerAddress(15, 5));
+  app.use(authRoutes(auth, supabase, profiles));
 
   app.use(requireUser(supabase));
+  app.use(accountRoutes(profiles, auth));
   app.use(galleryRoutes(files, supabase));
   app.use(imageRoutes(new Queue(supabase, topUp)));
   app.use(billing ? billingRoutes(billing) : billingIsOff());

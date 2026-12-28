@@ -19,6 +19,7 @@ export function userOf(req: Request): SignedInUser {
 }
 
 const BEARER = /^Bearer (\S+)$/;
+export const tokenOf = (req: Request): string | undefined => BEARER.exec(req.headers.authorization ?? '')?.[1];
 const READS = new Set(['GET', 'HEAD']);
 
 /** An outage must not look like an expired login, or the web app would sign everybody out. */
@@ -38,7 +39,7 @@ function refusal(error: unknown): HttpError {
  */
 export function requireUser(supabase: SupabaseClient): RequestHandler {
   return async (req, _res, next) => {
-    const token = BEARER.exec(req.headers.authorization ?? '')?.[1];
+    const token = tokenOf(req);
     if (!token) throw unauthorized();
 
     const { data, error } = await supabase.auth.getClaims(token).catch((cause: unknown) => ({ data: null, error: cause }));

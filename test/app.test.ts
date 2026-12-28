@@ -125,7 +125,26 @@ test('users can change their name but not their credits or role', async () => {
 test('signup always creates a basic user', async () => {
   const user = { email: 'ana@example.com', password: 'secret', name: 'Ana', surname: 'Pop', dateOfBirth: '1990-01-01', role: 'admin' };
   assert.equal((await send('POST', '/api/auth/signup', user)).status, 201);
-  assert.equal(supabase.requests.find(({ path }) => path === '/rest/v1/users')?.body[0].role, 'basic');
+  assert.equal(supabase.requests.find(({ path }) => path === '/rest/v1/users')?.body.role, 'basic');
+});
+
+test('the profile query leaves out the fields for the server alone', async () => {
+  await send('GET', '/api/user/me', undefined, supabase.tokens.ana);
+  assert.doesNotMatch(lastRequest()?.query ?? '', /password_hash|stripe_customer_id|\*/);
+});
+
+test('the dashboard starts a new week without losing the total', async () => {
+  const usual = supabase.row;
+  try {
+    const generation_stats = { current_week_count: 6, previous_week_count: 4, total_generations: 50, last_updated_at: '2020-01-01T00:00:00Z' };
+    supabase.row = { name: 'Ana', surname: 'Pop', role: 'basic', credits: { total: 2 }, generation_stats };
+    const response = await send('GET', '/api/dashboard', undefined, supabase.tokens.ana);
+    assert.deepEqual(await response.json(), { name: 'Ana', surname: 'Pop', ai_generations: 50, generations_weekly_change: 0, credits_remaining: 2, account_tier: 'basic' });
+    assert.equal(lastRequest()?.method, 'PATCH');
+    assert.equal(lastRequest()?.body.generation_stats.total_generations, 50);
+  } finally {
+    supabase.row = usual;
+  }
 });
 
 test('logout ends only the session of the token', async () => {
