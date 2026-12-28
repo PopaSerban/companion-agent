@@ -10,10 +10,7 @@ export function legacyUserRoutes(): Router {
   return Router()
     .use(
       '/api',
-      load('../routes/kdp/generateKdpCoverRoute'),
-      load('../routes/kdp/generateFalBookCoverRoute'),
       load('../routes/generateWordSearchPuzzlesRoute'),
-      load('../routes/generateAPlusContentRoute'),
     )
     .use(
       '/agent',

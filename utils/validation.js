@@ -3,13 +3,6 @@
 
 const { z } = require('zod');
 
-// Schema for A+ content generation
-const aPlusContentSchema = z.object({
-  productDescription: z.string().min(1, 'Product description is required'),
-  niche: z.string().min(1, 'Target niche is required'),
-  folderName: z.string().optional()
-});
-
 // Schema for word search puzzle generation
 const wordSearchSchema = z.object({
   description: z.string().min(1, 'Description is required'),
@@ -27,7 +20,6 @@ const getNicheDataSchema = z.object({
 });
 
 module.exports = {
-  aPlusContentSchema,
   wordSearchSchema,
   getNicheDataSchema
 };
