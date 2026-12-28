@@ -5,7 +5,8 @@
   "scripts": {
     "book": "node src/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test",
+    "install-skill": "./scripts/install-skill.sh"
   },
   "type": "module",
   "dependencies": {
