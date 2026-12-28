@@ -54,7 +54,19 @@ test('only a valid token of a signed-in user gets in', async () => {
   assert.equal((await send('GET', '/api/user/me', undefined, supabase.tokens.ana)).status, 200);
 });
 
-test('checking a token does not call Supabase each time', async () => {
+test('a session that has ended cannot change anything', async () => {
+  const rename = () => send('PATCH', '/api/user/me', { name: 'Ana' }, supabase.tokens.ana);
+  supabase.loggedOut.add(supabase.tokens.ana);
+  assert.equal((await rename()).status, 401);
+  supabase.loggedOut.clear();
+
+  supabase.authIsDown = true;
+  assert.equal((await rename()).status, 503, 'an outage is not a logout');
+  supabase.authIsDown = false;
+  assert.equal((await rename()).status, 200);
+});
+
+test('reading does not call Supabase to check the token', async () => {
   await send('GET', '/api/user/me', undefined, supabase.tokens.ana);
   supabase.requests = [];
   await send('GET', '/api/user/me', undefined, supabase.tokens.ana);

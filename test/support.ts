@@ -21,6 +21,9 @@ export type RecordedRequest = { method: string; path: string; query: string; tok
 /** A stand-in for Supabase that records each request. It knows the two users Ana and Ben. */
 export class FakeSupabase {
   requests: RecordedRequest[] = [];
+  /** Tokens whose session has ended although they have not expired. */
+  loggedOut = new Set<string>();
+  authIsDown = false;
   readonly tokens = { ana: tokenFor('ana'), ben: tokenFor('ben') };
 
   readonly listener: RequestListener = async (req, res) => {
@@ -45,6 +48,8 @@ export class FakeSupabase {
     }
     if (path === '/auth/v1/signup') return [200, { id: 'ana', email: 'ana@example.com' }];
     if (path === '/auth/v1/user') {
+      if (this.authIsDown) return [503, {}];
+      if (this.loggedOut.has(token)) return [403, { error_code: 'session_not_found', msg: 'Session not found' }];
       const name = Object.entries(this.tokens).find(([, known]) => known === token)?.[0];
       return name ? [200, { id: name }] : [403, { msg: 'bad token' }];
     }

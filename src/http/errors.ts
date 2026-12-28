@@ -23,6 +23,8 @@ function toAnswer(error: unknown): Answer {
     const problems = error.issues.map(({ path, message }) => (path.length ? `${path.join('.')}: ${message}` : message));
     return { status: 400, code: 'validation_error', error: problems.join('; ') };
   }
+  if (error instanceof HttpError) return { status: error.status, code: error.code, error: error.message };
+
   // Express and its body parser also put a 4xx status on errors that the caller caused.
   const { status, code, message } = error as { status?: unknown; code?: unknown; message?: unknown };
   if (typeof status === 'number' && status >= 400 && status < 500) {
