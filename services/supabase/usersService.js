@@ -1,50 +1,4 @@
-// services/supabase/usersService.js
 const supabase = require('./supabaseAdmin');
-const { USER_ROLES } = require('../../models/User');
-
-async function findUserById(userId) {
-  if (!userId) return null;
-  const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .eq('id', userId)
-    .maybeSingle();
-  if (error) {
-    console.error('[usersService.findUserById] Error:', error.message);
-    return null;
-  }
-  return data;
-}
-
-async function findUserByEmail(email) {
-  if (!email) return null;
-  const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .eq('email', email)
-    .maybeSingle();
-  if (error) {
-    console.error('[usersService.findUserByEmail] Error:', error.message);
-    return null;
-  }
-  return data;
-}
-
-async function updateUserById(userId, update) {
-  if (!userId || !update) return null;
-  const { data, error } = await supabase
-    .from('users')
-    .update(update)
-    .eq('id', userId)
-    .select()
-    .maybeSingle();
-
-  if (error) {
-    console.error('[usersService.updateUserById] Error:', error.message);
-    return null;
-  }
-  return data;
-}
 
 async function incrementUserGenerations(userId, count = 1) {
   if (!userId) return null;
@@ -97,10 +51,4 @@ async function incrementUserGenerations(userId, count = 1) {
   return rpcData;
 }
 
-module.exports = { 
-  USER_ROLES, 
-  findUserById, 
-  findUserByEmail, 
-  updateUserById, 
-  incrementUserGenerations
-};
+module.exports = { incrementUserGenerations };
