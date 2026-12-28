@@ -23,9 +23,15 @@ export function cutoutRoutes(finder: SubjectFinder): Router {
     if (oneAtATime.pendingCount >= MOST_WAITING) {
       throw new HttpError(503, 'busy', 'Many people are removing backgrounds right now. Please try again in a minute.');
     }
-    // Whoever has left the line does not hold up the others.
-    const mask = await oneAtATime(() => (res.destroyed ? null : finder.findMask(picture.buffer)));
-    if (mask) res.type('png').send(mask);
+    // Whoever leaves does not hold up the others.
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    try {
+      const mask = await oneAtATime(() => (left.signal.aborted ? null : finder.findMask(picture.buffer, left.signal)));
+      if (mask) res.type('png').send(mask);
+    } catch (error) {
+      if (!left.signal.aborted) throw error;
+    }
   });
 
   return router;

@@ -9,7 +9,8 @@ import express from 'express';
 import sharp from 'sharp';
 import { downloadModel } from '../src/cutout/download.ts';
 import { cutoutRoutes } from '../src/cutout/routes.ts';
-import { toInput, toMask } from '../src/cutout/subjectFinder.ts';
+import { toInput, toMask } from '../src/cutout/pixels.ts';
+import { LocalSubjectFinder } from '../src/cutout/subjectFinder.ts';
 import { errorHandler } from '../src/http/errors.ts';
 import { createLogger, logRequests } from '../src/http/logging.ts';
 import { listen } from './support.ts';
@@ -73,6 +74,26 @@ test('one picture at a time, and a short line', async () => {
   waiting.splice(0).forEach((go) => go());
   assert.deepEqual((await Promise.all(answers)).sort(), [200, 200, 200, 200, 200, 200, 503]);
   assert.equal(mostRunning, 1);
+});
+
+test('the model runs in a process of its own, without our keys', async () => {
+  const program = async (code: string) => {
+    const path = join(folder, `${createHash('md5').update(code).digest('hex')}.mjs`);
+    await writeFile(path, code);
+    return new LocalSubjectFinder(path, path);
+  };
+  const never = new AbortController().signal;
+  const picture = Buffer.alloc(500_000, 7);
+
+  assert.deepEqual(await (await program('process.stdin.pipe(process.stdout)')).findMask(picture, never), picture);
+  process.env.FAL_KEY ??= 'none';
+  const keys = await (await program('process.stdout.write(String(process.env.FAL_KEY))')).findMask(picture, never);
+  assert.equal(String(keys), 'undefined');
+  await assert.rejects((await program('throw new Error("no memory")')).findMask(picture, never), /no memory/);
+
+  const endless = await program('setInterval(() => {}, 1000)');
+  await assert.rejects(endless.findMask(picture, AbortSignal.timeout(300)), { name: 'AbortError' });
+  await assert.rejects(new LocalSubjectFinder(folder, join(folder, 'missing')).findMask(picture, never), { code: 'background_removal_off' });
 });
 
 test('the model gets normalized colors, with white behind transparent parts', async () => {

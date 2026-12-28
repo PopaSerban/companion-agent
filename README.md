@@ -11,7 +11,7 @@ cp .env.example .env   # then fill in the settings; each one is explained there
 npm run dev
 ```
 
-To remove backgrounds, the server also needs a model: `npm run model` downloads it once (115 MB) and checks it. Without it everything else works. On Linux, `ONNXRUNTIME_NODE_INSTALL=skip npm install` leaves out files that only help with an NVIDIA graphics card.
+To remove backgrounds, the server also needs a model: `npm run model` downloads it once (115 MB) and checks it. Without it everything else works. One picture takes about 8 seconds and up to 9 GB of memory for that time. On Linux, `ONNXRUNTIME_NODE_INSTALL=skip npm install` leaves out files that only help with an NVIDIA graphics card.
 
 The server listens on `http://localhost:3000`. `GET /health` says whether it runs.
 
