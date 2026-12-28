@@ -14,6 +14,9 @@ import { createWordSearch } from './puzzles/word-search.ts';
 
 export type PrintFile = { pdf: Uint8Array; checks: Check[] };
 
+/** Called after each puzzle is made. Drawing the pages comes after the last one. */
+export type OnProgress = (done: number, total: number) => void;
+
 /** More than the most puzzles in a book, so books with different seeds share no puzzle. */
 const SEEDS_PER_BOOK = 1000;
 
@@ -23,8 +26,9 @@ const SEEDS_PER_BOOK = 1000;
  */
 export async function makeInterior(
   settings: PrintSettings, text: TitleText, words: readonly PuzzleWords[] = [],
+  { onProgress = () => {} }: { onProgress?: OnProgress } = {},
 ): Promise<PrintFile & { pageCount: number }> {
-  const pdf = await drawInterior(settings, text, createPages(settings, words));
+  const pdf = await drawInterior(settings, text, createPages(settings, words, onProgress));
   const file = await readPdf(pdf);
   return { pdf, pageCount: file.pages.length, checks: checkInterior(file, settings, text) };
 }
@@ -35,12 +39,16 @@ export async function makeCover(settings: PrintSettings, text: CoverText, pageCo
   return { pdf, checks: checkCover(await readPdf(pdf), settings, text, pageCount) };
 }
 
-function createPages(settings: PrintSettings, words: readonly PuzzleWords[]): PuzzlePages {
-  if (settings.kind === 'word-search') return wordSearchPages(settings, createWordSearches(settings, words));
+function createPages(settings: PrintSettings, words: readonly PuzzleWords[], onProgress: OnProgress): PuzzlePages {
+  if (settings.kind === 'word-search') return wordSearchPages(settings, createWordSearches(settings, words, onProgress));
 
   const { puzzles, difficulty, seed } = settings;
   const createAll = <T>(create: (seed: number) => T): T[] =>
-    Array.from({ length: puzzles }, (_, index) => create(seed * SEEDS_PER_BOOK + index));
+    Array.from({ length: puzzles }, (_, index) => {
+      const puzzle = create(seed * SEEDS_PER_BOOK + index);
+      onProgress(index + 1, puzzles);
+      return puzzle;
+    });
   return settings.kind === 'sudoku'
     ? sudokuPages(settings, createAll((puzzleSeed) => createSudoku({ difficulty, seed: puzzleSeed })))
     : mazePages(settings, createAll((puzzleSeed) => createMaze({ size: MAZE_SIZES[difficulty], seed: puzzleSeed })));
@@ -49,6 +57,7 @@ function createPages(settings: PrintSettings, words: readonly PuzzleWords[]): Pu
 /** A list may be shorter than the settings say, but a longer one could break the page layout. */
 function createWordSearches(
   { puzzles, wordsPerPuzzle, gridSize, difficulty, seed }: WordSearchSettings, lists: readonly PuzzleWords[],
+  onProgress: OnProgress,
 ): { title: string; puzzle: ReturnType<typeof createWordSearch> }[] {
   if (lists.length !== puzzles) {
     throw new Error(`The settings ask for ${puzzles} puzzles, but there are ${lists.length} word lists.`);
@@ -57,7 +66,9 @@ function createWordSearches(
     forPuzzle(index, () => {
       if (words.length === 0) throw new Error('This puzzle has no words.');
       if (words.length > wordsPerPuzzle) throw new Error(`This puzzle has ${words.length} words. The limit is ${wordsPerPuzzle}.`);
-      return { title, puzzle: createWordSearch({ words, size: gridSize, difficulty, seed: seed + index }) };
+      const puzzle = createWordSearch({ words, size: gridSize, difficulty, seed: seed + index });
+      onProgress(index + 1, puzzles);
+      return { title, puzzle };
     }),
   );
 }

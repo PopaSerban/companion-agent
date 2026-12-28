@@ -6,7 +6,7 @@ export {
   type WordSearchSettings,
 } from './book.ts';
 export * from './kdp/rules.ts';
-export { makeCover, makeInterior, type PrintFile } from './make-files.ts';
+export { makeCover, makeInterior, type OnProgress, type PrintFile } from './make-files.ts';
 export { isLargePrint } from './pdf/interior.ts';
 export { interiorPageCount } from './pdf/layout.ts';
 export type { Check } from './preflight/check.ts';
