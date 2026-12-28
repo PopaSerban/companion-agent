@@ -1,0 +1,27 @@
+{
+  "name": "book-agent",
+  "version": "0.1.0",
+  "description": "Builds print-ready KDP books from the command line.",
+  "scripts": {
+    "book": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "type": "module",
+  "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@expo-google-fonts/atkinson-hyperlegible": "^0.4.1",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "naughty-words": "^1.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  }
+}
