@@ -59,8 +59,10 @@ function drawTitlePage(layout: Layout, { author }: PrintSettings, { title, subti
   const titleBox = { ...area, y: area.y + area.height * 0.5, height: area.height * 0.3 };
   const titleSize = fitTextSize(title, bold, titleBox, 44, 20);
   const titleBottom = drawParagraph(page, title, titleBox, { font: bold, size: titleSize });
-  const subtitleBox = { ...area, y: titleBottom - 130, height: 110 };
-  drawParagraph(page, subtitle, subtitleBox, { font: regular, size: 18 });
+  if (subtitle) {
+    const subtitleBox = { ...area, y: titleBottom - 130, height: 110 };
+    drawParagraph(page, subtitle, subtitleBox, { font: regular, size: 18 });
+  }
   drawCentered(page, author, area.x + area.width / 2, area.y + 40, { font: regular, size: 16 });
 }
 
