@@ -1,20 +1,16 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import type { WordSearchSettings } from '../../book.ts';
-import type { Size } from '../../kdp/rules.ts';
 import { DIFFICULTY_TEXT } from '../../puzzles/difficulty.ts';
 import type { WordSearch } from '../../puzzles/word-search.ts';
 import { BLACK, drawCapsule, drawCentered, GRAY, type Box, type Fonts } from '../canvas.ts';
-import { LARGE_PRINT_SIZE, puzzleArea } from '../layout.ts';
+import { LARGE_PRINT_SIZE } from '../layout.ts';
+import { GAP_BELOW_GRID, gridSide, hasLargeLetters, LETTER_SIZE_IN_CELL, WORD_COLUMNS, WORD_LINE_HEIGHT } from '../sizes.ts';
 import type { PuzzlePages } from './pages.ts';
 
 export type TitledPuzzle = { title: string; puzzle: WordSearch };
 
-const LETTER_SIZE_IN_CELL = 0.68;
-const WORD_COLUMNS = 3;
 const MAX_WORD_SIZE = 16;
 const MIN_WORD_SIZE = 9;
-const WORD_LINE_HEIGHT = 1.5;
-const GAP_BELOW_GRID = 20;
 
 export function wordSearchPages(settings: WordSearchSettings, puzzles: readonly TitledPuzzle[]): PuzzlePages {
   const minWordSize = hasLargeLetters(settings) ? LARGE_PRINT_SIZE : MIN_WORD_SIZE;
@@ -49,17 +45,6 @@ export function wordSearchPages(settings: WordSearchSettings, puzzles: readonly 
       page.drawRectangle({ ...square, borderColor: BLACK, borderWidth: 1 });
     },
   };
-}
-
-/** Whether both the grid letters and the word lists are at least 16 pt. */
-export function hasLargeLetters(settings: WordSearchSettings): boolean {
-  const side = gridSide(puzzleArea(settings), settings.wordsPerPuzzle, LARGE_PRINT_SIZE);
-  return (side / settings.gridSize) * LETTER_SIZE_IN_CELL >= LARGE_PRINT_SIZE;
-}
-
-function gridSide({ width, height }: Size, words: number, wordSize: number): number {
-  const wordListHeight = Math.ceil(words / WORD_COLUMNS) * wordSize * WORD_LINE_HEIGHT;
-  return Math.min(width, height - wordListHeight - GAP_BELOW_GRID);
 }
 
 /** Letters outside `highlighted` are printed in gray, so the answers stand out. */

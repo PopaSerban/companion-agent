@@ -3,13 +3,11 @@ import type { PrintSettings, TitleText } from '../book.ts';
 import { forPuzzle } from '../puzzles/error.ts';
 import { addPage, createDocument, drawCentered, drawParagraph, fitTextSize, type Box } from './canvas.ts';
 import {
-  bookPageCount, headingHeight, interiorPageCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, SOLUTIONS_PER_PAGE,
+  bookPageCount, headingHeight, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, SOLUTIONS_PER_PAGE,
 } from './layout.ts';
 import { drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
-import { MIN_MAZE_CELL, mazeCellSize } from './puzzles/maze.ts';
-import { digitSize, MIN_DIGIT_SIZE } from './puzzles/sudoku.ts';
-import { hasLargeLetters } from './puzzles/word-search.ts';
+import { findSizeProblem } from './sizes.ts';
 
 /** Title page, how-to page, the puzzles, then the solutions. */
 export async function drawInterior(settings: PrintSettings, text: TitleText, pages: PuzzlePages): Promise<Uint8Array> {
@@ -28,34 +26,6 @@ export async function drawInterior(settings: PrintSettings, text: TitleText, pag
   }
   if (document.getPageCount() < interiorPageCount(headings.length, perPage)) addPage(document, layout.trim);
   return document.save();
-}
-
-/** Whether KDP lets the book be marked as large print. A maze has no text to read. */
-export function isLargePrint(settings: PrintSettings): boolean {
-  switch (settings.kind) {
-    case 'word-search': return hasLargeLetters(settings);
-    case 'sudoku': return digitSize(settings) >= LARGE_PRINT_SIZE;
-    // Clues and cell numbers are smaller than 16 pt.
-    case 'crossword': return false;
-    case 'maze': return false;
-  }
-}
-
-/** Why these settings make puzzles that are too small, before any page is drawn. */
-export function findSizeProblem(settings: PrintSettings): string | undefined {
-  const advice = 'Put fewer puzzles on a page or choose a larger page size.';
-  if (settings.kind === 'sudoku' && digitSize(settings) < MIN_DIGIT_SIZE) {
-    return `The digits would be ${digitSize(settings).toFixed(1)} pt, and less than ${MIN_DIGIT_SIZE} pt is hard to read. ${advice}`;
-  }
-  if (settings.kind === 'maze' && mazeCellSize(settings) < MIN_MAZE_CELL) {
-    return `The paths would be too narrow for a pencil. ${advice} An easier maze also has wider paths.`;
-  }
-  if ('largePrint' in settings && settings.largePrint && !isLargePrint(settings)) {
-    return settings.kind === 'sudoku'
-      ? `Large print needs digits of 16 pt, and these would be ${digitSize(settings).toFixed(1)} pt. ${advice}`
-      : 'Large print needs letters and words of 16 pt. Use a smaller grid, fewer words or a larger page size.';
-  }
-  return undefined;
 }
 
 function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {

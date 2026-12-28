@@ -4,7 +4,7 @@ import { drawMissing, type Spending } from './coloring/draw.ts';
 import { makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
 import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
-import { findSizeProblem, isLargePrint } from './pdf/interior.ts';
+import { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
 import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
