@@ -93,7 +93,12 @@ export function fitTextSize(text: string, font: PDFFont, box: Box, max: number, 
   throw new Error(`"${text}" does not fit, even at ${min} pt.`);
 }
 
+/** Keeps the line breaks that are in the text. */
 function wrapText(text: string, font: PDFFont, size: number, width: number): string[] {
+  return text.split(/\r?\n/).flatMap((line) => wrapLine(line.trim(), font, size, width));
+}
+
+function wrapLine(text: string, font: PDFFont, size: number, width: number): string[] {
   const lines: string[] = [];
   for (const word of text.split(/\s+/)) {
     const current = lines.at(-1);
