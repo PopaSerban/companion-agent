@@ -1,5 +1,5 @@
 import { getDocument, OPS } from '#pdf-reader';
-import { POINTS_PER_INCH } from '../kdp/rules.ts';
+import { POINTS_PER_INCH, type Size } from '../kdp/rules.ts';
 
 /** A picture on a page, in inches from the bottom left corner. */
 export type PlacedImage = { pageNumber: number; left: number; right: number; bottom: number; top: number; dpi: number };
@@ -23,7 +23,23 @@ export async function readImages(bytes: Uint8Array): Promise<PlacedImage[]> {
       if (step === OPS.save) saved.push(matrix);
       else if (step === OPS.restore) matrix = saved.pop() ?? UNCHANGED;
       else if (step === OPS.transform) matrix = multiply(matrix, Array.from(values as number[]) as Matrix);
-      else if (step === OPS.paintImageXObject) images.push(placeImage(pageNumber, matrix, values as [string, number, number]));
+      else if (step === OPS.paintFormXObjectBegin) {
+        saved.push(matrix);
+        if (values[0]) matrix = multiply(matrix, Array.from(values[0] as number[]) as Matrix);
+      } else if (step === OPS.paintFormXObjectEnd) matrix = saved.pop() ?? UNCHANGED;
+      else if (step === OPS.paintImageXObject) {
+        const [, width, height] = values as [string, number, number];
+        images.push(placeImage(pageNumber, matrix, { width, height }));
+      } else if (step === OPS.paintInlineImageXObject) images.push(placeImage(pageNumber, matrix, values[0] as Size));
+      else if (step === OPS.paintImageXObjectRepeat) {
+        // The reader joins copies of one picture into a single step.
+        const [name, scaleX, scaleY, positions] = values as [string, number, number, ArrayLike<number>];
+        const size = (name.startsWith('g_') ? page.commonObjs : page.objs).get(name) as Size;
+        for (let at = 0; at < positions.length; at += 2) {
+          const place: Matrix = [scaleX, 0, 0, scaleY, positions[at]!, positions[at + 1]!];
+          images.push(placeImage(pageNumber, multiply(matrix, place), size));
+        }
+      }
     });
     page.cleanup();
   }
@@ -31,7 +47,7 @@ export async function readImages(bytes: Uint8Array): Promise<PlacedImage[]> {
   return images;
 }
 
-function placeImage(pageNumber: number, [a, b, c, d, x, y]: Matrix, [, dotsWide, dotsHigh]: [string, number, number]): PlacedImage {
+function placeImage(pageNumber: number, [a, b, c, d, x, y]: Matrix, { width, height }: Size): PlacedImage {
   const [xs, ys] = [[x, x + a, x + c, x + a + c], [y, y + b, y + d, y + b + d]];
   return {
     pageNumber,
@@ -39,7 +55,7 @@ function placeImage(pageNumber: number, [a, b, c, d, x, y]: Matrix, [, dotsWide,
     right: Math.max(...xs) / POINTS_PER_INCH,
     bottom: Math.min(...ys) / POINTS_PER_INCH,
     top: Math.max(...ys) / POINTS_PER_INCH,
-    dpi: Math.min(dotsWide / Math.hypot(a, b), dotsHigh / Math.hypot(c, d)) * POINTS_PER_INCH,
+    dpi: Math.min(width / Math.hypot(a, b), height / Math.hypot(c, d)) * POINTS_PER_INCH,
   };
 }
 
