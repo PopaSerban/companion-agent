@@ -40,6 +40,7 @@ Node 22.18 or newer runs the TypeScript directly, so there is no build step.
 | --- | --- |
 | `npm start` | Starts the server |
 | `npm run dev` | Starts it and restarts after each change |
+| `npm run account -- you@example.com --credits 500 --role admin` | Shows or changes the credits and role of one account |
 | `npm run typecheck` | Checks the types |
 | `npm test` | Runs the tests |
 

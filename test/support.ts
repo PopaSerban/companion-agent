@@ -6,6 +6,7 @@ import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const KEY_ID = 'test-key';
+const ROW_ID = '00000000-0000-4000-8000-000000000001';
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** Signs a token the way Supabase does. */
@@ -26,7 +27,7 @@ export class FakeSupabase {
   loggedOut = new Set<string>();
   authIsDown = false;
   /** The row that every table answers with. */
-  row: object | null = { id: 'row', role: 'basic', credits: { total: 2 } };
+  row: object | null = { id: ROW_ID, role: 'basic', credits: { total: 2 } };
   databaseIsDown = false;
   readonly tokens = { ana: tokenFor('ana'), ben: tokenFor('ben') };
 
@@ -57,6 +58,7 @@ export class FakeSupabase {
       const name = Object.entries(this.tokens).find(([, known]) => known === token)?.[0];
       return name ? [200, { id: name }] : [403, { msg: 'bad token' }];
     }
+    if (path.startsWith('/auth/v1/admin/users/')) return [200, { id: ROW_ID, email: 'ana@example.com', email_confirmed_at: '2026-01-01' }];
     if (this.databaseIsDown) return [500, { message: 'database is down' }];
     return [200, this.row ? [this.row] : []];
   }
