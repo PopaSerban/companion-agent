@@ -1,8 +1,8 @@
 import { createRandom, pick, shuffle, type Random } from '../random.ts';
-import { BLOCKED_IN_GRID } from '../words/blocked.ts';
+import { BLOCKED_IN_GRID, BLOCKED_NUMBERS } from '../words/blocked.ts';
 import type { Difficulty } from './difficulty.ts';
 import { shapeCells, type Shape } from './shapes.ts';
-import { readsEitherWay, toLetters } from '../words/letters.ts';
+import { readsEitherWay, toDigits, toLetters } from '../words/letters.ts';
 
 export type Cell = { row: number; column: number };
 export type Placement = { word: string; start: Cell; end: Cell };
@@ -38,7 +38,10 @@ const DIRECTIONS: Record<Difficulty, Direction[]> = {
   hard: ALL_DIRECTIONS,
 };
 
-const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+/** What the cells hold, and what must not appear among the filler. */
+type Signs = { toSigns: (entry: string) => string; filler: readonly string[]; blocked: readonly string[] };
+const LETTERS: Signs = { toSigns: toLetters, filler: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], blocked: BLOCKED_IN_GRID };
+const DIGITS: Signs = { toSigns: toDigits, filler: [...'0123456789'], blocked: BLOCKED_NUMBERS };
 /** Stands for a cell outside the shape. */
 export const OUTSIDE = ' ';
 const MAX_LAYOUTS = 200;
@@ -48,16 +51,57 @@ const MAX_FILL_REPAIRS = 200;
  * Builds a grid in which every word can be found in exactly one place and
  * the filler letters spell no blocked word.
  */
-export function createWordSearch({ words, size, difficulty, seed, shape }: WordSearchOptions): WordSearch {
+export function createWordSearch(options: WordSearchOptions): WordSearch {
+  return createGrid(options, LETTERS);
+}
+
+/** The same puzzle with digits. A number may be written with spaces or separators. */
+export function createNumberSearch(options: WordSearchOptions): WordSearch {
+  return createGrid(options, DIGITS);
+}
+
+function createGrid({ words, size, difficulty, seed, shape }: WordSearchOptions, signs: Signs): WordSearch {
   const random = createRandom(seed);
   for (let attempt = 0; attempt < MAX_LAYOUTS; attempt++) {
-    const layout = placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], random);
-    const rows = layout && fillGrid(layout.grid, words, random);
+    const layout = placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], signs, random);
+    const rows = layout && fillGrid(layout.grid, words, signs, random);
     if (rows) return { rows, placements: layout.placements };
   }
-  throw new Error(
-    `Could not place ${words.length} words in a ${size} × ${size} ${shape ?? 'grid'}. Use a larger grid or fewer words.`,
-  );
+  const entries = signs === DIGITS ? 'numbers' : 'words';
+  throw new Error(`Could not place ${words.length} ${entries} in a ${size} × ${size} ${shape ?? 'grid'}. Use a larger grid or fewer ${entries}.`);
+}
+
+/** Reads the finished grid line by line, without using the code that made it. */
+export function findGridProblems({ rows, placements }: WordSearch, toSigns: (entry: string) => string): string[] {
+  const size = Math.max(rows.length, ...rows.map((row) => row.length));
+  const at = (row: number, column: number) => rows[row]?.[column] ?? OUTSIDE;
+  const steps = Array.from({ length: size }, (_, index) => index);
+  const starts = Array.from({ length: size * 3 }, (_, index) => index - size);
+  const lines = [
+    ...steps.map((row) => steps.map((column) => at(row, column)).join('')),
+    ...steps.map((column) => steps.map((row) => at(row, column)).join('')),
+    ...starts.map((start) => steps.map((row) => at(row, start + row)).join('')),
+    ...starts.map((start) => steps.map((row) => at(row, start - row)).join('')),
+  ];
+  return placements.flatMap(({ word, start, end }) => {
+    const signs = toSigns(word);
+    const reversed = [...signs].reverse().join('');
+    // A palindrome reads the same from both ends but is still one place.
+    const ways = new Set([signs, reversed]);
+    const count = [...ways].reduce((sum, way) => sum + lines.reduce((inLine, line) => inLine + countIn(line, way), 0), 0);
+    const ends = at(start.row, start.column) + at(end.row, end.column);
+    return [
+      ...(count === 1 ? [] : [`"${word}" is in the grid ${count} times`]),
+      ...(ends === signs[0]! + signs.at(-1)! ? [] : [`the solution of "${word}" is in the wrong place`]),
+    ];
+  });
+}
+
+/** Also counts places that overlap, such as 121 in 12121. */
+function countIn(line: string, part: string): number {
+  let count = 0;
+  for (let at = line.indexOf(part); at !== -1; at = line.indexOf(part, at + 1)) count++;
+  return count;
 }
 
 /** Every place where the letters appear, in any of the eight directions. */
@@ -88,13 +132,14 @@ function placeWords(
   words: readonly string[],
   grid: Grid,
   directions: readonly Direction[],
+  { toSigns }: Signs,
   random: Random,
 ): { grid: Grid; placements: Placement[] } | undefined {
   const placements = new Map<string, Placement>();
-  const longestFirst = [...words].sort((a, b) => toLetters(b).length - toLetters(a).length);
+  const longestFirst = [...words].sort((a, b) => toSigns(b).length - toSigns(a).length);
 
   for (const word of longestFirst) {
-    const letters = toLetters(word);
+    const letters = toSigns(word);
     const cells = findSpot(grid, letters, directions, random);
     const start = cells?.[0];
     const end = cells?.at(-1);
@@ -132,20 +177,20 @@ function findSpot(
 }
 
 /** Fills the empty cells, redrawing the ones that spell something they should not. */
-function fillGrid(grid: Grid, words: readonly string[], random: Random): string[] | undefined {
+function fillGrid(grid: Grid, words: readonly string[], { toSigns, filler, blocked }: Signs, random: Random): string[] | undefined {
   const isFiller = ({ row, column }: Cell) => grid[row]?.[column] === undefined;
   // Letters from the words themselves make the filler harder to tell apart.
-  const fillerLetters = [...ALPHABET, ...words.flatMap((word) => [...toLetters(word)])];
+  const fillerLetters = [...filler, ...words.flatMap((word) => [...toSigns(word)])];
   const filled = grid.map((cells) => cells.map((letter) => letter ?? pick(fillerLetters, random)));
   // "Classic" may stay in the grid, although it contains a blocked word.
-  const blockedWords = BLOCKED_IN_GRID.filter(
-    (blocked) => !words.some((word) => readsEitherWay(toLetters(word), blocked)),
+  const blockedWords = blocked.filter(
+    (unwanted) => !words.some((word) => readsEitherWay(toSigns(word), unwanted)),
   );
 
   for (let repair = 0; repair < MAX_FILL_REPAIRS; repair++) {
     const rows = filled.map((cells) => cells.join(''));
     const extraWords = words.flatMap((word) => {
-      const occurrences = findOccurrences(rows, toLetters(word));
+      const occurrences = findOccurrences(rows, toSigns(word));
       return occurrences.length > 1 ? occurrences : [];
     });
     const unwanted = [...extraWords, ...blockedWords.flatMap((word) => findOccurrences(rows, word))];
@@ -158,7 +203,7 @@ function fillGrid(grid: Grid, words: readonly string[], random: Random): string[
     if (fillerToRedraw.length === 0) return undefined;
     for (const cells of fillerToRedraw) {
       const { row, column } = pick(cells, random);
-      filled[row]![column] = pick(ALPHABET, random);
+      filled[row]![column] = pick(filler, random);
     }
   }
   return undefined;

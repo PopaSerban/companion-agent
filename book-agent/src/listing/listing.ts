@@ -35,16 +35,22 @@ export function bookFacts(settings: BookSettings, pageCount: number, largePrint:
     // Listings like to say "start at dot 1", and only known numbers are allowed.
     return { animals: 'all kinds, chosen at random, so promise no group of them', first_dot: 1, most_dots_in_a_picture: DOT_LEVELS[settings.difficulty].maxDots, ...puzzles };
   }
-  if (settings.kind !== 'word-search' && settings.kind !== 'crossword') return { ...puzzles, puzzles_on_a_page: settings.puzzlesPerPage ?? 1 };
+  if (settings.kind === 'word-scramble') return { words_per_puzzle: settings.wordsPerPuzzle, ...puzzles };
+  if (settings.kind !== 'word-search' && settings.kind !== 'number-search' && settings.kind !== 'crossword') {
+    return { ...puzzles, puzzles_on_a_page: settings.puzzlesPerPage ?? 1 };
+  }
   const grid = `${settings.kind === 'crossword' ? 'up to ' : ''}${settings.gridSize} x ${settings.gridSize}`;
-  const facts = { words_per_puzzle: settings.wordsPerPuzzle, grid, ...puzzles };
-  return settings.kind === 'word-search' && settings.shape ? { ...facts, grid_shape: settings.shape } : facts;
+  const entries = settings.kind === 'number-search' ? 'numbers_per_puzzle' : 'words_per_puzzle';
+  const facts = { [entries]: settings.wordsPerPuzzle, grid, ...puzzles };
+  return settings.kind !== 'crossword' && settings.shape ? { ...facts, grid_shape: settings.shape } : facts;
 }
 
 /** Names to look for in KDP's category list. KDP publishes no full list, so these are not exact paths. */
 export function categoryIdeas({ kind, audience }: Pick<BookSettings, 'kind' | 'audience'>): string[] {
   const own = {
     'word-search': ['Word Search', 'Word Games'],
+    'number-search': ['Number Puzzles', 'Logic & Brain Teasers'],
+    'word-scramble': ['Word Games', 'Anagrams & Word Scrambles'],
     crossword: ['Crossword Puzzles', 'Word Games'],
     'connect-dots': ['Dot to Dot', 'Activity Books'],
     cryptogram: ['Cryptograms', 'Word Games'],

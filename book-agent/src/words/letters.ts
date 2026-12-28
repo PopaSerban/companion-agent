@@ -10,3 +10,8 @@ export function toLetters(text: string): string {
 export function readsEitherWay(outer: string, inner: string): boolean {
   return outer.includes(inner) || outer.includes([...inner].reverse().join(''));
 }
+
+/** The digits of a number that may have spaces or separators: "555-0142" becomes "5550142". */
+export function toDigits(text: string): string {
+  return text.replace(/\D/g, '');
+}

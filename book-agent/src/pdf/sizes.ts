@@ -1,5 +1,8 @@
 /** How large the puzzles come out in print. Draws nothing, so a settings form can use it. */
-import { MIN_WORDS, type ConnectDotsSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type SudokuSettings, type WordSearchSettings } from '../book.ts';
+import {
+  MIN_WORDS, type ConnectDotsSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type NumberSearchSettings, type SudokuSettings,
+  type WordScrambleSettings, type WordSearchSettings,
+} from '../book.ts';
 import { MIN_FONT_POINTS, type Size } from '../kdp/rules.ts';
 import { MAX_TEXT_LENGTH } from '../words/texts.ts';
 import { DOT_LEVELS, DOT_PICTURES, DOT_UNITS } from '../puzzles/dot-levels.ts';
@@ -31,6 +34,25 @@ const MIN_CODE_CELL = 14;
 /** Words are never split, so lines are not full. */
 const FILLED_PART_OF_LINE = 0.8;
 
+/** Letters of a list each take a cell of this part of their size. */
+export const LETTER_SIZE_IN_LIST = 0.8;
+const MIN_LIST_LETTER = 10;
+const MAX_LIST_CELL = 26;
+/** For an entry of 14 letters with up to three spaces, and its number. */
+export const LIST_CELLS = 19;
+export const LIST_NUMBER_CELLS = 2;
+export const ONE_COLUMN_WORDS = 12;
+
+type GridSettings = WordSearchSettings | NumberSearchSettings;
+
+function hasGrid(settings: PrintSettings): settings is GridSettings {
+  return settings.kind === 'word-search' || settings.kind === 'number-search';
+}
+
+function signsOf({ kind }: GridSettings): string {
+  return kind === 'number-search' ? 'digits' : 'letters';
+}
+
 /** Why these settings make puzzles that are too small or too full, before any page is drawn. */
 export function findSizeProblem(settings: PrintSettings): string | undefined {
   const advice = 'Put fewer puzzles on a page or choose a larger page size.';
@@ -50,19 +72,23 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
       return `The numbers would be ${dotNumberSize(settings).toFixed(1)} pt, and less than ${MIN_DOT_NUMBER_SIZE} pt is hard to read. Choose a larger page size or fewer dots.`;
     }
   }
-  if (settings.kind === 'word-search' && settings.gridSize > largestGrid(settings)) {
-    return `With more than ${largestGrid(settings)} letters per side, the solutions would be too small for KDP. Use a smaller grid or a larger page size.`;
+  if (settings.kind === 'word-scramble' && listLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST < MIN_LIST_LETTER) {
+    return `The letters would be too small. Use ${ONE_COLUMN_WORDS} words or fewer, or a larger page size.`;
   }
-  if (settings.kind === 'word-search' && settings.shape && settings.wordsPerPuzzle > wordsThatFit(settings.shape, settings.gridSize)) {
+  if (hasGrid(settings) && settings.gridSize > largestGrid(settings)) {
+    return `With more than ${largestGrid(settings)} ${signsOf(settings)} per side, the solutions would be too small for KDP. Use a smaller grid or a larger page size.`;
+  }
+  if (hasGrid(settings) && settings.shape && settings.wordsPerPuzzle > wordsThatFit(settings.shape, settings.gridSize)) {
     const room = wordsThatFit(settings.shape, settings.gridSize);
-    const size = `A ${settings.shape} of ${settings.gridSize} by ${settings.gridSize} letters`;
+    const size = `A ${settings.shape} of ${settings.gridSize} by ${settings.gridSize} ${signsOf(settings)}`;
     return room < MIN_WORDS
       ? `${size} is too small for a puzzle. Use a larger grid.`
-      : `${size} has room for ${room} words. Use fewer words or a larger grid.`;
+      : `${size} has room for ${room} ${settings.kind === 'number-search' ? 'numbers' : 'words'}. Use fewer or a larger grid.`;
   }
   if ('largePrint' in settings && settings.largePrint && !isLargePrint(settings)) {
     if (settings.kind === 'connect-dots') return 'Large print needs numbers of 16 pt. Choose a larger page size or an easier level.';
     if (settings.kind === 'cryptogram') return `Large print needs letters of 16 pt. ${advice}`;
+    if (settings.kind === 'word-scramble') return `Large print needs letters of 16 pt. Use ${ONE_COLUMN_WORDS} words or fewer, or a larger page size.`;
     return settings.kind === 'sudoku'
       ? `Large print needs digits of 16 pt, and these would be ${digitSize(settings).toFixed(1)} pt. ${advice}`
       : 'Large print needs letters and words of 16 pt. Use a smaller grid, fewer words or a larger page size.';
@@ -73,7 +99,9 @@ export function findSizeProblem(settings: PrintSettings): string | undefined {
 /** Whether KDP lets the book be marked as large print. A maze has no text to read. */
 export function isLargePrint(settings: PrintSettings): boolean {
   switch (settings.kind) {
-    case 'word-search': return hasLargeLetters(settings);
+    case 'word-search':
+    case 'number-search': return hasLargeLetters(settings);
+    case 'word-scramble': return listLayout(settings, puzzleArea(settings)).cell * LETTER_SIZE_IN_LIST >= LARGE_PRINT_SIZE;
     case 'sudoku': return digitSize(settings) >= LARGE_PRINT_SIZE;
     case 'connect-dots': return dotNumberSize(settings) >= LARGE_PRINT_SIZE;
     case 'cryptogram': return (codedLayout(settings)?.cell ?? 0) * LETTER_SIZE_IN_CODE >= LARGE_PRINT_SIZE;
@@ -102,10 +130,18 @@ function dotNumberSize(settings: ConnectDotsSettings): number {
 }
 
 /** The most letters per side that keep the solutions at the smallest text size KDP accepts. */
-function largestGrid(settings: WordSearchSettings): number {
+function largestGrid(settings: GridSettings): number {
   const { width, height } = printArea(pageMargins(settings.trim, bookPageCount(settings)));
   const { side } = solutionLayout({ width, height: height - PAGE_NUMBER_SPACE });
   return Math.floor((side * LETTER_SIZE_IN_CELL) / MIN_FONT_POINTS);
+}
+
+/** A list of words in one column, or in two when it is long. The same size for all puzzles of a book. */
+export function listLayout({ wordsPerPuzzle }: Pick<WordScrambleSettings, 'wordsPerPuzzle'>, { width, height }: Size): { columns: number; rows: number; cell: number } {
+  const columns = wordsPerPuzzle > ONE_COLUMN_WORDS ? 2 : 1;
+  const rows = Math.ceil(wordsPerPuzzle / columns);
+  // A line needs room for the printed letters and for the written ones below.
+  return { columns, rows, cell: Math.min(MAX_LIST_CELL, width / columns / LIST_CELLS, height / rows / 2.35) };
 }
 
 type CodedLayout = { cell: number; columns: number; rows: number; hasKeyTable: boolean };
@@ -135,7 +171,7 @@ export function wrapCoded(text: string, columns: number): string[] {
 }
 
 /** Whether both the grid letters and the word lists are at least 16 pt. */
-export function hasLargeLetters(settings: WordSearchSettings): boolean {
+export function hasLargeLetters(settings: GridSettings): boolean {
   const side = gridSide(puzzleArea(settings), settings.wordsPerPuzzle, LARGE_PRINT_SIZE);
   return (side / settings.gridSize) * LETTER_SIZE_IN_CELL >= LARGE_PRINT_SIZE;
 }

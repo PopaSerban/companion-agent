@@ -113,6 +113,7 @@ function describeContents(settings: CoverSettings): string {
     case 'connect-dots': return count(settings.puzzles, isLargePrint(settings) ? 'large-print picture' : 'picture');
     case 'cryptogram': return count(settings.puzzles, isLargePrint(settings) ? 'large-print cryptogram' : 'cryptogram');
     case 'crossword': return count(settings.puzzles, 'crossword');
+    case 'word-scramble': return count(settings.puzzles, isLargePrint(settings) ? 'large-print scramble' : 'word scramble');
     default: return count(settings.puzzles, isLargePrint(settings) ? 'large-print puzzle' : 'puzzle');
   }
 }
@@ -159,7 +160,7 @@ function drawPattern(page: PDFPage, area: Box, { bold }: Fonts, { pattern }: Pal
     return;
   }
   const random = createRandom(seed);
-  const characters = [...(kind === 'sudoku' ? '123456789' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')];
+  const characters = [...(kind === 'sudoku' || kind === 'number-search' ? '123456789' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')];
   const columns = Math.floor(area.width / PATTERN_CELL);
   const rows = Math.floor(area.height / PATTERN_CELL);
   const [width, height] = [area.width / columns, area.height / rows];

@@ -36,16 +36,17 @@ whose original stays in its folder. It needs the settings from .env.example.
 
 Options for "new":
   --kind        word-search, crossword, sudoku, maze, cryptogram,
-                connect-dots or coloring           (word-search)
+                connect-dots, number-search, word-scramble
+                or coloring                        (word-search)
   --author      another author name for this book
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
-  --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes 12)
+  --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes and scrambles 12)
   --grid        most letters per side, 10 to 20    (15, shapes 20)
-  --shape       circle, heart, star, tree or diamond, for word searches (square)
+  --shape       circle, heart, star, tree or diamond, for word and number searches (square)
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
-  --large-print refuse settings whose puzzle text is under 16 pt (word search, sudoku,
-                cryptogram, connect-dots)
+  --large-print refuse settings whose puzzle text is under 16 pt (all kinds but
+                crossword, maze and coloring)
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -108,18 +109,21 @@ async function main(): Promise<void> {
     if (values['per-page'] && !['sudoku', 'maze', 'cryptogram'].includes(values.kind)) {
       throw new Error('--per-page is for sudoku, maze and cryptogram books. Other books have one puzzle or drawing on a page.');
     }
-    if (values['large-print'] && !['word-search', 'sudoku', 'cryptogram', 'connect-dots'].includes(values.kind)) {
-      throw new Error('--large-print is for word search, sudoku, cryptogram and connect-the-dots books.');
+    if (values['large-print'] && ['crossword', 'maze', 'coloring'].includes(values.kind)) {
+      throw new Error('--large-print is not for crossword, maze and coloring books.');
     }
-    if (values.shape && values.kind !== 'word-search') throw new Error('--shape is for word search books.');
-    const defaultWords = values.shape ? 12 : values.kind === 'crossword' ? 16 : 18;
+    if (values.shape && !['word-search', 'number-search'].includes(values.kind)) throw new Error('--shape is for word and number searches.');
+    const defaultWords = values.shape || values.kind === 'word-scramble' ? 12 : values.kind === 'crossword' ? 16 : 18;
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
         ? { drawings: Number(values.drawings), detail: values.detail }
         : { puzzles: Number(values.puzzles), difficulty: values.difficulty }),
-      ...(['word-search', 'crossword'].includes(values.kind) && {
-        wordsPerPuzzle: Number(values.words ?? defaultWords), gridSize: Number(values.grid ?? (values.shape ? 20 : 15)),
+      ...(['word-search', 'number-search', 'crossword', 'word-scramble'].includes(values.kind) && {
+        wordsPerPuzzle: Number(values.words ?? defaultWords),
+      }),
+      ...(['word-search', 'number-search', 'crossword'].includes(values.kind) && {
+        gridSize: Number(values.grid ?? (values.shape ? 20 : 15)),
       }),
       ...(values.shape && { shape: values.shape }),
       ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),

@@ -1,5 +1,5 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
-import type { WordSearchSettings } from '../../book.ts';
+import type { NumberSearchSettings, WordSearchSettings } from '../../book.ts';
 import { DIFFICULTY_TEXT } from '../../puzzles/difficulty.ts';
 import { shapeOutline, type Shape } from '../../puzzles/shapes.ts';
 import { OUTSIDE, type WordSearch } from '../../puzzles/word-search.ts';
@@ -13,15 +13,21 @@ export type TitledPuzzle = { title: string; puzzle: WordSearch };
 const MAX_WORD_SIZE = 16;
 const MIN_WORD_SIZE = 9;
 
-export function wordSearchPages(settings: WordSearchSettings, puzzles: readonly TitledPuzzle[]): PuzzlePages {
+export function wordSearchPages(settings: WordSearchSettings | NumberSearchSettings, puzzles: readonly TitledPuzzle[]): PuzzlePages {
   const minWordSize = hasLargeLetters(settings) ? LARGE_PRINT_SIZE : MIN_WORD_SIZE;
   return {
     headings: puzzles.map(({ title }, index) => `${index + 1}. ${title}`),
-    howToPlay: [
-      'Find every word from the list in the grid of letters and circle it.',
-      DIFFICULTY_TEXT['word-search'][settings.difficulty],
-      'Words can cross and share letters. Spaces, hyphens and accents are left out of the grid.',
-    ],
+    howToPlay: settings.kind === 'number-search'
+      ? [
+        'Find every number from the list in the grid of digits and circle it.',
+        DIFFICULTY_TEXT['number-search'][settings.difficulty],
+        'Numbers can cross and share digits. Spaces and separators are left out of the grid.',
+      ]
+      : [
+        'Find every word from the list in the grid of letters and circle it.',
+        DIFFICULTY_TEXT['word-search'][settings.difficulty],
+        'Words can cross and share letters. Spaces, hyphens and accents are left out of the grid.',
+      ],
     drawPuzzle(page, area, fonts, index) {
       const { puzzle } = puzzles[index]!;
       const words = puzzle.placements.map(({ word }) => word);

@@ -21,3 +21,6 @@ export function findBlocked(text: string): string[] {
 export const BLOCKED_IN_GRID: readonly string[] = [...blocked].filter(
   (word) => word.length >= 3 && word.length <= 8,
 );
+
+/** Numbers with a hateful or upsetting meaning. */
+export const BLOCKED_NUMBERS: readonly string[] = ['1488', '666'];

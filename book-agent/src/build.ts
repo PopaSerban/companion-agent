@@ -55,6 +55,7 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, sp
 async function planBook(settings: BookSettings, largePrint: boolean, ask: AskClaude): Promise<BookPlan> {
   switch (settings.kind) {
     case 'word-search':
+    case 'word-scramble':
     case 'crossword': return planThemedBook(settings, largePrint, await loadPlanPrompt(), ask);
     case 'coloring': return planColoringBook(settings, await loadColoringPlanPrompt(), ask);
     default: return planCover(settings, largePrint, await loadCoverPrompt(), ask);
@@ -79,11 +80,11 @@ async function makeColoringFiles(
   return { interior, cover: await makeCover(settings, plan, interior.pageCount, { drawing: interior.firstDrawing }) };
 }
 
-/** Sudokus, mazes and connect-the-dots pictures need no words. */
+/** Sudokus, mazes, number searches and connect-the-dots pictures need no words. */
 async function writeContent(
   settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
 ): Promise<PuzzleContent> {
-  if (settings.kind === 'word-search') {
+  if (settings.kind === 'word-search' || settings.kind === 'word-scramble') {
     const prompts = { write: await loadWordsPrompt(), review: await loadReviewPrompt() };
     return writeWords(settings, plan.puzzleThemes, await folder.readWords(), prompts, ask, async (done) => {
       await folder.saveWords(done);
