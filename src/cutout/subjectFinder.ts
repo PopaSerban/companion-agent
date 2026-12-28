@@ -56,9 +56,9 @@ export class LocalSubjectFinder implements SubjectFinder {
       signal.throwIfAborted();
       if (end === '0') return mask;
       if (end === String(BROKEN_PICTURE)) throw new HttpError(400, 'broken_picture', 'This picture is damaged and cannot be read.');
-      const reason = timeUp.aborted ? `no answer after ${this.longestMs} ms` : `${failure?.message ?? ''} ${problem.slice(-2000)}`;
+      const reason = timeUp.aborted ? `no answer after ${this.longestMs} ms` : failure?.message ?? '';
       throw new HttpError(503, 'background_removal_failed', 'This picture could not be processed right now. Please try again.', {
-        cause: new Error(`The model's process ended with ${end}: ${reason}`),
+        cause: new Error(`The model's process ended with ${end}: ${reason}\n${problem.slice(-2000)}`),
       });
     } finally {
       process.off('exit', kill);
