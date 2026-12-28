@@ -5,12 +5,14 @@
  * - margins and bleed: https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6
  * - page limits: https://kdp.amazon.com/en_US/help/topic/G201834180
  * - cover and spine: https://kdp.amazon.com/en_US/help/topic/G201953020
+ * - images: https://kdp.amazon.com/en_US/help/topic/G202169030
  */
 
 export const POINTS_PER_INCH = 72;
 export const BLEED = 0.125;
 export const MIN_FONT_POINTS = 7;
 export const MIN_LINE_POINTS = 0.75;
+export const MIN_IMAGE_DPI = 300;
 
 /** KDP says both "at least 79" and "more than 79" pages. 80 satisfies both. */
 export const MIN_PAGES_FOR_SPINE_TEXT = 80;

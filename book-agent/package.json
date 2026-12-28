@@ -6,7 +6,8 @@
     "book": "node src/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "install-skill": "./scripts/install-skill.sh"
+    "install-skill": "./scripts/install-skill.sh",
+    "pack-browser": "node scripts/pack-browser.ts"
   },
   "type": "module",
   "dependencies": {
@@ -22,10 +23,21 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   },
   "private": true,
   "engines": {
     "node": ">=22.18"
+  },
+  "imports": {
+    "#fonts": {
+      "node": "./src/platform/fonts.node.ts",
+      "default": "./src/platform/fonts.browser.ts"
+    },
+    "#pdf-reader": {
+      "node": "./src/platform/pdf-reader.node.ts",
+      "default": "./src/platform/pdf-reader.browser.ts"
+    }
   }
 }

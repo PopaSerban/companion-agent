@@ -1,5 +1,5 @@
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream } from '@cantoo/pdf-lib';
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument } from '#pdf-reader';
 import { POINTS_PER_INCH, type Size } from '../kdp/rules.ts';
 
 /** Positions in inches from the bottom left corner, font size in points. */
