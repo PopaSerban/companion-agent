@@ -71,8 +71,9 @@ export class Worker {
 
     try {
       const { result, creditsUsed } = await this.handlers[job.kind]!(job, lost.signal);
-      await this.finish(() => this.store.succeed(job, result, creditsUsed));
-      log.info({ creditsUsed }, 'job done');
+      const saved = await this.finish(() => this.store.succeed(job, result, creditsUsed));
+      if (saved) log.info({ creditsUsed }, 'job done');
+      else log.warn('another server took this job over');
     } catch (error) {
       log.error({ err: error }, 'job failed');
       // After a takeover, the other server decides how the job ends.
@@ -85,7 +86,7 @@ export class Worker {
   }
 
   /** Tries more than once, because a finished job that is not saved would run, and cost, again. */
-  private async finish(save: () => Promise<void>) {
+  private async finish(save: () => Promise<boolean>): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
       try {
         return await save();

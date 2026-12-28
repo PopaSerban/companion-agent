@@ -1,5 +1,5 @@
 -- Lets servers take jobs from the jobs table, so it is also the queue.
--- Adds two columns and two functions. Changes no existing row.
+-- Adds two columns and three functions. Changes no existing row.
 
 alter table public.jobs
   add column attempts integer not null default 0,
@@ -61,9 +61,24 @@ begin
 end;
 $$;
 
+-- Ends a job for the server that owns it. One that has lost the job cannot change its result or credits.
+create function public.end_job(
+  p_job_id uuid, p_attempt integer, p_succeeded boolean, p_credits_used numeric, p_result jsonb, p_error text
+) returns boolean
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform from public.jobs where id = p_job_id and attempts = p_attempt and status = 'running' for update;
+  return found and public.finish_job(p_job_id, p_succeeded, p_credits_used, p_result, p_error);
+end;
+$$;
+
 revoke execute on function
-  public.claim_job(text[], integer), public.renew_job(uuid, integer, integer)
+  public.claim_job(text[], integer), public.renew_job(uuid, integer, integer),
+  public.end_job(uuid, integer, boolean, numeric, jsonb, text)
   from public, anon, authenticated;
 grant execute on function
-  public.claim_job(text[], integer), public.renew_job(uuid, integer, integer)
+  public.claim_job(text[], integer), public.renew_job(uuid, integer, integer),
+  public.end_job(uuid, integer, boolean, numeric, jsonb, text)
   to service_role;

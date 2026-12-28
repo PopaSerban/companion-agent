@@ -9,9 +9,10 @@ export interface JobStore {
   claim(kinds: string[], leaseSeconds: number): Promise<Job | null>;
   /** Keeps a job for longer. Returns false when it is no longer ours. */
   renew(job: Job, leaseSeconds: number): Promise<boolean>;
-  succeed(job: Job, result: object, creditsUsed: number): Promise<void>;
+  /** Both ways to end a job return false when it is no longer ours, and then change nothing. */
+  succeed(job: Job, result: object, creditsUsed: number): Promise<boolean>;
   /** Also gives all credits back. */
-  fail(job: Job, message: string): Promise<void>;
+  fail(job: Job, message: string): Promise<boolean>;
 }
 
 /** Uses the same Supabase key as the rest of the server, so the queue needs no database password. */
@@ -31,16 +32,16 @@ export class SupabaseJobStore implements JobStore {
     return this.call('renew_job', { p_job_id: job.id, p_attempt: job.attempts, p_lease_seconds: leaseSeconds });
   }
 
-  async succeed(job: Job, result: object, creditsUsed: number): Promise<void> {
-    await this.finish(job, { p_succeeded: true, p_credits_used: creditsUsed, p_result: result, p_error: null });
+  succeed(job: Job, result: object, creditsUsed: number): Promise<boolean> {
+    return this.end(job, { p_succeeded: true, p_credits_used: creditsUsed, p_result: result, p_error: null });
   }
 
-  async fail(job: Job, message: string): Promise<void> {
-    await this.finish(job, { p_succeeded: false, p_credits_used: 0, p_result: null, p_error: message });
+  fail(job: Job, message: string): Promise<boolean> {
+    return this.end(job, { p_succeeded: false, p_credits_used: 0, p_result: null, p_error: message });
   }
 
-  private finish(job: Job, outcome: object) {
-    return this.call('finish_job', { p_job_id: job.id, ...outcome });
+  private end(job: Job, outcome: object): Promise<boolean> {
+    return this.call('end_job', { p_job_id: job.id, p_attempt: job.attempts, ...outcome });
   }
 
   private async call<T>(name: string, args: object): Promise<T> {

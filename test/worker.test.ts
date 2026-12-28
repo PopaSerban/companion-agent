@@ -25,9 +25,11 @@ class MemoryJobs implements JobStore {
   async succeed(job: Job, _result: object, creditsUsed: number) {
     if (this.saveErrors-- > 0) throw new Error('network');
     this.ended[job.id] = creditsUsed;
+    return true;
   }
   async fail(job: Job, message: string) {
     this.ended[job.id] = message;
+    return true;
   }
 }
 

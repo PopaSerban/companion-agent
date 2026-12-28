@@ -99,6 +99,9 @@ test('a job survives one dead server, and gives its credits back after two', asy
   const renew = async (attempt: number) => (await one<{ kept: boolean }>(`select public.renew_job($1, $2, 60) as kept`, [id, attempt])).kept;
   assert.equal(await renew(1), false, 'the first server has lost it');
   assert.equal(await renew(2), true);
+  const end = await one<{ ended: boolean }>(`select public.end_job($1, 1, false, 0, null, 'late') as ended`, [id]);
+  assert.equal(end.ended, false, 'and cannot end it or return its credits');
+  assert.equal(await balance(), 6);
 
   await loseServer(id);
   assert.equal(await claim(), undefined);
