@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import { createRequire } from 'node:module';
+import { after, before, beforeEach, test } from 'node:test';
+import { loadConfig } from '../src/config.ts';
+import { createLogger } from '../src/http/logging.ts';
+import { FakeSupabase, listen, tokenFor } from './support.ts';
+
+const supabase = new FakeSupabase();
+const servers: Server[] = [];
+let api: string;
+
+before(async () => {
+  const database = await listen(supabase.listener);
+  // The old JavaScript reads its settings while it loads, so they come before the app.
+  Object.assign(process.env, {
+    SUPABASE_URL: database.url,
+    SUPABASE_ANON_KEY: 'anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'service',
+    OPENAI_API_KEY: 'none',
+    STRIPE_SECRET_KEY: 'none',
+    IMAGEKIT_PUBLIC_KEY: 'none',
+    IMAGEKIT_PRIVATE_KEY: 'none',
+    IMAGEKIT_URL_ENDPOINT: 'https://images.example.com',
+  });
+  const { createApp } = await import('../src/app.ts');
+  const server = await listen(createApp(loadConfig(process.env), createLogger('silent')));
+  servers.push(database.server, server.server);
+  api = server.url;
+});
+beforeEach(() => { supabase.requests = []; });
+after(() => servers.forEach((server) => server.close()));
+
+function send(method: string, path: string, body?: object, token?: string) {
+  const headers = { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) };
+  return fetch(api + path, { method, headers, body: body && JSON.stringify(body) });
+}
+const login = (name: string) => send('POST', '/api/auth/login', { email: `${name}@example.com`, password: 'secret' });
+const lastRequest = () => supabase.requests.at(-1);
+
+test('only a valid token of a signed-in user gets in', async () => {
+  const [header, , signature] = supabase.tokens.ana.split('.');
+  const forged = [header, tokenFor('ben').split('.')[1], signature].join('.');
+  const refused = {
+    missing: undefined,
+    garbage: 'garbage',
+    forged,
+    expired: tokenFor('ana', { exp: 1 }),
+    'the public key': tokenFor('ana', { role: 'anon' }),
+  };
+  for (const [name, token] of Object.entries(refused)) {
+    assert.equal((await send('GET', '/api/user/me', undefined, token)).status, 401, name);
+  }
+  assert.equal((await send('GET', '/api/user/me', undefined, supabase.tokens.ana)).status, 200);
+});
+
+test('checking a token does not call Supabase each time', async () => {
+  await send('GET', '/api/user/me', undefined, supabase.tokens.ana);
+  supabase.requests = [];
+  await send('GET', '/api/user/me', undefined, supabase.tokens.ana);
+  assert.deepEqual(supabase.requests.map(({ path }) => path), ['/rest/v1/users']);
+});
+
+test('errors have one shape and give nothing internal away', async () => {
+  const missing = await send('GET', '/nothing-here', undefined, supabase.tokens.ana);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: 'Not found', code: 'not_found', requestId: missing.headers.get('X-Request-Id') });
+
+  const badJson = await fetch(`${api}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+  assert.equal(badJson.status, 400);
+  assert.equal('stack' in ((await badJson.json()) as object), false);
+});
+
+test('a missing setting stops the start and names the setting, not its value', () => {
+  assert.throws(() => loadConfig({ SUPABASE_URL: 'my-secret' }), (error: Error) => {
+    assert.match(error.message, /SUPABASE_SERVICE_ROLE_KEY/);
+    assert.doesNotMatch(error.message, /my-secret/);
+    return true;
+  });
+});
+
+test('a login does not affect the requests of other users', async () => {
+  await login('ana');
+  await login('ben');
+  supabase.requests = [];
+  const response = await send('GET', '/api/user/me', undefined, supabase.tokens.ana);
+  assert.equal(((await response.json()) as { email: string }).email, 'ana@example.com');
+  assert.equal(lastRequest()?.token, 'service');
+  assert.match(lastRequest()?.query ?? '', /id=eq\.ana/);
+});
+
+test('a password reset needs a token and changes only its owner', async () => {
+  const confirm = (token?: string) => send('POST', '/api/auth/recover/confirm', { newPassword: 'a-new-password', token });
+  assert.equal((await confirm()).status, 401);
+  assert.equal((await confirm('wrong')).status, 401);
+  assert.equal((await confirm(supabase.tokens.ana)).status, 200);
+  assert.equal(lastRequest()?.method, 'PUT');
+  assert.equal(lastRequest()?.token, supabase.tokens.ana);
+});
+
+test('users can change their name but not their credits or role', async () => {
+  const response = await send('PATCH', '/api/user/me', { name: 'Ana', credits: { total: 999 }, role: 'admin' }, supabase.tokens.ana);
+  assert.equal(response.status, 200);
+  assert.deepEqual(supabase.requests.find(({ method }) => method === 'PATCH')?.body, { name: 'Ana' });
+});
+
+test('signup always creates a basic user', async () => {
+  const user = { email: 'ana@example.com', password: 'secret', name: 'Ana', surname: 'Pop', dateOfBirth: '1990-01-01', role: 'admin' };
+  assert.equal((await send('POST', '/api/auth/signup', user)).status, 201);
+  assert.equal(supabase.requests.find(({ path }) => path === '/rest/v1/users')?.body[0].role, 'basic');
+});
+
+test('logout ends only the session of the token', async () => {
+  await login('ben');
+  assert.equal((await send('POST', '/api/auth/logout', {}, supabase.tokens.ana)).status, 200);
+  assert.equal(lastRequest()?.path, '/auth/v1/logout');
+  assert.equal(lastRequest()?.token, supabase.tokens.ana);
+});
+
+test('the credit check compares the balance', async () => {
+  const { checkCredits, InsufficientCreditsError } = createRequire(import.meta.url)('../services/supabase/creditsService');
+  assert.equal(await checkCredits({ userId: 'ana', amount: 2 }), 2);
+  await assert.rejects(checkCredits({ userId: 'ana', amount: 3 }), InsufficientCreditsError);
+});

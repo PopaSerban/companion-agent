@@ -6,7 +6,7 @@
  * - Service layer functionality
  * - Parameter validation
  * 
- * To run: node test/testFalBookCover.js
+ * To run: node scripts/testFalBookCover.js
  */
 
 const { TEMPLATE_DIMENSIONS } = require('../services/kdp/generateFalBookCoverService');

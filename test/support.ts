@@ -1,0 +1,59 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { once } from 'node:events';
+import http, { type RequestListener, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const KEY_ID = 'test-key';
+const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** Signs a token the way Supabase does. */
+export function tokenFor(name: string, changes: object = {}): string {
+  const expires = Math.floor(Date.now() / 1000) + 3600;
+  const claims = { sub: name, email: `${name}@example.com`, role: 'authenticated', exp: expires, ...changes };
+  const unsigned = `${base64url({ alg: 'ES256', kid: KEY_ID, typ: 'JWT' })}.${base64url(claims)}`;
+  const signature = sign('sha256', Buffer.from(unsigned), { key: privateKey, dsaEncoding: 'ieee-p1363' });
+  return `${unsigned}.${signature.toString('base64url')}`;
+}
+
+export type RecordedRequest = { method: string; path: string; query: string; token: string; body: any };
+
+/** A stand-in for Supabase that records each request. It knows the two users Ana and Ben. */
+export class FakeSupabase {
+  requests: RecordedRequest[] = [];
+  readonly tokens = { ana: tokenFor('ana'), ben: tokenFor('ben') };
+
+  readonly listener: RequestListener = async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    const [path = '', query = ''] = (req.url ?? '').split('?');
+    const token = (req.headers.authorization ?? '').replace('Bearer ', '');
+    const body = text ? JSON.parse(text) : {};
+    this.requests.push({ method: req.method ?? '', path, query, token, body });
+
+    const [status, answer] = this.answer(path, token, body);
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
+  };
+
+  private answer(path: string, token: string, body: any): [number, unknown] {
+    if (path === '/auth/v1/.well-known/jwks.json') {
+      return [200, { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: KEY_ID, alg: 'ES256', use: 'sig', key_ops: ['verify'] }] }];
+    }
+    if (path === '/auth/v1/token') {
+      const name = body.email.split('@')[0] as 'ana' | 'ben';
+      return [200, { access_token: this.tokens[name], refresh_token: 'r', token_type: 'bearer', expires_in: 3600, user: { id: name, email: body.email } }];
+    }
+    if (path === '/auth/v1/signup') return [200, { id: 'ana', email: 'ana@example.com' }];
+    if (path === '/auth/v1/user') {
+      const name = Object.entries(this.tokens).find(([, known]) => known === token)?.[0];
+      return name ? [200, { id: name }] : [403, { msg: 'bad token' }];
+    }
+    return [200, [{ id: 'row', role: 'basic', credits: { total: 2 } }]];
+  }
+}
+
+export async function listen(listener: RequestListener): Promise<{ server: Server; url: string }> {
+  const server = http.createServer(listener).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { server, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+}
