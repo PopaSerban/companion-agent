@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { PGlite } from '@electric-sql/pglite';
 
-const OPERATORS: Record<string, string> = { eq: '=', lt: '<' };
+const OPERATORS: Record<string, string> = { eq: '=', neq: '<>', lt: '<' };
 
 /** Answers the few Supabase requests that publishing makes, from a real Postgres. */
 export async function startSupabase(database: PGlite, files: Map<string, Buffer>): Promise<{ url: string; server: Server }> {
@@ -15,6 +15,15 @@ export async function startSupabase(database: PGlite, files: Map<string, Buffer>
     const reply = (status: number, value: unknown) =>
       response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
 
+    if (url.pathname === '/storage/v1/object/list/books') {
+      const folder = `${JSON.parse(body.toString()).prefix}/`;
+      const inside = [...files.keys()].filter((path) => path.startsWith(folder));
+      return reply(200, [...new Set(inside.map((path) => path.slice(folder.length).split('/')[0]))].map((name) => ({ name })));
+    }
+    if (request.method === 'DELETE' && url.pathname === '/storage/v1/object/books') {
+      const { prefixes } = JSON.parse(body.toString()) as { prefixes: string[] };
+      return reply(200, prefixes.filter((path) => files.delete(path)).map((name) => ({ name })));
+    }
     const upload = url.pathname.match(/^\/storage\/v1\/object\/books\/(.+)$/);
     if (upload) {
       files.set(upload[1]!, body);
@@ -35,11 +44,13 @@ export async function startSupabase(database: PGlite, files: Map<string, Buffer>
 }
 
 async function runQuery(database: PGlite, method: string, table: string, query: URLSearchParams, body: string): Promise<unknown[]> {
-  const filters = [...query].filter(([, value]) => /^(eq|lt)\./.test(value));
-  const conditions = filters.map(([column, value], index) => `${column} ${OPERATORS[value.slice(0, 2)]} $${index + 1}`);
-  const values = filters.map(([, value]) => value.slice(3));
+  const filters = [...query].filter(([, value]) => /^(eq|neq|lt)\./.test(value));
+  const conditions = filters.map(([column, value], index) => `${column} ${OPERATORS[value.split('.')[0]!]} $${index + 1}`);
+  const values = filters.map(([, value]) => value.slice(value.indexOf('.') + 1));
   const where = conditions.length > 0 ? `where ${conditions.join(' and ')}` : '';
   if (method === 'GET') return (await database.query(`select * from ${table} ${where}`, values)).rows;
+
+  if (method === 'DELETE') return (await database.query(`delete from ${table} ${where} returning *`, values)).rows;
 
   const parsed = JSON.parse(body);
   const rows = Array.isArray(parsed) ? parsed : [parsed];

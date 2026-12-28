@@ -46,6 +46,10 @@ export async function publishBook(
     succeed(await database.from('book_assets').insert(rows));
     await saveNewCalls(database, ids, book);
 
+    // Before the run is closed, so that no other upload of this book can start in between.
+    await removeEarlierFiles(database, ids).catch(() =>
+      log('Some files of an earlier upload are still there. The next upload removes them.'));
+
     const passed = [...book.checks.interior, ...book.checks.cover].every((check) => check.passed);
     await finishRun(database, runId, { status: 'succeeded' });
     succeed(await database.from('books').update({ status: passed ? 'ready' : 'failed', page_count: pageCount }).eq('id', bookId));
@@ -91,6 +95,19 @@ async function startRun(database: SupabaseClient, ownerId: string, bookId: strin
   return succeed(result).id;
 }
 
+/** Keeps storage small: the web app only shows the newest files, and older ones can be built again. */
+async function removeEarlierFiles(database: SupabaseClient, { owner_id, book_id, run_id }: Ids): Promise<void> {
+  // The list comes from the storage itself, because an upload that failed left files without rows.
+  const bucket = database.storage.from(BUCKET);
+  const bookPath = `${owner_id}/${book_id}`;
+  const earlierRuns = succeed(await bucket.list(bookPath, { limit: 1000 })).filter(({ name }) => name !== run_id);
+  succeed(await database.from('book_assets').delete().eq('book_id', book_id).neq('run_id', run_id).select('id'));
+  for (const { name } of earlierRuns) {
+    const files = succeed(await bucket.list(`${bookPath}/${name}`, { limit: 1000 }));
+    succeed(await bucket.remove(files.map((file) => `${bookPath}/${name}/${file.name}`)));
+  }
+}
+
 async function finishRun(
   database: SupabaseClient,
   runId: string,
@@ -104,12 +121,12 @@ async function* assetsOf({ interior, cover, report, checks }: FinishedBook): Asy
   yield { kind: 'interior_pdf', file: 'interior.pdf', type: 'application/pdf', bytes: interior, check_result: checks.interior };
   yield { kind: 'cover_pdf', file: 'cover.pdf', type: 'application/pdf', bytes: cover, check_result: checks.cover };
   yield { kind: 'preflight_report', file: 'report.md', type: 'text/markdown', bytes: report };
-  for await (const { png, width, height } of drawPreviews(cover, COVER_WIDTH)) {
-    yield { kind: 'cover_preview', file: 'cover.png', type: 'image/png', bytes: png, width_px: width, height_px: height };
+  for await (const { webp, width, height } of drawPreviews(cover, COVER_WIDTH)) {
+    yield { kind: 'cover_preview', file: 'cover.webp', type: 'image/webp', bytes: webp, width_px: width, height_px: height };
   }
-  for await (const { pageNumber, png, width, height } of drawPreviews(interior, PAGE_WIDTH)) {
-    const file = `page-${String(pageNumber).padStart(3, '0')}.png`;
-    yield { kind: 'page_preview', file, type: 'image/png', bytes: png, page_number: pageNumber, width_px: width, height_px: height };
+  for await (const { pageNumber, webp, width, height } of drawPreviews(interior, PAGE_WIDTH)) {
+    const file = `page-${String(pageNumber).padStart(3, '0')}.webp`;
+    yield { kind: 'page_preview', file, type: 'image/webp', bytes: webp, page_number: pageNumber, width_px: width, height_px: height };
   }
 }
 

@@ -1,7 +1,10 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
-export type Preview = { pageNumber: number; png: Uint8Array; width: number; height: number };
+export type Preview = { pageNumber: number; webp: Uint8Array; width: number; height: number };
+
+/** On line drawings and letters, WebP is three to six times smaller than PNG and looks the same at this quality. */
+const QUALITY = 75;
 
 /** Draws one page at a time, so a long book never sits in memory as images. */
 export async function* drawPreviews(pdf: Uint8Array, width: number): AsyncGenerator<Preview> {
@@ -16,7 +19,7 @@ export async function* drawPreviews(pdf: Uint8Array, width: number): AsyncGenera
       const canvas = createCanvas(width, height);
       // The canvas package has its own types, but draws like a browser canvas.
       await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise;
-      yield { pageNumber, png: await canvas.encode('png'), width, height };
+      yield { pageNumber, webp: await canvas.encode('webp', QUALITY), width, height };
       page.cleanup();
     }
   } finally {

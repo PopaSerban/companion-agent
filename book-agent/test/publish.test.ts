@@ -73,8 +73,11 @@ test('uploads the files, the checks and a preview of every page', async () => {
   }
 });
 
-test('a second upload adds a run to the same book and counts no call twice', async () => {
+test('a second upload replaces the files of the same book and counts no call twice', async () => {
+  const before = files.size;
   await publish();
+  assert.equal(files.size, before);
+  assert.equal(await count('public.book_assets'), before);
   assert.equal(await count('public.books'), 1);
   assert.equal(await count('public.book_runs'), 2);
   assert.equal(await count('public.model_calls'), 1);
@@ -84,8 +87,11 @@ test('a failed upload is recorded and can be repeated', async () => {
   const broken = new BookFolder(root, 'broken');
   await cp(folder.path, broken.path, { recursive: true });
   await writeFile(join(broken.path, 'cover.pdf'), 'not a pdf');
+  const before = files.size;
   await assert.rejects(publishBook(broken, client, OWNER, () => {}));
+  assert.ok(files.size > before, 'the files of the good upload stay');
   const { rows } = await db.query<{ status: string }>('select status from public.books');
   assert.deepEqual(rows, [{ status: 'failed' }]);
   await publish();
+  assert.equal(files.size, before);
 });
