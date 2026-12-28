@@ -61,9 +61,12 @@ export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
 export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
 export type WordSearchBook = Extract<BookSettings, { kind: 'word-search' }>;
 
-const title = z.string().trim().min(3).max(80);
-const subtitle = z.string().trim().min(3).max(120);
-const coverText = { title, subtitle, backCoverText: z.string().trim().min(40).max(600) };
+/** The most characters that fit each place. */
+export const MAX_TEXT_LENGTHS = { title: 80, subtitle: 120, backCoverText: 600 } as const;
+const title = z.string().trim().min(3).max(MAX_TEXT_LENGTHS.title);
+const subtitle = z.string().trim().min(3).max(MAX_TEXT_LENGTHS.subtitle);
+const backCoverText = z.string().trim().max(MAX_TEXT_LENGTHS.backCoverText);
+const coverText = { title, subtitle, backCoverText: backCoverText.min(40) };
 const fitsTitleLimit = ({ title, subtitle = '' }: { title: string; subtitle?: string | undefined }) =>
   title.length + subtitle.length <= MAX_TITLE_LENGTH;
 const titleLimit = { message: `Title and subtitle together must stay under ${MAX_TITLE_LENGTH + 1} characters.` };
@@ -72,8 +75,10 @@ const titleLimit = { message: `Title and subtitle together must stay under ${MAX
 export const titleTextSchema = z.strictObject({ title, subtitle: subtitle.optional() }).refine(fitsTitleLimit, titleLimit);
 export type TitleText = z.infer<typeof titleTextSchema>;
 
-/** The words on the cover. */
-export const coverTextSchema = z.strictObject(coverText).refine(fitsTitleLimit, titleLimit);
+/** The words on the cover. A person may start with only a title. */
+export const coverTextSchema = z
+  .strictObject({ title, subtitle: subtitle.optional(), backCoverText: backCoverText.min(1).optional() })
+  .refine(fitsTitleLimit, titleLimit);
 export type CoverText = z.infer<typeof coverTextSchema>;
 
 const puzzleThemes = z.array(
@@ -82,6 +87,8 @@ const puzzleThemes = z.array(
 const drawings = z.array(
   z.strictObject({ title: z.string().trim().min(2).max(60), scene: z.string().trim().min(20).max(700) }),
 );
+/** What Claude writes is always complete. */
+export const coverPlanSchema = z.strictObject(coverText).refine(fitsTitleLimit, titleLimit);
 export const wordSearchPlanSchema = z.strictObject({ ...coverText, puzzleThemes }).refine(fitsTitleLimit, titleLimit);
 export const coloringPlanSchema = z.strictObject({ ...coverText, drawings }).refine(fitsTitleLimit, titleLimit);
 

@@ -1,5 +1,5 @@
 import {
-  coloringPlanSchema, coverTextSchema, wordSearchPlanSchema, type BookPlan, type ColoringBook, type PuzzleBook,
+  coloringPlanSchema, coverPlanSchema, wordSearchPlanSchema, type BookPlan, type ColoringBook, type PuzzleBook,
   type WordSearchBook,
 } from '../book.ts';
 import { tag, type AskClaude } from '../claude.ts';
@@ -23,7 +23,7 @@ export async function planCover(
     tag('difficulty', settings.difficulty),
     describePuzzles(settings, largePrint),
   ].join('\n');
-  return { ...(await ask({ role: 'plan', instructions, input, schema: coverTextSchema })), puzzleThemes: [], drawings: [] };
+  return { ...(await ask({ role: 'plan', instructions, input, schema: coverPlanSchema })), puzzleThemes: [], drawings: [] };
 }
 
 /** The cover text and one scene per drawing. */

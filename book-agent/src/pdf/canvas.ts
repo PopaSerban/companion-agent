@@ -77,6 +77,12 @@ export function drawParagraph(page: PDFPage, text: string, box: Box, style: Text
   return bottom;
 }
 
+/** Draws wrapped, centered text in the middle of the box. */
+export function drawInMiddle(page: PDFPage, text: string, box: Box, style: TextStyle): void {
+  const height = wrapText(text, style.font, style.size, box.width).length * style.size * LINE_HEIGHT;
+  drawParagraph(page, text, { ...box, height: (box.height + height) / 2, y: box.y }, style);
+}
+
 /** The largest size, up to `max`, at which the wrapped text fits the box. */
 export function fitTextSize(text: string, font: PDFFont, box: Box, max: number, min: number): number {
   for (let size = max; size >= min; size--) {

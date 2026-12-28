@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { TitleText } from '../book.ts';
 import {
-  BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, MIN_FONT_POINTS, MIN_OUTSIDE_MARGIN, MIN_IMAGE_DPI, minInsideMargin,
-  pageLimits, SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES, type PaperName, type Size, type TrimName,
+  coverGuides, coverSize, MIN_FONT_POINTS, MIN_IMAGE_DPI, MIN_OUTSIDE_MARGIN, minInsideMargin, pageLimits, TRIM_SIZES,
+  type PaperName, type Rectangle, type Size, type TrimName,
 } from '../kdp/rules.ts';
 import type { PlacedImage } from './read-images.ts';
 import type { PdfFile, PlacedText } from './read-pdf.ts';
@@ -52,17 +52,11 @@ export function checkDrawings(
   images: readonly PlacedImage[], { trim }: Paperback, pageCount: number, problems: readonly (readonly string[])[],
 ): Check[] {
   const outside = images.filter((image) => !isInside(image, areaInsideMargins(TRIM_SIZES[trim], pageCount, image.pageNumber)));
-  const lowest = Math.min(...images.map(({ dpi }) => dpi));
   const flawed = problems.flatMap((found, index) => (found.length > 0 ? [`drawing ${index + 1}: ${found.join(', ')}`] : []));
   return [
     check('Number of drawings', images.length === problems.length, `${images.length} of ${problems.length} are printed`, 'Build the book again.'),
     checkPages('Drawing margins', outside.map(({ pageNumber }) => pageNumber), 'all drawings are inside the margins', 'Build the book again.'),
-    check(
-      'Drawing resolution',
-      lowest >= MIN_IMAGE_DPI,
-      `at least ${Math.floor(lowest)} dots per inch; KDP asks for ${MIN_IMAGE_DPI}`,
-      'Use larger drawings.',
-    ),
+    checkResolution('Drawing resolution', images),
     check(
       'Clean drawings',
       flawed.length === 0,
@@ -72,27 +66,15 @@ export function checkDrawings(
   ];
 }
 
-export function checkCover(file: PdfFile, settings: Paperback, plan: TitleText, interiorPages: number): Check[] {
+export function checkCover(
+  file: PdfFile, images: readonly PlacedImage[], settings: Paperback, plan: TitleText, interiorPages: number,
+): Check[] {
   const expected = coverSize(settings.trim, interiorPages, settings.paper);
   const page = file.pages[0] ?? { width: 0, height: 0, texts: [] };
-  const trim = TRIM_SIZES[settings.trim];
-  const spine = spineWidth(interiorPages, settings.paper);
-  const safe = BLEED + COVER_SAFE_MARGIN;
-  const spineLeft = BLEED + trim.width;
-  const vertical = { bottom: safe, top: expected.height - safe };
-  const areas: Area[] = [
-    { ...vertical, left: safe, right: spineLeft - COVER_SAFE_MARGIN },
-    { ...vertical, left: spineLeft + SPINE_TEXT_CLEARANCE, right: spineLeft + spine - SPINE_TEXT_CLEARANCE },
-    { ...vertical, left: spineLeft + spine + COVER_SAFE_MARGIN, right: expected.width - safe },
-  ];
-  const barcode = {
-    right: spineLeft - COVER_SAFE_MARGIN,
-    left: spineLeft - COVER_SAFE_MARGIN - BARCODE_AREA.width,
-    bottom: safe,
-    top: safe + BARCODE_AREA.height,
-  };
+  const { safe, barcode } = coverGuides(settings.trim, interiorPages, settings.paper);
+  const areas = [safe.back, safe.front, ...(safe.spine ? [safe.spine] : [])].map((area) => fromBottom(area, expected.height));
   const misplaced = page.texts.filter((text) => !areas.some((area) => isInside(text, area)));
-  const onBarcode = page.texts.filter((text) => overlaps(text, barcode));
+  const onBarcode = page.texts.filter((text) => overlaps(text, fromBottom(barcode, expected.height)));
 
   return [
     check(
@@ -105,8 +87,19 @@ export function checkCover(file: PdfFile, settings: Paperback, plan: TitleText, 
     checkTexts('Safe area', misplaced, 'all text keeps clear of the edges and the spine folds', 'Move or shorten this text.'),
     checkTexts('Barcode area', onBarcode, 'left clear', 'Shorten the back cover text.'),
     checkTitle(page.texts, plan),
+    ...(images.length > 0 ? [checkResolution('Cover picture', images)] : []),
     ...commonChecks(file),
   ];
+}
+
+function checkResolution(name: string, images: readonly PlacedImage[]): Check {
+  const lowest = Math.floor(Math.min(...images.map(({ dpi }) => dpi)));
+  return check(name, lowest >= MIN_IMAGE_DPI, `${lowest} dots per inch; KDP asks for ${MIN_IMAGE_DPI}`, 'Use a larger picture.');
+}
+
+/** Guides count from the top of the sheet, PDF files from the bottom. */
+function fromBottom({ x, y, width, height }: Rectangle, sheetHeight: number): Area {
+  return { left: x, right: x + width, bottom: sheetHeight - y - height, top: sheetHeight - y };
 }
 
 function commonChecks(file: PdfFile): Check[] {

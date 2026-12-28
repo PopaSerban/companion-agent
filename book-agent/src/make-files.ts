@@ -1,12 +1,12 @@
 import type { ColoringSettings, CoverText, PrintSettings, PuzzleWords, TitleText, WordSearchSettings } from './book.ts';
-import type { LineArt } from './coloring/line-art.ts';
-import { drawCover } from './pdf/cover.ts';
+import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { drawInterior } from './pdf/interior.ts';
 import { mazePages } from './pdf/puzzles/maze.ts';
 import type { PuzzlePages } from './pdf/puzzles/pages.ts';
 import { sudokuPages } from './pdf/puzzles/sudoku.ts';
 import { wordSearchPages } from './pdf/puzzles/word-search.ts';
 import { checkCover, checkInterior, type Check } from './preflight/check.ts';
+import { readImages } from './preflight/read-images.ts';
 import { readPdf } from './preflight/read-pdf.ts';
 import type { Difficulty } from './puzzles/difficulty.ts';
 import { forPuzzle } from './puzzles/error.ts';
@@ -51,10 +51,10 @@ export function makePreview(settings: PrintSettings, text: TitleText, words: rea
 
 /** Draws the cover for a finished interior, whose page count decides the width of the spine. */
 export async function makeCover(
-  settings: PrintSettings | ColoringSettings, text: CoverText, pageCount: number, drawing?: LineArt,
+  settings: PrintSettings | ColoringSettings, text: CoverText, pageCount: number, design: CoverDesign = {},
 ): Promise<PrintFile> {
-  const pdf = await drawCover(settings, text, pageCount, drawing);
-  return { pdf, checks: checkCover(await readPdf(pdf), settings, text, pageCount) };
+  const pdf = await drawCover(settings, text, pageCount, design);
+  return { pdf, checks: checkCover(await readPdf(pdf), await readImages(pdf), settings, text, pageCount) };
 }
 
 function createPages(settings: PrintSettings, words: readonly PuzzleWords[], onProgress: OnProgress): PuzzlePages {

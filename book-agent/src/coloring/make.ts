@@ -3,10 +3,11 @@ import { POINTS_PER_INCH, type Size } from '../kdp/rules.ts';
 import type { PrintFile } from '../make-files.ts';
 import { drawColoringInterior } from '../pdf/coloring.ts';
 import { coloringPageCount, pageMargins, printArea } from '../pdf/layout.ts';
+import type { LineArt } from '../pdf/line-art.ts';
 import { checkDrawings, checkInterior } from '../preflight/check.ts';
 import { readImages } from '../preflight/read-images.ts';
 import { readPdf } from '../preflight/read-pdf.ts';
-import { cleanDrawing, type LineArt } from './line-art.ts';
+import { cleanDrawing } from './line-art.ts';
 
 /** Cleans the drawings, puts them in a book and checks the result against the KDP rules. */
 export async function makeColoringInterior(

@@ -1,8 +1,7 @@
 import type { ColoringSettings, TitleText } from '../book.ts';
-import type { LineArt } from '../coloring/line-art.ts';
 import { BLACK, createDocument, drawCentered, type Box } from './canvas.ts';
 import { coloringPageCount, pageMargins } from './layout.ts';
-import { drawLineArt } from './line-art.ts';
+import { drawLineArt, type LineArt } from './line-art.ts';
 import { drawTitlePage, startPage, type Layout } from './pages.ts';
 
 const COLOR_BOXES = { columns: 4, rows: 4, gap: 16 };

@@ -2,6 +2,7 @@
 export * from './form.ts';
 export * from './kdp/rules.ts';
 export { makeCover, makeInterior, makePreview, type OnProgress, type PrintFile } from './make-files.ts';
+export type { CoverDesign } from './pdf/cover.ts';
 export { isLargePrint } from './pdf/interior.ts';
 export type { Check } from './preflight/check.ts';
 export { PuzzleError } from './puzzles/error.ts';
