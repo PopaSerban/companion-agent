@@ -17,8 +17,11 @@
     "@fal-ai/client": "1.11.0",
     "@napi-rs/canvas": "^1.2.1",
     "@supabase/supabase-js": "^2.121.0",
+    "dictionary-en": "^4.0.0",
+    "dictionary-en-gb": "^3.0.0",
     "fontkit": "^3.1.1",
     "naughty-words": "^1.2.0",
+    "nspell": "^2.1.5",
     "pdfjs-dist": "^6.5.438",
     "sharp": "0.35.6",
     "sudoku-core": "4.1.1",
@@ -29,6 +32,7 @@
     "@electric-sql/pglite": "^0.6.4",
     "@iconify-json/fluent-emoji-high-contrast": "1.2.6",
     "@types/node": "^26.6.12",
+    "@types/nspell": "^2.1.6",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   },
@@ -37,6 +41,10 @@
     "node": ">=22.18"
   },
   "imports": {
+    "#dictionaries": {
+      "node": "./src/platform/dictionaries.node.ts",
+      "default": "./src/platform/dictionaries.browser.ts"
+    },
     "#fonts": {
       "node": "./src/platform/fonts.node.ts",
       "default": "./src/platform/fonts.browser.ts"

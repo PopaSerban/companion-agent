@@ -28,6 +28,7 @@ const keepMessagesForTheApp: Plugin = {
 /** The licenses of what the bundle contains ask for their text to travel with it. */
 const BUNDLED_LICENSES = [
   '@cantoo/pdf-lib/LICENSE.md', 'fontkit/LICENSE', 'pdfjs-dist/LICENSE', 'sudoku-core/LICENSE', 'naughty-words/LICENSE',
+  'nspell/license', 'dictionary-en/license', 'dictionary-en-gb/license',
   '@expo-google-fonts/atkinson-hyperlegible/LICENSE_FONT',
 ];
 
@@ -36,14 +37,14 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
 await build({
-  entryPoints: { index: `${root}src/index.ts`, form: `${root}src/form.ts`, kdp: `${root}src/kdp/rules.ts` },
+  entryPoints: { index: `${root}src/index.ts`, form: `${root}src/form.ts`, kdp: `${root}src/kdp/rules.ts`, 'text-checks': `${root}src/text-checks.ts` },
   outdir: output,
   bundle: true,
   minify: true,
   format: 'esm',
   platform: 'browser',
   target: 'es2022',
-  loader: { '.ttf': 'binary' },
+  loader: { '.ttf': 'binary', '.aff': 'binary', '.dic': 'binary' },
   // The app has zod already, and its schemas must come from the same copy.
   external: ['zod'],
   plugins: [keepMessagesForTheApp],
@@ -60,6 +61,7 @@ const manifest = {
     '.': { types: './types/index.d.ts', default: './index.js' },
     './form': { types: './types/form.d.ts', default: './form.js' },
     './kdp': { types: './types/kdp/rules.d.ts', default: './kdp.js' },
+    './text-checks': { types: './types/text-checks.d.ts', default: './text-checks.js' },
   },
   dependencies: { zod: '^4.1.12' },
 };
