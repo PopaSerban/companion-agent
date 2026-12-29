@@ -6,6 +6,7 @@ import { answerWithJob } from '../jobs/routes.ts';
 import { APlusContent, A_PLUS_CREDITS } from './aPlusContent.ts';
 import { BACKGROUND_CREDITS, withoutWebp, type BackgroundRequest } from './backgrounds.ts';
 import { COLORING_PAGES, ColoringPages, type ColoringPagesResult } from './coloringPages.ts';
+import { COVER_FRONT, COVER_FRONT_CREDITS, CoverFrontForm, type CoverFrontRequest } from './coverFronts.ts';
 import { COVER_CREDITS, CoverForm, coverPixels, type CoverRequest } from './covers.ts';
 import { EditForm, editCredits, type EditRequest } from './edits.ts';
 import type { ImageModel } from './imageModel.ts';
@@ -97,6 +98,15 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
     const form = CoverForm.parse(req.body);
     const request: CoverRequest = { ...form, imageUrls: await lendPictures(req, COVER_CREDITS) };
     await answerWithJob(queue, req, res, { kind: BOOK_COVER, request, credits: COVER_CREDITS }, (job) => coverAnswer(request, job));
+  });
+
+  router.post('/api/cover-fronts', readPictures('referenceImages'), async (req, res) => {
+    const form = CoverFrontForm.parse(req.body);
+    const request: CoverFrontRequest = { ...form, imageUrls: await lendPictures(req, COVER_FRONT_CREDITS) };
+    await answerWithJob(queue, req, res, { kind: COVER_FRONT, request, credits: COVER_FRONT_CREDITS }, ({ id, result }) => {
+      const { url, fileId } = (result as PictureResult).file;
+      return { requestId: id, picture: { url, fileId } };
+    });
   });
 
   router.post('/api/generate-a-plus-content', async (req, res) => {

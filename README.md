@@ -55,6 +55,7 @@ Send `Authorization: Bearer <Supabase access token>` with every request, except 
 | `/api/images`, `/api/projects`, `/api/storage/*` | Gallery. `POST /api/images` saves a `picture` with a `name` in a `folder` |
 | `/api/images/subject-mask` | Takes a `picture`, answers with a gray PNG of the same size: white is the subject. Free, nothing is saved |
 | `/api/images/generate-batch`, `/api/edit-image-pro`, `/api/remove-background`, `/api/generate-fal-book-cover`, `/api/generate-a-plus-content` | Pictures |
+| `/api/cover-fronts` | Draws one front cover in a `style`, with the `title` as part of the art. 2 credits. The web app adds the spine and the back |
 | `/api/generate-word-search-puzzles` | Word lists |
 | `/api/jobs/:id` | State and result of a queued job |
 | `/api/research/ideas`, `/api/research/niche`, `/api/research/suggestion` | Niche ideas, a report on one niche, the best of eight ideas |
