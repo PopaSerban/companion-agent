@@ -7,10 +7,9 @@ import { APlusContent, A_PLUS_CREDITS } from './aPlusContent.ts';
 import { BACKGROUND_CREDITS, withoutWebp, type BackgroundRequest } from './backgrounds.ts';
 import { COLORING_PAGES, ColoringPages, type ColoringPagesResult } from './coloringPages.ts';
 import { COVER_FRONT, COVER_FRONT_CREDITS, CoverFrontForm, type CoverFrontRequest } from './coverFronts.ts';
-import { COVER_CREDITS, CoverForm, coverPixels, type CoverRequest } from './covers.ts';
 import { EditForm, editCredits, type EditRequest } from './edits.ts';
 import type { ImageModel } from './imageModel.ts';
-import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, BOOK_COVER, IMAGE_EDIT } from './recipes.ts';
+import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, IMAGE_EDIT } from './recipes.ts';
 import type { PictureResult } from './singlePicture.ts';
 import { preparePicture, readPictures } from './uploads.ts';
 
@@ -36,21 +35,6 @@ function editAnswer(userId: string, { imageUrls: _, ...options }: EditRequest, {
     imageKit: [{ ...file, fileName }],
     description: null,
     timestamp: new Date().toISOString(),
-  };
-}
-
-function coverAnswer({ coverDimension, title, author, niche, imageUrls }: CoverRequest, { id, result }: JobView) {
-  return {
-    success: true,
-    requestId: id,
-    title,
-    author,
-    niche,
-    coverDimension,
-    creditsSpent: COVER_CREDITS,
-    referenceImagesUsed: imageUrls.length,
-    imageKitUrls: [(result as PictureResult).file.url],
-    dimensions: { ...coverPixels(coverDimension), dpi: 300 },
   };
 }
 
@@ -92,12 +76,6 @@ export function imageRoutes(queue: Queue, model: ImageModel): Router {
       const { url, fileId } = (result as PictureResult).file;
       return { requestId: id, picture: { url, fileId } };
     });
-  });
-
-  router.post('/api/generate-fal-book-cover', readPictures('referenceImages'), async (req, res) => {
-    const form = CoverForm.parse(req.body);
-    const request: CoverRequest = { ...form, imageUrls: await lendPictures(req, COVER_CREDITS) };
-    await answerWithJob(queue, req, res, { kind: BOOK_COVER, request, credits: COVER_CREDITS }, (job) => coverAnswer(request, job));
   });
 
   router.post('/api/cover-fronts', readPictures('referenceImages'), async (req, res) => {

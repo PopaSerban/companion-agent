@@ -26,7 +26,7 @@ import { logRequests } from './http/logging.ts';
 import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts';
 import { FalImageModel, type ImageModel } from './images/imageModel.ts';
 import { COVER_FRONT, coverFrontRecipe } from './images/coverFronts.ts';
-import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, BOOK_COVER, IMAGE_EDIT, aPlusRecipe, backgroundRecipe, coverRecipe, editRecipe } from './images/recipes.ts';
+import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, IMAGE_EDIT, aPlusRecipe, backgroundRecipe, editRecipe } from './images/recipes.ts';
 import { imageRoutes } from './images/routes.ts';
 import { singlePictureHandler, type PictureRecipe } from './images/singlePicture.ts';
 import { SupabaseJobStore } from './jobs/jobStore.ts';
@@ -84,7 +84,6 @@ export function createWorkers(config: Config, logger: Logger, { files, text, ima
     [COLORING_PAGES]: coloringPagesHandler(text, images, files, (batch) => history.rememberBatch(batch), logger),
     [IMAGE_EDIT]: onePicture(editRecipe),
     [BACKGROUND_REMOVAL]: onePicture(backgroundRecipe),
-    [BOOK_COVER]: onePicture(coverRecipe),
     [COVER_FRONT]: onePicture(coverFrontRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
     [WORD_LIST]: wordListHandler(text, count, logger),

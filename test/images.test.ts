@@ -13,8 +13,7 @@ import { FalImageModel } from '../src/images/imageModel.ts';
 import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
 import type { APlusRequest } from '../src/images/aPlusContent.ts';
-import { CoverForm, toPrintCover } from '../src/images/covers.ts';
-import { aPlusRecipe, backgroundRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
+import { aPlusRecipe, backgroundRecipe, editRecipe } from '../src/images/recipes.ts';
 import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
 import { preparePicture } from '../src/images/uploads.ts';
 import { SupabaseJobStore, type Job } from '../src/jobs/jobStore.ts';
@@ -326,21 +325,6 @@ test('removing a background costs one credit, and WebP is sent as PNG', async ()
   assert.deepEqual([cut.creditsUsed, cut.path, cut.order.endpoint], [1, '/u_ana/no_background.png', 'pixelcut/background-removal']);
 });
 
-const coverFields = { title: 'Cozy "Cats"', author: 'Ana Pop', niche: 'cats', coverDescription: '', coverDimension: '8.5x11', frontObjects: '["a cat, asleep","a lamp"]', backObjects: '[]', folderName: 'My Cats' };
-
-test('a cover form becomes one order with the words and things of the book', async () => {
-  const form = CoverForm.parse(coverFields);
-  const cover = await make(coverRecipe, { ...form, imageUrls: [] }, 5);
-  assert.deepEqual([cover.creditsUsed, cover.path], [5, '/u_ana/my_cats/cover_8.5x11.jpg']);
-  assert.equal(cover.order.endpoint, 'google/nano-banana-3');
-  assert.match(String(cover.order.input.prompt), /shows a cat, asleep, a lamp\./);
-  assert.doesNotMatch(String(cover.order.input.prompt), /undefined|false|Design:/);
-
-  const styled = await make(coverRecipe, { ...form, imageUrls: ['https://fal.example.com/a'] }, 5);
-  assert.equal(styled.order.endpoint, 'google/nano-banana-3/edit');
-  assert.equal(CoverForm.safeParse({ ...coverFields, frontObjects: '[broken' }).success, false);
-});
-
 test('a transparent page gets white paper before the model sees it', async () => {
   const buffer = await sharp({ create: { width: 4, height: 4, channels: 4, background: '#0000' } }).png().toBuffer();
   const { data } = await preparePicture({ buffer, mimetype: 'image/png' } as Express.Multer.File);
@@ -352,21 +336,10 @@ test('a small file that unpacks to a huge picture is refused', async () => {
   await assert.rejects(preparePicture({ buffer, mimetype: 'image/png' } as Express.Multer.File), { code: 'picture_too_large' });
 });
 
-test('a cover has the exact print size with bleed', async () => {
-  const picture = await sharp({ create: { width: 480, height: 320, channels: 3, background: '#357' } }).png().toBuffer();
-  const { width, height, density, format } = await sharp(await toPrintCover(picture, '6x9')).metadata();
-  assert.deepEqual([width, height, density, format], [3691, 2775, 300, 'jpeg']);
-});
-
-test('the web app gets the links of covers and A+ content', async () => {
+test('the web app gets the link of A+ content', async () => {
   const file = { fileId: 'f', url: 'https://images.example.com/x.jpg', thumbnailUrl: '' };
   starting([200, { id: 'job', status: 'succeeded', result: { fileName: 'x.jpg', file }, error: null }]);
   const headers = { Authorization: `Bearer ${supabase.tokens.ana}` };
-
-  const body = new FormData();
-  for (const [name, value] of Object.entries(coverFields)) body.append(name, value);
-  const cover = await fetch(`${api}/api/generate-fal-book-cover`, { method: 'POST', body, headers });
-  assert.deepEqual(((await cover.json()) as any).imageKitUrls, [file.url]);
 
   const aPlus = await fetch(`${api}/api/generate-a-plus-content`, {
     method: 'POST',
