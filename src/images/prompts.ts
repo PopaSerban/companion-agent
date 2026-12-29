@@ -1,3 +1,5 @@
+import type { BookSize } from './bookSizes.ts';
+
 /** Who the book is for: 0 young children, 1 older children and teenagers, 2 adults. The web app sends these numbers. */
 export type Audience = 0 | 1 | 2;
 
@@ -25,7 +27,11 @@ const STYLES = {
 export type Style = keyof typeof STYLES;
 export const STYLE_NAMES = Object.keys(STYLES) as [Style, ...Style[]];
 
-type Look = { style?: Style | undefined; hasReference?: boolean };
+type Look = { style?: Style | undefined; hasReference?: boolean; fills?: BookSize | undefined };
+
+const WITH_MARGIN = 'The whole picture is visible, with a wide empty white margin on all four sides.';
+const TO_THE_EDGE =
+  'The scene fills the whole picture up to all four edges, and its background is cut off there like in a photograph. Faces, hands and other important things keep a clear distance from the edges.';
 
 const lookOf = ({ style, hasReference }: Look) => [
   ...(style ? [`Style: ${STYLES[style]}`] : []),
@@ -39,7 +45,7 @@ export const drawingPrompt = (audience: Audience, scene: string, look: Look = {}
 ${LINES[audience]}${lookOf(look)}
 Every outline is closed and every shape is plain white inside, on a pure white background.
 Hair, fur, shadows and night skies are open white shapes, ready to be colored.
-The whole picture is visible, with a wide empty white margin on all four sides.
+${look.fills ? TO_THE_EDGE : WITH_MARGIN}
 Signs, books and clothes are blank and unlettered.
 
 ${scene}`;

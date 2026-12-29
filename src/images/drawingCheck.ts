@@ -15,7 +15,7 @@ async function readGray(image: Sharp) {
 }
 
 /** What makes a drawing hard to color or print. The same rules as in the book agent. Throws when the page is empty. */
-export async function findProblems(drawing: Buffer): Promise<string[]> {
+export async function findProblems(drawing: Buffer, { mayTouchEdges = false } = {}): Promise<string[]> {
   const { dots, width, height } = await readGray(sharp(drawing).flatten({ background: 'white' }));
   const edges = { left: 0, right: 0, top: 0, bottom: 0 };
   let [ink, gray] = [0, 0];
@@ -36,7 +36,7 @@ export async function findProblems(drawing: Buffer): Promise<string[]> {
   const small = await readGray(sharp(dots, { raw: { width, height, channels: 1 } }).resize(SOLID_GRID, SOLID_GRID, { fit: 'fill' }));
   const solid = small.dots.filter((dot) => dot < 20).length;
   return [
-    ...(Math.max(...Object.values(edges)) >= MIN_CUT_DOTS ? ['it runs off its edge'] : []),
+    ...(!mayTouchEdges && Math.max(...Object.values(edges)) >= MIN_CUT_DOTS ? ['it runs off its edge'] : []),
     ...(gray / dots.length > MAX_GRAY_SHARE ? ['it has gray shading'] : []),
     ...(solid / small.dots.length > MAX_SOLID_SHARE ? ['it has large black areas'] : []),
   ];

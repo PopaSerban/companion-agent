@@ -122,6 +122,22 @@ test('a set follows its themes in order and takes its look from the first good p
   }
 });
 
+test('a drawing can fill a page of the book up to the cut edge', async () => {
+  const images = new FakeImages();
+  const storage = new MemoryStorage();
+  const handler = (category: number) => coloringPagesHandler(new FakeText({ scenes: ['a forest', 'a castle', 'a lake'] }), images, storage, async () => {}, logger)(
+    { ...job, request: { ...request, category, fills: '6x9' } }, signal, noReport,
+  );
+  await handler(0);
+  const { width, height, density } = await sharp([...storage.data.values()][0]).metadata();
+  assert.deepEqual([width, height, density], [1838, 2775, 300], '6.125 x 9.25 inches');
+  assert.deepEqual(images.orders[0]!.input.image_size, { width: 1360, height: 2048 });
+  assert.match(String(images.orders[0]!.input.prompt), /up to all four edges/);
+  await handler(2);
+  assert.equal(images.orders.at(-1)!.input.aspect_ratio, '2:3');
+  assert.deepEqual(await findProblems(await drawingOf('#000', { width: 2, height: 60, left: 0, top: 50 }), { mayTouchEdges: true }), []);
+});
+
 test('themes that are too long for the database are refused', () => {
   const themes = Array.from({ length: 100 }, () => ({ title: 'x', words: Array(60).fill('a long word for a puzzle') }));
   assert.match(ColoringPages.safeParse({ ...request, themes }).error!.message, /Send fewer/);
