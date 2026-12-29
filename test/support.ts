@@ -4,7 +4,7 @@ import http, { type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import type { FileStorage, StoredFile } from '../src/gallery/fileStorage.ts';
-import type { ImageModel, ImageOrder } from '../src/images/imageModel.ts';
+import type { ImageModel, ImageOrder, Receipt } from '../src/images/imageModel.ts';
 import type { BookFacts, SearchPage } from '../src/research/amazonPages.ts';
 import type { BookShop } from '../src/research/bookShop.ts';
 import type { Question, TextModel } from '../src/text/textModel.ts';
@@ -142,17 +142,35 @@ export class FakeText implements TextModel {
   }
 }
 
-/** Draws black pages for free. A prompt with "broken" in it fails. */
+/** For handlers whose progress does not matter. */
+export const noReport = () => {};
+
+/** A white page with one shape on it. */
+export const drawingOf = (color: string, { width, height, left, top } = { width: 40, height: 4, left: 80, top: 100 }) =>
+  sharp({ create: { width: 200, height: 260, channels: 3, background: '#fff' } })
+    .composite([{ input: { create: { width, height, channels: 3, background: color } }, left, top }])
+    .png()
+    .toBuffer();
+
+/** Draws one line for free. A prompt with "broken" in it fails, and one with "gray" gets gray shading. */
 export class FakeImages implements ImageModel {
   orders: ImageOrder[] = [];
+  /** Orders of an earlier server that were collected. */
+  collected: string[] = [];
 
   async lend(_picture: Buffer, type: string) {
     return `https://fal.example.com/${type}`;
   }
-  async draw(order: ImageOrder) {
-    this.orders.push(order);
-    if (String(order.input.prompt).includes('broken')) throw new Error('no picture');
-    return sharp({ create: { width: 20, height: 30, channels: 3, background: '#111' } }).png().toBuffer();
+  async draw(order: ImageOrder, _signal: AbortSignal, receipt?: Receipt) {
+    if (receipt?.requestId) {
+      this.collected.push(receipt.requestId);
+    } else {
+      const number = this.orders.push(order);
+      receipt?.onOrdered(`order-${number}`);
+    }
+    const prompt = String(order.input.prompt);
+    if (prompt.includes('broken')) throw new Error('no picture');
+    return prompt.includes('gray') ? drawingOf('#666', { width: 150, height: 150, left: 25, top: 50 }) : drawingOf('#111');
   }
 }
 

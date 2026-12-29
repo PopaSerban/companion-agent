@@ -5,7 +5,9 @@ import type { Job, JobStore } from './jobStore.ts';
 
 export type Outcome = { result: object; creditsUsed: number };
 /** Does the work of one kind of job. The signal fires when another server has taken the job over. */
-export type Handler = (job: Job, signal: AbortSignal) => Promise<Outcome>;
+export type Handler = (job: Job, signal: AbortSignal, report: Report) => Promise<Outcome>;
+/** Saves how far the job is, for its owner and for a server that takes it over. Never fails. */
+export type Report = (progress: object) => void;
 
 type Options = { concurrency: number; leaseSeconds: number; idleMs: number };
 const HOUR_MS = 60 * 60 * 1000;
@@ -94,7 +96,7 @@ export class Worker {
     }, (this.options.leaseSeconds * 1000) / 3);
 
     try {
-      const { result, creditsUsed } = await this.handlers[job.kind]!(job, lost.signal);
+      const { result, creditsUsed } = await this.handlers[job.kind]!(job, lost.signal, this.reporter(job, log));
       const saved = await this.finish(() => this.store.succeed(job, result, creditsUsed));
       if (saved) log.info({ creditsUsed }, 'job done');
       else log.warn('another server took this job over');
@@ -107,6 +109,25 @@ export class Worker {
     } finally {
       clearInterval(renewal);
     }
+  }
+
+  /** Saves one report at a time. While it is busy, only the newest one waits. */
+  private reporter(job: Job, log: Logger): Report {
+    let newest: object | null = null;
+    let busy = false;
+    return (progress) => {
+      newest = progress;
+      if (busy) return;
+      busy = true;
+      void (async () => {
+        while (newest) {
+          const next = newest;
+          newest = null;
+          await this.store.saveProgress(job, next).catch((error: unknown) => log.warn({ err: error }, 'could not save the progress'));
+        }
+        busy = false;
+      })();
+    };
   }
 
   /** Tries more than once, because a finished job that is not saved would run, and cost, again. */

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createLogger } from '../src/http/logging.ts';
 import { englishWords } from '../src/words/dictionary.ts';
 import { WordListOrder, collectWords, wordListHandler, type WordListResult } from '../src/words/wordList.ts';
-import { FakeText } from './support.ts';
+import { FakeText, noReport } from './support.ts';
 
 const { signal } = new AbortController();
 const forest = WordListOrder.parse({ description: 'forest', puzzles: 1, wordsPerPuzzle: 4 });
@@ -23,16 +23,16 @@ test('Romanian words lose their accents and skip the English dictionary', async 
 
 test('a theme that runs dry ends early and says so', async () => {
   const text = new FakeText({ words: ['oak', 'fern'] });
-  const { result, creditsUsed } = await handler(text)(job, signal);
+  const { result, creditsUsed } = await handler(text)(job, signal, noReport);
   assert.deepEqual(result, { words: ['oak', 'fern'], warning: 'We found 2 different words of the 4 you asked for.' });
   assert.deepEqual([creditsUsed, text.inputs.length], [1, 2]);
-  await assert.rejects(handler(new FakeText({ words: [] }))(job, signal), /credit is back/);
+  await assert.rejects(handler(new FakeText({ words: [] }))(job, signal, noReport), /credit is back/);
 });
 
 test('the longest list fits in the database', async () => {
   const longest = [...(await englishWords())].filter((word) => word.length <= 20).sort((a, b) => b.length - a.length).slice(0, 3000);
   const request = WordListOrder.parse({ description: 'forest', puzzles: 200, wordsPerPuzzle: 50 });
-  const { result } = await handler(new FakeText({ words: longest }))({ ...job, request }, signal);
+  const { result } = await handler(new FakeText({ words: longest }))({ ...job, request }, signal, noReport);
   assert.equal((result as WordListResult).words.length, 2500);
   // Postgres adds a space after each comma.
   assert.ok(JSON.stringify(result).length + 2500 < 65_536);

@@ -75,7 +75,7 @@ test('users read only their own jobs and cannot call the credit functions', asyn
 });
 
 const claim = async () =>
-  (await database.query<{ id: string; attempts: number }>(`select * from public.claim_job('{image}', 60)`)).rows[0];
+  (await database.query<{ id: string; attempts: number; result: unknown }>(`select * from public.claim_job('{image}', 60)`)).rows[0];
 const loseServer = (id: string) => database.query(`update public.jobs set lease_until = now() - interval '1 second' where id = $1`, [id]);
 
 test('each job goes to one server, and nobody can fill the whole queue', async () => {
@@ -93,8 +93,10 @@ test('each job goes to one server, and nobody can fill the whole queue', async (
 test('a job survives one dead server, and gives its credits back after two', async () => {
   const { id } = await start('unlucky', 4);
   assert.equal((await claim())?.attempts, 1);
+  await database.query(`update public.jobs set result = '{"files": [1]}' where id = $1`, [id]);
   await loseServer(id);
-  assert.equal((await claim())?.attempts, 2);
+  const taken = await claim();
+  assert.deepEqual([taken?.attempts, taken?.result], [2, { files: [1] }], 'the next server sees the progress');
 
   const renew = async (attempt: number) => (await one<{ kept: boolean }>(`select public.renew_job($1, $2, 60) as kept`, [id, attempt])).kept;
   assert.equal(await renew(1), false, 'the first server has lost it');

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-/** The parts of a row in the jobs table that the work needs. */
-export type Job = { id: string; owner_id: string; kind: string; request: unknown; credits_reserved: number; attempts: number };
+/** The parts of a row in the jobs table that the work needs. The result holds what an earlier server saved. */
+export type Job = { id: string; owner_id: string; kind: string; request: unknown; credits_reserved: number; attempts: number; result?: unknown };
 
 /** Where the jobs live. Tests replace it. */
 export interface JobStore {
@@ -9,6 +9,8 @@ export interface JobStore {
   claim(kinds: string[], leaseSeconds: number): Promise<Job | null>;
   /** Keeps a job for longer. Returns false when it is no longer ours. */
   renew(job: Job, leaseSeconds: number): Promise<boolean>;
+  /** Saves how far a running job is. Changes nothing when it is no longer ours. */
+  saveProgress(job: Job, progress: object): Promise<void>;
   /** Both ways to end a job return false when it is no longer ours, and then change nothing. */
   succeed(job: Job, result: object, creditsUsed: number): Promise<boolean>;
   /** Also gives all credits back. */
@@ -32,6 +34,14 @@ export class SupabaseJobStore implements JobStore {
 
   renew(job: Job, leaseSeconds: number): Promise<boolean> {
     return this.call('renew_job', { p_job_id: job.id, p_attempt: job.attempts, p_lease_seconds: leaseSeconds });
+  }
+
+  async saveProgress(job: Job, progress: object): Promise<void> {
+    const { error } = await this.supabase
+      .from('jobs')
+      .update({ result: progress })
+      .match({ id: job.id, attempts: job.attempts, status: 'running' });
+    if (error) throw error;
   }
 
   succeed(job: Job, result: object, creditsUsed: number): Promise<boolean> {

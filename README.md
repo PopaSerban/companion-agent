@@ -65,6 +65,8 @@ Errors always look like `{ "error": "text for people", "code": "text_for_program
 
 Queued work waits for the result by default. Send `Prefer: respond-async` to get the job at once, and ask `/api/jobs/:id` later. With an `Idempotency-Key` header, a repeated request does not cost credits twice.
 
+A coloring page batch saves its progress. While it runs, the `result` of its job is `{ folder, total, failed, files }`, and `files` grows as pages finish. A page that fails or has a flaw is drawn a second time. If the flaw stays, the page is kept and its `problems` say what is wrong. When a server dies, the next one keeps the finished pages and collects the pictures that were already ordered.
+
 ## Amazon pages
 Niche research opens public search and book pages of Amazon with Puppeteer: one page every 4 seconds for the whole server, each page at most once a day. It does not hide that it is an automated browser. When Amazon shows a captcha or refuses, all research stops for an hour and the credits go back.
 

@@ -8,6 +8,8 @@ import { requireUser } from '../src/auth/requireUser.ts';
 import { errorHandler } from '../src/http/errors.ts';
 import { createLogger, logRequests } from '../src/http/logging.ts';
 import { ColoringPages, coloringPagesHandler, type Batch } from '../src/images/coloringPages.ts';
+import { findProblems } from '../src/images/drawingCheck.ts';
+import { FalImageModel } from '../src/images/imageModel.ts';
 import { toPrintPage } from '../src/images/printPage.ts';
 import { imageRoutes } from '../src/images/routes.ts';
 import type { APlusRequest } from '../src/images/aPlusContent.ts';
@@ -15,20 +17,22 @@ import { CoverForm, toPrintCover } from '../src/images/covers.ts';
 import { aPlusRecipe, backgroundRecipe, coverRecipe, editRecipe } from '../src/images/recipes.ts';
 import { singlePictureHandler, type PictureRecipe } from '../src/images/singlePicture.ts';
 import { preparePicture } from '../src/images/uploads.ts';
-import type { Job } from '../src/jobs/jobStore.ts';
+import { SupabaseJobStore, type Job } from '../src/jobs/jobStore.ts';
 import { Queue } from '../src/jobs/queue.ts';
 import { jobRoutes } from '../src/jobs/routes.ts';
-import { FakeImages, FakeSupabase, FakeText, MemoryStorage, listen } from './support.ts';
+import { FakeImages, FakeSupabase, FakeText, MemoryStorage, drawingOf, listen, noReport } from './support.ts';
 
 const supabase = new FakeSupabase();
 const logger = createLogger('silent');
 const servers: Server[] = [];
 let api: string;
+let store: SupabaseJobStore;
 let balance = 100;
 
 before(async () => {
   const database = await listen(supabase.listener);
   const client = createClient(database.url, 'service', { auth: { persistSession: false } });
+  store = new SupabaseJobStore(client);
   const app = express();
   const queue = new Queue(client, async () => balance);
   app.use(logRequests(logger), express.json(), requireUser(client), jobRoutes(queue), imageRoutes(queue, new FakeImages()), errorHandler);
@@ -58,18 +62,78 @@ test('a batch costs only the pages that worked, and lands in the folder of its o
   const batches: Batch[] = [];
   const remember = async (batch: Batch) => { batches.push(batch); throw new Error('history is down'); };
   const images = new FakeImages();
-  const { result, creditsUsed } = await coloringPagesHandler(new FakeText({ scenes: ['a cat', 'a broken dog', 'a bird'] }), images, storage, remember, logger)(job, signal);
+  const { result, creditsUsed } = await coloringPagesHandler(new FakeText({ scenes: ['a cat', 'a broken dog', 'a bird'] }), images, storage, remember, logger)(job, signal, noReport);
 
   assert.equal(creditsUsed, 2);
   assert.equal((result as { failed: number }).failed, 1);
   assert.deepEqual([...storage.files.values()].map(({ filePath }) => filePath).sort(), ['/u_ana/batch/my_pets/page_1.png', '/u_ana/batch/my_pets/page_3.png']);
   assert.deepEqual(batches[0]?.scenes, ['a cat', 'a bird']);
   assert.match(images.orders[0]!.endpoint, /gpt-image/, 'bold shapes for young children');
+  assert.equal(images.orders.length, 4, 'the page that failed was tried twice');
+});
+
+test('a server that takes a batch over pays only for what was never ordered', async () => {
+  const text = new FakeText({ scenes: [] });
+  const images = new FakeImages();
+  const reports: any[] = [];
+  const result = {
+    folder: 'my_pets', total: 4, failed: 1, files: [{ page: 2, fileId: 'old', url: 'https://images.example.com/2.png' }],
+    resume: { scenes: ['a cat', 'a dog', 'a bird', 'a fish'], failed: [4], orders: { 1: 'paid' } },
+  };
+  const handler = coloringPagesHandler(text, images, new MemoryStorage(), async () => {}, logger);
+  const outcome = await handler({ ...job, result }, signal, (progress) => reports.push(structuredClone(progress)));
+
+  assert.equal(text.inputs.length, 0, 'the scenes stay the same');
+  assert.deepEqual([images.collected, images.orders.length], [['paid'], 1]);
+  assert.deepEqual((outcome.result as any).files.map(({ page }: any) => page), [1, 2, 3]);
+  assert.deepEqual([outcome.creditsUsed, (outcome.result as any).failed], [3, 1]);
+  assert.ok(reports.some(({ resume }) => resume.orders[3] === 'order-1'), 'a new order is saved before its picture is there');
+  assert.deepEqual(reports.at(-1).resume.orders, {});
+});
+
+test('a flawed drawing is made again once, then kept with a note', async () => {
+  const images = new FakeImages();
+  const handler = coloringPagesHandler(new FakeText({ scenes: ['gray fog', 'a cat', 'a dog'] }), images, new MemoryStorage(), async () => {}, logger);
+  const { result, creditsUsed } = await handler(job, signal, noReport);
+  assert.deepEqual((result as any).files.map(({ problems }: any) => problems), [['it has gray shading'], undefined, undefined]);
+  assert.deepEqual([images.orders.length, creditsUsed], [4, 3]);
+});
+
+test('the check finds what makes a drawing hard to color', async () => {
+  assert.deepEqual(await findProblems(await drawingOf('#000')), []);
+  assert.deepEqual(await findProblems(await drawingOf('#000', { width: 100, height: 100, left: 50, top: 50 })), ['it has large black areas']);
+  assert.deepEqual(await findProblems(await drawingOf('#000', { width: 2, height: 60, left: 0, top: 50 })), ['it runs off its edge']);
+  await assert.rejects(findProblems(await drawingOf('#fff')), /empty/);
+});
+
+test('a paid picture is collected again after a lost connection, not ordered again', async (t) => {
+  const calls: string[] = [];
+  let downloads = 0;
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    calls.push(url);
+    if (url.includes('/status')) return Response.json({ status: 'COMPLETED' });
+    if (url.includes('/requests/')) return Response.json({ images: [{ url: 'https://files.example.com/1.png' }] });
+    if (!url.includes('files.example.com')) return Response.json({ request_id: 'new' });
+    if (++downloads === 1) throw new TypeError('fetch failed');
+    return new Response('picture');
+  });
+  const model = new FalImageModel('key');
+  const order = { endpoint: 'google/nano-banana-3', input: {} };
+  const ordered: string[] = [];
+  const onOrdered = (id: string) => ordered.push(id);
+  const submits = () => calls.filter((url) => !url.includes('/requests/') && !url.includes('files.example.com')).length;
+
+  assert.equal(String(await model.draw(order, signal, { onOrdered })), 'picture');
+  assert.deepEqual([downloads, submits(), ordered], [2, 1, ['new']]);
+  await model.draw(order, signal, { requestId: 'old', onOrdered });
+  assert.equal(submits(), 1);
+  assert.ok(calls.some((url) => url.includes('/requests/old')));
 });
 
 test('a batch without any page fails, so all credits come back', async () => {
   const text = new FakeText({ scenes: ['broken 1', 'broken 2', 'broken 3'] });
-  await assert.rejects(coloringPagesHandler(text, new FakeImages(), new MemoryStorage(), async () => {}, logger)(job, signal), /could not draw/);
+  await assert.rejects(coloringPagesHandler(text, new FakeImages(), new MemoryStorage(), async () => {}, logger)(job, signal, noReport), /could not draw/);
 });
 
 test('the largest batch fits in the database, so its credits are never given back by mistake', async () => {
@@ -79,11 +143,13 @@ test('the largest batch fits in the database, so its credits are never given bac
   const uuid = '00000000-0000-4000-8000-000000000001';
   const storage = new MemoryStorage();
   storage.upload = async (path, name) => ({ fileId: 'i'.repeat(24), url: `https://ik.imagekit.io/account${path}/${name}_123456789`, thumbnailUrl: 't'.repeat(300) });
-  const text = new FakeText({ scenes: Array.from({ length: 100 }, (_, page) => `scene ${page}`) });
+  const text = new FakeText({ scenes: Array.from({ length: 100 }, (_, page) => `scene ${page} ${'x'.repeat(200)}`) });
   const images = new FakeImages();
+  let saved = {};
   const handler = coloringPagesHandler(text, images, storage, async () => {}, logger);
-  const { result } = await handler({ ...job, owner_id: uuid, request: { ...request, folder, count: 100, category: 2 } }, signal);
+  const { result } = await handler({ ...job, owner_id: uuid, request: { ...request, folder, count: 100, category: 2 } }, signal, (progress) => { saved = progress; });
   assert.ok(JSON.stringify(result).length < 32_000);
+  assert.ok(JSON.stringify(saved).length < 60_000 && 'resume' in saved);
   assert.match(images.orders[0]!.endpoint, /nano-banana/, 'fine detail for adults');
 });
 
@@ -122,6 +188,21 @@ test('a client can take the job and come back later', async () => {
   const id = '00000000-0000-4000-8000-000000000009';
   await fetch(`${api}/api/jobs/${id}`, { headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
   assert.match(supabase.requests.at(-1)!.query, /owner_id=eq\.ana/, 'only the jobs of the user');
+});
+
+test('a running batch shows its finished pages, but not what the server keeps for itself', async () => {
+  const result = { folder: 'pets', total: 3, failed: 0, files: [{ page: 2, fileId: 'f', url: 'u' }], resume: { scenes: ['a cat'] } };
+  supabase.answers['/rest/v1/jobs'] = [200, [{ id: 'job', status: 'running', result, error: null }]];
+  const response = await fetch(`${api}/api/jobs/00000000-0000-4000-8000-000000000009`, { headers: { Authorization: `Bearer ${supabase.tokens.ana}` } });
+  delete supabase.answers['/rest/v1/jobs'];
+  const { resume: _, ...visible } = result;
+  assert.deepEqual(((await response.json()) as any).result, visible);
+});
+
+test('progress is saved only while the job belongs to this server', async () => {
+  await store.saveProgress({ ...job, attempts: 2 }, { failed: 0 });
+  const { method, query, body } = supabase.requests.at(-1)!;
+  assert.deepEqual([method, query, body], ['PATCH', 'id=eq.job&attempts=eq.2&status=eq.running', { result: { failed: 0 } }]);
 });
 
 test('problems are told plainly', async () => {
@@ -171,7 +252,7 @@ async function make<Request>(recipe: PictureRecipe<Request>, request: Request, r
   const storage = new MemoryStorage();
   const images = new FakeImages();
   const handler = singlePictureHandler(recipe, images, storage, async () => {}, logger);
-  const { creditsUsed } = await handler({ ...job, request: request as object, credits_reserved: reserved }, signal);
+  const { creditsUsed } = await handler({ ...job, request: request as object, credits_reserved: reserved }, signal, noReport);
   return { creditsUsed, order: images.orders[0]!, path: [...storage.files.values()][0]!.filePath };
 }
 

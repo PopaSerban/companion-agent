@@ -22,7 +22,7 @@ function batchAnswer({ id, result }: JobView) {
     generated: files.length,
     failed,
     total: files.length + failed,
-    images: files.map((file) => ({ imagekit: { upscaled: file } })),
+    images: files.map(({ fileId, url }) => ({ imagekit: { upscaled: { fileId, url } } })),
   };
 }
 

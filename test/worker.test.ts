@@ -8,6 +8,7 @@ import { Worker, type Handler } from '../src/jobs/worker.ts';
 
 class MemoryJobs implements JobStore {
   ended: Record<string, unknown> = {};
+  progress: object[] = [];
   owned = true;
   saveErrors = 0;
   keptDays = 0;
@@ -22,6 +23,10 @@ class MemoryJobs implements JobStore {
   }
   async deleteFinishedBefore(date: Date) {
     this.keptDays = Math.round((Date.now() - date.getTime()) / 86_400_000);
+  }
+  async saveProgress(_job: Job, progress: object) {
+    await sleep(5);
+    this.progress.push(progress);
   }
   async renew() {
     return this.owned;
@@ -68,6 +73,18 @@ test('stopping waits for the running job, and saving it is tried again', async (
   await worker.stop();
   assert.deepEqual(store.ended, { slow: 1 });
   assert.equal(store.keptDays, 30, 'older jobs are deleted');
+});
+
+test('progress is saved one at a time, and only the newest report waits', async () => {
+  const store = new MemoryJobs('steps');
+  const worker = startWorker(store, async (_job, _signal, report) => {
+    for (const done of [1, 2, 3]) report({ done });
+    await sleep(20);
+    return { result: {}, creditsUsed: 1 };
+  });
+  await sleep(10);
+  await worker.stop();
+  assert.deepEqual(store.progress, [{ done: 1 }, { done: 3 }]);
 });
 
 test('a job that another server took over is left alone', async () => {
