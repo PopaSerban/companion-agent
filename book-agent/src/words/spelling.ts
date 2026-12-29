@@ -16,15 +16,26 @@ async function loadCheckers(): Promise<Checker[]> {
   return dictionaries.map(({ aff, dic }) => nspell(decoder.decode(aff), decoder.decode(dic)));
 }
 
-/** Words that are neither American nor British English. `known` holds texts whose words are right, such as names. */
+/** A text with more unknown words than this is in another language, not full of mistakes. */
+const MAX_UNKNOWN_SHARE = 0.4;
+
+/**
+ * Words that are neither American nor British English. `known` holds texts whose words are right, such as names.
+ * Only a hint: a correct name or invented word can be missing from every dictionary. Nothing is found in a text
+ * that is not English.
+ */
 export async function findMisspellings(text: string, known: readonly string[] = []): Promise<Misspelling[]> {
   const languages = await (checkers ??= loadCheckers());
   const knownWords = new Set([...OUR_WORDS, ...wordsOf(known.join(' ')).map((word) => word.toLowerCase())]);
-  const isRight = (word: string) =>
-    knownWords.has(word.toLowerCase().replace(/'s$/, '')) ||
-    // The dictionaries have "Sudoku" with a capital only.
+  const isKnown = (word: string) => knownWords.has(word.toLowerCase().replace(/'s$/, ''));
+  // The dictionaries have "Sudoku" with a capital only.
+  const isEnglish = (word: string) =>
     [word, word[0]!.toUpperCase() + word.slice(1)].some((form) => languages.some((language) => language.correct(form)));
-  return [...new Set(wordsOf(text))].filter((word) => !isRight(word)).map((word) => {
+
+  const words = [...new Set(wordsOf(text))].filter((word) => !isKnown(word));
+  const unknown = words.filter((word) => !isEnglish(word));
+  if (unknown.length > 1 && unknown.length / words.length > MAX_UNKNOWN_SHARE) return [];
+  return unknown.map((word) => {
     const [suggestion] = languages[0]!.suggest(word);
     return suggestion ? { word, suggestion } : { word };
   });

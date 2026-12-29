@@ -7,14 +7,14 @@ import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './m
 import { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
 import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
-import { checkSpelling } from './preflight/spelling.ts';
 import {
   loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt,
   loadTextReviewPrompt, loadTextsPrompt, loadWordPrompts,
 } from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
-import { formatReport } from './run/report.ts';
+import { formatMisspellings, formatReport } from './run/report.ts';
 import { findKnownNames } from './words/known-names.ts';
+import { findMisspellings } from './words/spelling.ts';
 import { planColoringBook, planCover, planThemedBook } from './words/plan.ts';
 import { writeClues } from './words/write-clues.ts';
 import { writeTexts } from './words/write-texts.ts';
@@ -43,10 +43,11 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, sp
   const { interior, cover, entries = [] } = settings.kind === 'coloring'
     ? await makeColoringFiles(settings, plan, folder, log, spending)
     : await makePuzzleFiles(settings, plan, folder, ask, log);
-  const spelling = await checkSpelling(
-    [plan.title, plan.subtitle, plan.backCoverText], [settings.author, settings.theme, ...(settings.knownWords ?? [])],
+  const checks = { interior: interior.checks, cover: cover.checks };
+  const misspellings = await findMisspellings(
+    [plan.title, plan.subtitle, plan.backCoverText].join('\n'), [settings.author, settings.theme, ...(settings.knownWords ?? [])],
   );
-  const checks = { interior: interior.checks, cover: [...cover.checks, spelling] };
+  if (misspellings.length > 0) log(`Please check the spelling on the cover: ${formatMisspellings(misspellings)}`);
   const knownNames = findKnownNames(entries);
   await folder.write('interior.pdf', interior.pdf);
   await folder.write('cover.pdf', cover.pdf);
@@ -54,7 +55,7 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, sp
   const calls = await folder.readCalls();
   const imageOrders = await folder.readImageOrders();
   const { pageCount } = interior;
-  await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, knownNames, calls, imageOrders }));
+  await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, misspellings, knownNames, calls, imageOrders }));
   return { pageCount, failedChecks: [...checks.interior, ...checks.cover].filter(({ passed }) => !passed) };
 }
 
