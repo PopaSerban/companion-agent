@@ -95,6 +95,8 @@ const request = {
   slug: slugSchema,
   theme: z.string().trim().min(3).max(200),
   audience: z.enum(['kids', 'teens', 'adults', 'seniors']),
+  /** Right words that no dictionary has, such as names. */
+  knownWords: z.array(z.string()).optional(),
 };
 
 /** Books made before there were levels have none. */

@@ -8,5 +8,5 @@
     "rootDir": "src",
     "outDir": "dist/book-engine/types"
   },
-  "include": ["src/index.ts", "src/platform/files.d.ts"]
+  "include": ["src/index.ts", "src/text-checks.ts", "src/platform/files.d.ts"]
 }
