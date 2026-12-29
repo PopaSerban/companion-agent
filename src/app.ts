@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import Stripe from 'stripe';
+import { connectClaudeApi, createClaudeClient } from '../book-agent/src/claude-api.ts';
 import { balanceIn } from './account/balance.ts';
 import { History } from './account/history.ts';
 import { Profiles } from './account/profiles.ts';
@@ -39,6 +40,7 @@ import { NICHE_IDEAS, researchHandlers } from './research/research.ts';
 import { researchRoutes } from './research/routes.ts';
 import { OpenAiTextModel, type TextModel } from './text/textModel.ts';
 import { wordRoutes } from './words/routes.ts';
+import { THEMED_LISTS, themedListsHandler, type ConnectClaude } from './words/themedLists.ts';
 import { WORD_LIST, wordListHandler } from './words/wordList.ts';
 
 type Who = (req: Request) => string;
@@ -59,14 +61,20 @@ const limitPerAddress = (minutes: number, limit: number) => limitRequests(minute
 const limitPerUser = (minutes: number, limit: number) => limitRequests(minutes, limit, (req) => userOf(req).id);
 
 /** Outside services and heavy models that tests replace. */
-export type Services = { files: FileStorage; text: TextModel; images: ImageModel; shop: BookShop; /* subjects: SubjectFinder; */ stripe?: Stripe };
+export type Services = { files: FileStorage; text: TextModel; images: ImageModel; shop: BookShop; /* subjects: SubjectFinder; */ claude?: ConnectClaude; stripe?: Stripe };
 
-export const connectServices = ({ imageKit, openAi, falKey, stripe }: Config): Services => ({
+function connectClaude(apiKey: string): ConnectClaude {
+  const client = createClaudeClient(apiKey);
+  return (signal) => connectClaudeApi(client, signal);
+}
+
+export const connectServices = ({ imageKit, openAi, claudeKey, falKey, stripe }: Config): Services => ({
   files: new ImageKitStorage(imageKit),
   text: new OpenAiTextModel(openAi),
   images: new FalImageModel(falKey),
   shop: new AmazonShop(openWithPuppeteer),
   // subjects: new LocalSubjectFinder(),
+  claude: claudeKey ? connectClaude(claudeKey) : undefined,
   stripe: stripe && new Stripe(stripe.secretKey),
 });
 
@@ -74,7 +82,7 @@ const connectSupabase = ({ supabase }: Config) =>
   createClient(supabase.url, supabase.serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
 /** Do the slow work that the routes hand in. */
-export function createWorkers(config: Config, logger: Logger, { files, text, images, shop }: Services): Worker[] {
+export function createWorkers(config: Config, logger: Logger, { files, text, images, shop, claude }: Services): Worker[] {
   const supabase = connectSupabase(config);
   const history = new History(supabase);
   const count = history.count.bind(history);
@@ -87,6 +95,7 @@ export function createWorkers(config: Config, logger: Logger, { files, text, ima
     [COVER_FRONT]: onePicture(coverFrontRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
     [WORD_LIST]: wordListHandler(text, count, logger),
+    ...(claude && { [THEMED_LISTS]: themedListsHandler(claude, count, logger) }),
     [NICHE_IDEAS]: ideas,
   };
   const store = new SupabaseJobStore(supabase);
@@ -95,7 +104,7 @@ export function createWorkers(config: Config, logger: Logger, { files, text, ima
 }
 
 /** Builds the app without starting it, so tests can run it on any port. The order below matters. */
-export function createApp(config: Config, logger: Logger, { files, images, /* subjects, */ stripe }: Services): Express {
+export function createApp(config: Config, logger: Logger, { files, images, /* subjects, */ claude, stripe }: Services): Express {
   const supabase = connectSupabase(config);
   const profiles = new Profiles(supabase);
   const auth = new SupabaseAuth({ ...config.supabase, resetPage: config.resetPage });
@@ -128,7 +137,7 @@ export function createApp(config: Config, logger: Logger, { files, images, /* su
   const queue = new Queue(supabase, balanceIn(supabase));
   app.use(jobRoutes(queue));
   app.use(imageRoutes(queue, images));
-  app.use(wordRoutes(queue));
+  app.use(wordRoutes(queue, claude !== undefined));
   app.use(researchRoutes(queue));
   app.use(billing ? billingRoutes(billing) : billingIsOff());
 

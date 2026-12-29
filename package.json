@@ -4,6 +4,7 @@
   "description": "Backend of the KDP book tools.",
   "main": "src/main.ts",
   "scripts": {
+    "postinstall": "npm ci --prefix book-agent",
     "start": "node -r dotenv/config src/main.ts",
     "test": "node --test 'test/**/*.test.ts'",
     "dev": "node --watch -r dotenv/config src/main.ts",
