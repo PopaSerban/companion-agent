@@ -48,15 +48,19 @@ function frontPrompt({ title, description, style, drawTitle, imageUrls }: CoverF
     `It shows: ${description}`,
     `Style: ${STYLES[style]}`,
     drawTitle
-      ? `The title "${title}" stands in the upper part as large lettering, designed as one with the artwork and easy to read as a small thumbnail. These are the only words in the picture, spelled exactly like this: "${title}".`
+      ? `The title "${title}" stands in the upper part as large, bold lettering, designed as one with the artwork and easy to read as a small thumbnail. Its first line begins about a sixth of the way down, with only small ornaments above it. The same sky, wall or background behind the title goes on up to the top edge, as one scene. These are the only words in the picture, spelled exactly like this: "${title}".`
       : `The book is called "${title}". The picture is pure artwork without words, and its upper third is calm, so that a title can be set there.`,
-    'The lowest fifth is a calm part of the artwork. Lettering, faces and other important things keep a clear distance from all edges.',
+    'The main subject is large and shown whole, and the scene goes on with rich detail down to the bottom edge. Only a narrow strip at the very bottom is simple enough for one line of small text.',
+    'The outer edge of the picture is cut off in print, so lettering, ornaments, faces and hands stay well inside it.',
     imageUrls.length > 0 && 'The attached pictures show the look to follow.',
   ];
   return lines.filter(Boolean).join('\n');
 }
 
-/** The only place that knows which model draws covers. */
+/**
+ * The only place that knows which model draws covers. Chosen in a test of the same four fronts: GPT Image 2.6 had
+ * the stronger titles ($0.08 for 6 x 9, $0.14 for 8.5 x 11), Nano Banana 3 cost about the same. Both spelled all titles right.
+ */
 export function coverFrontOrder(request: CoverFrontRequest): ImageOrder {
   const input = { prompt: frontPrompt(request), image_size: modelPixels(request.size), quality: 'high' };
   if (request.imageUrls.length === 0) return { endpoint: 'openai/gpt-image-2.6/sunburst/text-to-image', input };
