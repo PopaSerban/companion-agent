@@ -25,12 +25,12 @@ const THEME_REASONS = {
 } as const;
 const SAFETY_REASONS = {
   unsuitable: 'not suitable for this audience',
-  brand: 'a brand, a title, a character or a real person',
+  person: 'the name of a real person',
   spelling: 'misspelled or not a real word',
   duplicate: 'another form of a word in the same list',
 } as const;
 const themeFlags = flagsSchema(['off_theme', 'too_general', 'unknown']);
-const safetyFlags = flagsSchema(['unsuitable', 'brand', 'spelling', 'duplicate']);
+const safetyFlags = flagsSchema(['unsuitable', 'person', 'spelling', 'duplicate']);
 
 /** Two readers with one narrow question each. Neither knows who wrote the words. */
 export async function reviewWords(
