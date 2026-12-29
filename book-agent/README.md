@@ -136,6 +136,7 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 npm run typecheck
 npm test
 npm run install-skill
+node scripts/compare-levels.ts "garden birds"   # the same 10 puzzles at every level, for a blind comparison
 ```
 
 `install-skill` installs the two writing skills, `puzzle-words` and `puzzle-clues`, for every project on your computer. Run `git config core.hooksPath .githooks` once per clone.
