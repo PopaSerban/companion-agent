@@ -99,6 +99,34 @@ test('a flawed drawing is made again once, then kept with a note', async () => {
   assert.deepEqual([images.orders.length, creditsUsed], [4, 3]);
 });
 
+test('a set follows its themes in order and takes its look from the first good page', async () => {
+  const text = new FakeText({ scenes: [{ number: 3, scene: 'a knight' }, { number: 1, scene: 'gray fog' }, { number: 9, scene: 'a stranger' }] }, { scenes: [] });
+  const images = new FakeImages();
+  const themes = [{ title: 'Weather', words: ['fog'] }, { title: 'Dragons', words: ['egg', 'wing'] }, { title: 'Castle', words: ['knight'] }, { title: 'Garden' }];
+  const request = ColoringPages.parse({ description: 'fairy tales', count: 60, category: 0, style: 'storybook', themes });
+  assert.equal(request.count, 4, 'one credit for each theme');
+  const { result } = await coloringPagesHandler(text, images, new MemoryStorage(), async () => {}, logger)({ ...job, request }, signal, noReport);
+
+  assert.match(text.inputs[0]!, /2\. Dragons: egg, wing/);
+  assert.doesNotMatch(text.inputs[1]!, /Castle/, 'asks again only for what is missing');
+  assert.deepEqual((result as any).files.map(({ page }: any) => page), [1, 2, 3, 4]);
+
+  // The first page is flawed twice, so the second one becomes the reference.
+  const [weather, , dragons, ...others] = images.orders;
+  assert.match(String(dragons!.input.prompt), /storybook[^]*A scene about Dragons\./);
+  assert.ok([weather, dragons].every((order) => !order!.input.image_urls));
+  assert.equal(others.length, 2);
+  for (const { endpoint, input } of others) {
+    assert.match(endpoint, /edit$/);
+    assert.deepEqual(input.image_urls, ['https://fal.example.com/image/png']);
+  }
+});
+
+test('themes that are too long for the database are refused', () => {
+  const themes = Array.from({ length: 100 }, () => ({ title: 'x', words: Array(60).fill('a long word for a puzzle') }));
+  assert.match(ColoringPages.safeParse({ ...request, themes }).error!.message, /Send fewer/);
+});
+
 test('the check finds what makes a drawing hard to color', async () => {
   assert.deepEqual(await findProblems(await drawingOf('#000')), []);
   assert.deepEqual(await findProblems(await drawingOf('#000', { width: 100, height: 100, left: 50, top: 50 })), ['it has large black areas']);

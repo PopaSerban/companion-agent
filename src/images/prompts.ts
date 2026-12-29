@@ -15,9 +15,28 @@ const SCENES: Record<Audience, string> = {
   2: 'A calm subject filled with flowing or geometric patterns, such as an elephant covered in mandala ornaments.',
 };
 
+/** One look for a whole set of drawings. */
+const STYLES = {
+  storybook: 'Friendly storybook characters with large eyes, soft round faces and flowing hair, clothes or fur, drawn with smooth curved lines.',
+  cute: 'Very simple, chubby figures with big heads, tiny smiling faces and rounded corners everywhere.',
+  natural: 'True to life, with natural proportions and textures, like the outlines of a field guide illustration.',
+  ornamental: 'Every large shape is filled with repeating decorative patterns of petals, dots, waves and scales.',
+} as const;
+export type Style = keyof typeof STYLES;
+export const STYLE_NAMES = Object.keys(STYLES) as [Style, ...Style[]];
+
+type Look = { style?: Style | undefined; hasReference?: boolean };
+
+const lookOf = ({ style, hasReference }: Look) => [
+  ...(style ? [`Style: ${STYLES[style]}`] : []),
+  ...(hasReference
+    ? ['The attached picture is another page of the same book. Match its line weight, its amount of detail and the way it draws faces, figures and plants. The subject, the pose and the place are new, as described below.']
+    : []),
+].map((line) => `\n${line}`).join('');
+
 /** Same wording as in the book agent. It says what should be there, because models tend to draw what a prompt forbids. */
-export const drawingPrompt = (audience: Audience, scene: string) => `A printable coloring book page for ${READERS[audience]}.
-${LINES[audience]}
+export const drawingPrompt = (audience: Audience, scene: string, look: Look = {}) => `A printable coloring book page for ${READERS[audience]}.
+${LINES[audience]}${lookOf(look)}
 Every outline is closed and every shape is plain white inside, on a pure white background.
 Hair, fur, shadows and night skies are open white shapes, ready to be colored.
 The whole picture is visible, with a wide empty white margin on all four sides.
@@ -30,4 +49,14 @@ export const scenesPrompt = (audience: Audience, count: number) => `You plan col
 Write ${count} scenes for the theme you get, one for each page.
 - ${SCENES[audience]}
 - Every scene clearly belongs to the theme and differs from the others in subject, action or place.
+- One or two sentences that say what can be seen. Leave out the drawing style, because it is added later.`;
+
+export const themedScenesPrompt = (audience: Audience) => `You plan the drawings of a puzzle book for ${READERS[audience]}. Each puzzle has a coloring page beside it.
+
+You get the theme of the book and a numbered list of puzzles, each with its title and its words. Write one scene for every number.
+- ${SCENES[audience]}
+- The scene shows the title of its puzzle, and two to four things from its words that can be drawn.
+- Every scene differs from the others in subject, action or place.
+- An artist draws each scene alone and sees none of the others, so each one is complete in itself.
+- Characters, brands and places that belong to a company become ordinary ones, such as a snowman or a mermaid.
 - One or two sentences that say what can be seen. Leave out the drawing style, because it is added later.`;
