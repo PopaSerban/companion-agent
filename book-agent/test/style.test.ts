@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HEADING_FONTS, makeInterior, type BookStyle, type PrintSettings } from '../src/index.ts';
-import { interiorPageCount } from '../src/pdf/layout.ts';
 import { readPdf } from '../src/preflight/read-pdf.ts';
 
 const words = ['CASTLE', 'CROWN', 'DRAGON', 'KNIGHT', 'QUEEN', 'TOWER', 'SWORD', 'THRONE', 'ROYAL'];
@@ -21,7 +20,7 @@ test('every heading font makes a book that passes the KDP checks', async () => {
 
 test('reaches the sizes of the example book, one solution per page', async () => {
   const { pdf, pageCount } = await make(book({ letterSize: 'large', wordSize: 18, outline: false, solutionsPerPage: 1 }));
-  assert.equal(pageCount, interiorPageCount(24, 1, 1));
+  assert.equal(pageCount, 50);
   const { texts } = (await readPdf(pdf)).pages[2]!;
   assert.equal(texts.find(({ text }) => text === 'CASTLE')?.fontSize, 18);
   assert.ok(texts.find(({ text }) => /^[A-Z]$/.test(text))!.fontSize >= 21);

@@ -3,7 +3,7 @@ import { BLACK, createDocument, drawCentered, type Box } from './canvas.ts';
 import { styleOf } from '../style.ts';
 import { coloringPageCount, pageMargins } from './layout.ts';
 import { drawLineArt, type LineArt } from './line-art.ts';
-import { drawTitlePage, startPage, type Layout } from './pages.ts';
+import { drawNameLine, drawTitlePage, startPage, type Layout } from './pages.ts';
 
 const COLOR_BOXES = { columns: 4, rows: 4, gap: 16 };
 
@@ -29,13 +29,10 @@ export async function drawColoringInterior(
 
 function drawColorTestPage(layout: Layout): void {
   const { page, area } = startPage(layout);
-  const { regular, headingFor } = layout.fonts;
+  const { regular } = layout.fonts;
   const center = area.x + area.width / 2;
   const top = area.y + area.height;
-  const heading = 'This book belongs to';
-  drawCentered(page, heading, center, top - 60, { font: headingFor(heading), size: 24 });
-  const line = { y: top - 120, left: area.x + area.width * 0.15, right: area.x + area.width * 0.85 };
-  page.drawLine({ start: { x: line.left, y: line.y }, end: { x: line.right, y: line.y }, thickness: 1, color: BLACK });
+  drawNameLine(page, area, top - 60, layout.fonts, 24);
   drawCentered(page, 'Try your colors here', center, top - 190, { font: regular, size: 18 });
   for (const box of colorBoxes({ ...area, height: area.height - 220 })) {
     page.drawRectangle({ ...box, borderColor: BLACK, borderWidth: 1.5 });

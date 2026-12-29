@@ -1,35 +1,39 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import type { PrintSettings, TitleText } from '../book.ts';
+import { readyPagesOf } from '../ready-pages.ts';
 import { styleOf, type BookStyle } from '../style.ts';
 import { forPuzzle } from '../puzzles/error.ts';
 import { addPage, createDocument, drawCentered, drawParagraph, fitLineSize, paragraphHeight, type Box } from './canvas.ts';
 import {
-  bookPageCount, headingHeight, interiorPageCount, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout,
+  bookPageCount, headingHeight, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout,
 } from './layout.ts';
-import { drawTitlePage, startPage, type Layout } from './pages.ts';
+import { drawNamePage, drawThankYouPage, drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
 import { findSizeProblem } from './sizes.ts';
 
 const NOTICE_SIZE = 7.5;
 
-/** Title page, how-to page, the puzzles, then the solutions. */
+/** Title page, name page, how-to page, the puzzles, the solutions, then the thank-you page. */
 export async function drawInterior(settings: PrintSettings, text: TitleText, pages: PuzzlePages): Promise<Uint8Array> {
   const problem = findSizeProblem(settings);
   if (problem) throw new Error(problem);
   const style = styleOf(settings);
   const { solutionsPerPage } = style;
+  const { name, howToPlay, thankYou, thankYouText } = readyPagesOf(settings);
   const { document, fonts } = await createDocument(style);
   const layout: Layout = { document, fonts, ...pageMargins(settings.trim, bookPageCount(settings)) };
   const { headings } = pages;
   const perPage = 'puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1;
 
   drawTitlePage(layout, settings, text);
-  drawHowToPage(layout, pages);
+  if (name) drawNamePage(layout);
+  if (howToPlay) drawHowToPage(layout, pages);
   for (let first = 0; first < headings.length; first += perPage) drawPuzzlePage(layout, style, pages, first, perPage);
   for (let first = 0; first < headings.length; first += solutionsPerPage) {
     drawSolutionsPage(layout, solutionsPerPage, (pages.solutionHeadings ?? headings).slice(first, first + solutionsPerPage), pages, first);
   }
-  if (document.getPageCount() < interiorPageCount(headings.length, perPage, solutionsPerPage)) addPage(document, layout.trim);
+  if (thankYou) drawThankYouPage(layout, thankYouText);
+  if (document.getPageCount() < bookPageCount({ ...settings, puzzles: headings.length })) addPage(document, layout.trim);
   return document.save();
 }
 

@@ -1,6 +1,6 @@
 import type { PDFDocument, PDFPage } from '@cantoo/pdf-lib';
 import type { TitleText } from '../book.ts';
-import { addPage, drawCentered, drawParagraph, fitTextSize, type Box, type Fonts } from './canvas.ts';
+import { addPage, BLACK, drawCentered, drawParagraph, fitLineSize, fitTextSize, type Box, type Fonts } from './canvas.ts';
 import { printArea, type Margins } from './layout.ts';
 
 export type Layout = Margins & { document: PDFDocument; fonts: Fonts };
@@ -26,4 +26,35 @@ export function drawTitlePage(layout: Layout, { author }: { author: string }, { 
     drawParagraph(page, subtitle, subtitleBox, { font: regular, size: 18 });
   }
   drawCentered(page, author, area.x + area.width / 2, area.y + 40, { font: regular, size: 16 });
+}
+
+/** "This book belongs to", with a line to write a name on. `y` is the baseline of the heading. */
+export function drawNameLine(page: PDFPage, { x, width }: Box, y: number, { headingFor }: Fonts, size: number): void {
+  const heading = 'This book belongs to';
+  const font = headingFor(heading);
+  drawCentered(page, heading, x + width / 2, y, { font, size: fitLineSize(heading, font, width * 0.9, size, 14) });
+  const line = y - size * 2.5;
+  page.drawLine({ start: { x: x + width * 0.15, y: line }, end: { x: x + width * 0.85, y: line }, thickness: 1, color: BLACK });
+}
+
+export function drawNamePage(layout: Layout): void {
+  const { page, area } = startPage(layout);
+  drawFrame(page, area);
+  drawNameLine(page, area, area.y + area.height * 0.58, layout.fonts, 32);
+}
+
+export function drawThankYouPage(layout: Layout, text: string): void {
+  const { page, area } = startPage(layout);
+  const { regular, headingFor } = layout.fonts;
+  drawFrame(page, area);
+  const heading = 'Thank you!';
+  drawCentered(page, heading, area.x + area.width / 2, area.y + area.height * 0.7, { font: headingFor(heading), size: 36 });
+  const box = { x: area.x + 36, y: area.y + 24, width: area.width - 72, height: area.height * 0.7 - 60 };
+  drawParagraph(page, text, box, { font: regular, size: fitTextSize(text, regular, box, 16, 10) });
+}
+
+/** Two lines around a page that has no puzzle. */
+function drawFrame(page: PDFPage, { x, y, width, height }: Box): void {
+  page.drawRectangle({ x, y, width, height, borderColor: BLACK, borderWidth: 2 });
+  page.drawRectangle({ x: x + 6, y: y + 6, width: width - 12, height: height - 12, borderColor: BLACK, borderWidth: 0.75 });
 }

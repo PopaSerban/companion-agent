@@ -28,6 +28,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Style.** `--font` picks the font of the title and headings: atkinson, bangers, bebas-neue, berkshire-swash, fredoka, lilita-one, patrick-hand or playfair. All may be used in books that are sold. A heading with a letter that its font lacks is printed in Atkinson. `--heading` and `--word-size` set the largest sizes, `--weight regular` prints lighter grids, `--letters large` fills more of each cell, and `--no-outline` leaves out the line around a grid. `--solutions 1` prints each solution on its own page, which makes the book longer and costs more to print. The choices are saved as `style` in `book.json`. Without one, books look as they always did.
 
+**Ready pages.** `--name-page` adds a page with "This book belongs to", and `--thank-you` adds a last page that thanks the reader and asks for a review. `--no-how-to` leaves out the how-to page. To print other words, set `thankYouText` below `readyPages` in `book.json`. KDP does not allow a book to offer anything for a review.
+
 **Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
 
 **Connect the dots.** `--kind connect-dots` hides a different animal on each page. There are 69 animals for easy books, 80 for medium and 84 for hard ones, so two books of the same difficulty share most of them. You cannot choose the animals, and the theme only sets the tone of the cover. Pick one that names no group, such as "friendly animals" and not "farm animals".
