@@ -32,6 +32,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Drawings beside the puzzles.** `--facing-drawings --detail medium` puts a drawing to color on the right of every page of puzzles, for up to 100 drawings in a book. Claude writes a scene from the title and words of each puzzle. The drawings run to the cut edge, so set the KDP form to "bleed", as `listing.md` says. `--no-bleed` keeps them inside the margins. `--look storybook`, `cute`, `natural` or `ornamental` gives all drawings one look: the first good drawing is sent along as the example for the others. The drawings are ordered and paid for like those of a [coloring book](#coloring-books). A puzzle is on the back of each drawing, so heavy markers can show through.
 
+**Covers.** `--cover banner`, `card` or `frame` makes a cover with a pattern, the title, the first puzzle with some words marked, badges with the numbers of the book, and two of its pages on the back. `--motif` and `--colors` change the pattern and the colors. A book without a letter grid shows one of its pages in place of the puzzle. Without `--cover` a book has the plain cover.
+
 **Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
 
 **Connect the dots.** `--kind connect-dots` hides a different animal on each page. There are 69 animals for easy books, 80 for medium and 84 for hard ones, so two books of the same difficulty share most of them. You cannot choose the animals, and the theme only sets the tone of the cover. Pick one that names no group, such as "friendly animals" and not "farm animals".
@@ -111,6 +113,8 @@ npm run pack-browser
 Spelling and known names have an entry of their own, `book-engine/text-checks`, because the dictionaries take 1.5 MB.
 
 A browser cannot clean drawings, so `makeInterior` takes finished ones for a book with `facingDrawings`. `makePreview` works without them and leaves their pages empty.
+
+`book-engine/covers` has the cover templates without any PDF code. `layOutCover` returns a list of marks, which the screen and the PDF file both draw. We looked at three cover generators on GitHub. They paste finished pictures into KDP's size, so the layouts are our own, on the list of marks that the web app's cover designer already had.
 
 Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in `package.json` with every change. Run it in a Web Worker, because drawing a book takes a few seconds.
 

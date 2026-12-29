@@ -3,9 +3,9 @@ import { SpendingLimitError, type AskClaude } from './claude.ts';
 import { drawMissing, type Spending } from './coloring/draw.ts';
 import { facingDrawings, makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
-import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
+import { coverPuzzle, makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
 import { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
-import { bookPageCount, facingDrawingCount, hasBleed } from './pdf/layout.ts';
+import { bookPageCount, facingDrawingCount, hasBleed, samplePages } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
   loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadFacingDrawingsPrompt, loadPlanPrompt,
@@ -15,6 +15,9 @@ import type { BookFolder } from './run/book-folder.ts';
 import { formatMisspellings, formatReport } from './run/report.ts';
 import { findKnownNames } from './words/known-names.ts';
 import { findMisspellings } from './words/spelling.ts';
+import type { CoverPuzzle } from './cover/content.ts';
+import { drawJpegs } from './pdf/preview.ts';
+import type { CoverArt } from './pdf/template-cover.ts';
 import { planColoringBook, planCover, planFacingDrawings, planThemedBook } from './words/plan.ts';
 import { writeClues } from './words/write-clues.ts';
 import { writeTexts } from './words/write-texts.ts';
@@ -80,7 +83,20 @@ async function makePuzzleFiles(
   const drawings = settings.facingDrawings && facingDrawings(settings, (index) => folder.readDrawing(index + 1));
   const interior = await makeInterior(settings, plan, content, { drawings });
   const entries = content.flatMap((item) => ('words' in item ? item.words : 'clues' in item ? item.clues.map(({ answer }) => answer) : []));
-  return { interior, cover: await makeCover(settings, plan, interior.pageCount), entries };
+  const art = settings.cover && (await coverArt(interior.pdf, samplePages(settings), coverPuzzle(settings, content)));
+  return { interior, cover: await makeCover(settings, plan, interior.pageCount, art), entries };
+}
+
+/** The title page is first, and every drawing has an empty back. */
+const SAMPLE_DRAWINGS = [3, 5, 7];
+/** Pixels. Wide enough for the front of the largest book, and for a small page on the back. */
+const [FRONT_WIDTH, INSIDE_WIDTH] = [2400, 1200];
+
+/** What a cover template shows from the finished book. Without a puzzle, a page is on the front. */
+async function coverArt(interior: Uint8Array, pages: number[], puzzle?: CoverPuzzle): Promise<CoverArt> {
+  if (puzzle) return { puzzle, insidePages: await drawJpegs(interior, INSIDE_WIDTH, pages) };
+  const [frontPage] = await drawJpegs(interior, FRONT_WIDTH, pages.slice(0, 1));
+  return { frontPage, insidePages: await drawJpegs(interior, INSIDE_WIDTH, pages.slice(1)) };
 }
 
 /** Plans and orders the drawings beside the puzzles, as far as they are missing. */
@@ -116,7 +132,9 @@ async function makeColoringFiles(
   await drawMissing(settings, plan.drawings, folder, spending, log);
   log('Cleaning the drawings, making the files and checking them against the KDP rules');
   const interior = await makeColoringInterior(settings, plan, (index) => folder.readDrawing(index + 1));
-  return { interior, cover: await makeCover(settings, plan, interior.pageCount, { drawing: interior.firstDrawing }) };
+  return { interior, cover: await makeCover(settings, plan, interior.pageCount, {
+    drawing: interior.firstDrawing, ...(settings.cover && (await coverArt(interior.pdf, SAMPLE_DRAWINGS))),
+  }) };
 }
 
 /** Sudokus, mazes, number searches and connect-the-dots pictures need no words. */

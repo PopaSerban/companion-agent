@@ -57,6 +57,10 @@ Options for "new":
                 up to the cut edge. --detail sets its detail
   --look        storybook, cute, natural or ornamental: one look for all drawings
   --no-bleed    keep the drawings beside the puzzles inside the margins
+  --cover       banner, card or frame: a cover with a pattern, a real puzzle,
+                badges and pages from inside
+  --motif       hearts, stars, flowers, dots, diamonds or stripes
+  --colors      rose, sky, mint, sunny, lavender or night
   --font        heading font: atkinson, bangers, bebas-neue, berkshire-swash,
                 fredoka, lilita-one, patrick-hand or playfair (atkinson)
   --heading     most points for a puzzle heading, 14 to 40 (24)
@@ -115,6 +119,9 @@ async function main(): Promise<void> {
       'facing-drawings': { type: 'boolean' },
       look: { type: 'string' },
       'no-bleed': { type: 'boolean' },
+      cover: { type: 'string' },
+      motif: { type: 'string' },
+      colors: { type: 'string' },
       font: { type: 'string' },
       heading: { type: 'string' },
       weight: { type: 'string' },
@@ -153,6 +160,7 @@ async function main(): Promise<void> {
     if (values.level && !hasWordLists) throw new Error('--level is for word searches, scrambles, missing vowels and hangman.');
     const wordsByKind: Record<string, number> = { crossword: 16, 'word-scramble': 12, 'missing-vowels': 12, hangman: 2 };
     const defaultWords = values.shape ? 12 : wordsByKind[values.kind] ?? 18;
+    if (!values.cover && (values.motif || values.colors)) throw new Error('--motif and --colors are for a cover template. Add --cover.');
     if (values.kind === 'coloring' && values['facing-drawings']) throw new Error('--facing-drawings is for puzzle books.');
     if (values.kind !== 'coloring' && !values['facing-drawings'] && (values.look || values['no-bleed'])) {
       throw new Error('--look and --no-bleed are for books with drawings. Add --facing-drawings.');
@@ -192,6 +200,7 @@ async function main(): Promise<void> {
       ...(values['facing-drawings'] && {
         facingDrawings: { detail: values.detail, ...(values.look && { look: values.look }), ...(values['no-bleed'] && { bleed: false }) },
       }),
+      ...(values.cover && { cover: { template: values.cover, ...(values.motif && { motif: values.motif }), ...(values.colors && { colors: values.colors }) } }),
       ...(Object.keys(style).length > 0 && { style }),
       ...(Object.keys(readyPages).length > 0 && { readyPages }),
       slug,

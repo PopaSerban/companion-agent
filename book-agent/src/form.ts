@@ -1,8 +1,8 @@
 /** What a settings form needs. Draws nothing, so it loads without the fonts and the PDF code. */
 export {
-  numberSearchSettingsSchema, wordScrambleSettingsSchema, missingVowelsSettingsSchema, hangmanSettingsSchema, connectDotsSettingsSchema, coverTextSchema, crosswordSettingsSchema, MAX_TEXT_LENGTHS, cryptogramSettingsSchema, DETAILS, facingDrawingsSchema, LOOKS, mazeSettingsSchema, printSettingsSchema, PUZZLES_PER_PAGE, puzzleCluesSchema, puzzleTextSchema, puzzleWordsSchema, sudokuSettingsSchema,
+  numberSearchSettingsSchema, wordScrambleSettingsSchema, missingVowelsSettingsSchema, hangmanSettingsSchema, connectDotsSettingsSchema, coverTextSchema, crosswordSettingsSchema, MAX_TEXT_LENGTHS, coverStyleSchema, cryptogramSettingsSchema, DETAILS, facingDrawingsSchema, LOOKS, mazeSettingsSchema, printSettingsSchema, PUZZLES_PER_PAGE, puzzleCluesSchema, puzzleTextSchema, puzzleWordsSchema, sudokuSettingsSchema,
   titleTextSchema, wordSearchSettingsSchema,
-  type NumberSearchSettings, type WordScrambleSettings, type MissingVowelsSettings, type HangmanSettings, type ConnectDotsSettings, type CoverText, type CrosswordSettings, type CryptogramSettings, type FacingDrawings, type Look, type MazeSettings, type PrintSettings, type PuzzleClues, type PuzzleText, type PuzzleWords, type SudokuSettings, type TitleText,
+  type NumberSearchSettings, type WordScrambleSettings, type MissingVowelsSettings, type HangmanSettings, type ConnectDotsSettings, type CoverText, type CrosswordSettings, type CoverStyle, type CryptogramSettings, type FacingDrawings, type Look, type MazeSettings, type PrintSettings, type PuzzleClues, type PuzzleText, type PuzzleWords, type SudokuSettings, type TitleText,
   type WordSearchSettings,
 } from './book.ts';
 export { bookPageCount, facingDrawingCount, interiorPageCount } from './pdf/layout.ts';

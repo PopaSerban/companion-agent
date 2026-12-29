@@ -38,7 +38,7 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
 await build({
-  entryPoints: { index: `${root}src/index.ts`, form: `${root}src/form.ts`, kdp: `${root}src/kdp/rules.ts`, 'text-checks': `${root}src/text-checks.ts` },
+  entryPoints: { index: `${root}src/index.ts`, form: `${root}src/form.ts`, kdp: `${root}src/kdp/rules.ts`, 'text-checks': `${root}src/text-checks.ts`, covers: `${root}src/covers.ts` },
   outdir: output,
   bundle: true,
   minify: true,
@@ -62,6 +62,7 @@ const manifest = {
     '.': { types: './types/index.d.ts', default: './index.js' },
     './form': { types: './types/form.d.ts', default: './form.js' },
     './kdp': { types: './types/kdp/rules.d.ts', default: './kdp.js' },
+    './covers': { types: './types/covers.d.ts', default: './covers.js' },
     './text-checks': { types: './types/text-checks.d.ts', default: './text-checks.js' },
   },
   dependencies: { zod: '^4.1.12' },

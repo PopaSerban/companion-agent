@@ -21,13 +21,15 @@ export const WHITE = cmyk(0, 0, 0, 0);
 export const GRAY = cmyk(0, 0, 0, 0.4);
 
 const LINE_HEIGHT = 1.3;
+const SEPARATE_LETTERS = { kern: false, liga: false, clig: false, dlig: false, calt: false };
 
 export async function createDocument(
   { headingFont, letterWeight }: Pick<Required<BookStyle>, 'headingFont' | 'letterWeight'> = DEFAULT_STYLE,
+  { kerning = true } = {},
 ): Promise<{ document: PDFDocument; fonts: Fonts }> {
   const document = await PDFDocument.create({ updateMetadata: false });
   document.registerFontkit(fontkit);
-  const embed = (bytes: Uint8Array) => document.embedFont(bytes, { subset: true });
+  const embed = (bytes: Uint8Array) => document.embedFont(bytes, { subset: true, ...(!kerning && { features: SEPARATE_LETTERS }) });
   const regular = await embed(await readRegularFont());
   const bold = await embed(await readBoldFont());
   const display = headingFont === 'atkinson' ? bold : await embed(await readDisplayFont(headingFont));
