@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_TITLE_LENGTH, PAPERS, TRIM_SIZES, type PaperName, type TrimName } from './kdp/rules.ts';
 import { DIFFICULTIES } from './puzzles/difficulty.ts';
 import { SHAPES } from './puzzles/shapes.ts';
+import { styleSchema } from './style.ts';
 import { LEVELS } from './words/levels.ts';
 
 const trimNames = Object.keys(TRIM_SIZES) as [TrimName, ...TrimName[]];
@@ -16,6 +17,7 @@ const common = {
   trim: z.enum(trimNames),
   paper: z.enum(paperNames),
   seed: z.int().min(0),
+  style: styleSchema.optional(),
 };
 /** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
 const largePrint = z.boolean().optional();
@@ -87,6 +89,7 @@ export const coloringSettingsSchema = z.strictObject({
   trim: common.trim,
   paper: common.paper,
   seed: common.seed,
+  style: common.style,
 });
 export type ColoringSettings = z.infer<typeof coloringSettingsSchema>;
 

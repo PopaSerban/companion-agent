@@ -29,7 +29,8 @@ const keepMessagesForTheApp: Plugin = {
 const BUNDLED_LICENSES = [
   '@cantoo/pdf-lib/LICENSE.md', 'fontkit/LICENSE', 'pdfjs-dist/LICENSE', 'sudoku-core/LICENSE', 'naughty-words/LICENSE',
   'nspell/license', 'dictionary-en/license', 'dictionary-en-gb/license',
-  '@expo-google-fonts/atkinson-hyperlegible/LICENSE_FONT',
+  ...['atkinson-hyperlegible', 'bangers', 'bebas-neue', 'berkshire-swash', 'fredoka', 'lilita-one', 'patrick-hand', 'playfair-display']
+    .map((font) => `@expo-google-fonts/${font}/LICENSE_FONT`),
 ];
 
 const { version } = JSON.parse(await readFile(`${root}package.json`, 'utf8')) as { version: string };

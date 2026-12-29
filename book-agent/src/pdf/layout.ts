@@ -1,4 +1,5 @@
 import type { PrintSettings } from '../book.ts';
+import { DEFAULT_STYLE, styleOf, type BookStyle } from '../style.ts';
 import type { Box } from './canvas.ts';
 import { inches, MIN_OUTSIDE_MARGIN, minInsideMargin, printedPageCount, TRIM_SIZES, type Size, type TrimName } from '../kdp/rules.ts';
 
@@ -6,9 +7,8 @@ import { inches, MIN_OUTSIDE_MARGIN, minInsideMargin, printedPageCount, TRIM_SIZ
 const EXTRA_MARGIN = 0.25;
 const FRONT_PAGES = 2;
 const COLORING_FRONT_PAGES = 4;
-export const SOLUTIONS_PER_PAGE = 4;
 export const PAGE_NUMBER_SPACE = 24;
-const HEADING_HEIGHT = 44;
+const SPACE_BELOW_HEADING = 20;
 const SOLUTIONS_HEADING_HEIGHT = 36;
 const SMALL_HEADING_HEIGHT = 28;
 const GAP_BETWEEN_PUZZLES = 24;
@@ -18,8 +18,8 @@ export const LARGE_PRINT_SIZE = 16;
 /** The trim size in inches, the margins in points. */
 export type Margins = { trim: Size; insideMargin: number; outsideMargin: number };
 
-export function interiorPageCount(puzzles: number, perPage = 1): number {
-  return printedPageCount(FRONT_PAGES + Math.ceil(puzzles / perPage) + Math.ceil(puzzles / SOLUTIONS_PER_PAGE));
+export function interiorPageCount(puzzles: number, perPage = 1, solutionsPerPage: number = DEFAULT_STYLE.solutionsPerPage): number {
+  return printedPageCount(FRONT_PAGES + Math.ceil(puzzles / perPage) + Math.ceil(puzzles / solutionsPerPage));
 }
 
 /** Every drawing has an empty page behind it. */
@@ -27,10 +27,12 @@ export function coloringPageCount(drawings: number): number {
   return COLORING_FRONT_PAGES + drawings * 2;
 }
 
-type PuzzleCount = { puzzles: number; puzzlesPerPage?: number | undefined };
+type PuzzleCount = { puzzles: number; puzzlesPerPage?: number | undefined; style?: BookStyle | undefined };
 
 export function bookPageCount(book: { drawings: number } | PuzzleCount): number {
-  return 'drawings' in book ? coloringPageCount(book.drawings) : interiorPageCount(book.puzzles, book.puzzlesPerPage);
+  return 'drawings' in book
+    ? coloringPageCount(book.drawings)
+    : interiorPageCount(book.puzzles, book.puzzlesPerPage, styleOf(book).solutionsPerPage);
 }
 
 export function pageMargins(trim: TrimName, pageCount: number): Margins {
@@ -52,13 +54,17 @@ export function printArea({ trim, insideMargin, outsideMargin }: Margins): Size 
 export function puzzleArea(settings: Pick<PrintSettings, 'trim'> & PuzzleCount): Size {
   const { width, height } = printArea(pageMargins(settings.trim, bookPageCount(settings)));
   const [slot] = puzzleSlots({ x: 0, y: 0, width, height: height - PAGE_NUMBER_SPACE }, settings.puzzlesPerPage);
-  return { width: slot!.width, height: slot!.height - headingHeight(settings.puzzlesPerPage) };
+  return { width: slot!.width, height: slot!.height - headingHeight(settings.puzzlesPerPage, styleOf(settings).headingSize) };
 }
 
-/** The four solutions of a page, two by two below its heading. */
-export function solutionLayout({ width, height }: Size): { cell: Size; side: number } {
-  const cell = { width: width / 2, height: (height - SOLUTIONS_HEADING_HEIGHT) / 2 };
-  return { cell, side: Math.min(cell.width - 16, cell.height - 34) };
+type SolutionLayout = { columns: number; rows: number; cell: Size; side: number };
+
+/** The solutions of a page below its heading: one, two below each other, or two by two. */
+export function solutionLayout({ width, height }: Size, perPage: number): SolutionLayout {
+  const columns = perPage === 4 ? 2 : 1;
+  const rows = perPage / columns;
+  const cell = { width: width / columns, height: (height - SOLUTIONS_HEADING_HEIGHT) / rows };
+  return { columns, rows, cell, side: Math.min(cell.width - 16, cell.height - 34) };
 }
 
 /** Where the puzzles of one page go, in reading order: one below the other, or two by two. */
@@ -78,6 +84,6 @@ export function puzzleSlots(area: Box, perPage = 1): Box[] {
   });
 }
 
-export function headingHeight(perPage = 1): number {
-  return perPage === 1 ? HEADING_HEIGHT : SMALL_HEADING_HEIGHT;
+export function headingHeight(perPage = 1, headingSize: number = DEFAULT_STYLE.headingSize): number {
+  return perPage === 1 ? headingSize + SPACE_BELOW_HEADING : SMALL_HEADING_HEIGHT;
 }

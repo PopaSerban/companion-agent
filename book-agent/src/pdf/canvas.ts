@@ -1,9 +1,17 @@
-import { readBoldFont, readRegularFont } from '#fonts';
+import { readBoldFont, readDisplayFont, readRegularFont } from '#fonts';
 import * as fontkit from 'fontkit';
 import { cmyk, degrees, PDFDocument, type Color, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
+import { DEFAULT_STYLE, type BookStyle } from '../style.ts';
 import { inches, MIN_LINE_POINTS, type Size } from '../kdp/rules.ts';
 
-export type Fonts = { regular: PDFFont; bold: PDFFont };
+export type Fonts = {
+  regular: PDFFont;
+  bold: PDFFont;
+  /** For the letters or digits in a grid. */
+  letters: PDFFont;
+  /** The heading font, or the bold one for a text with characters that the heading font lacks. */
+  headingFor(text: string): PDFFont;
+};
 export type Box = { x: number; y: number; width: number; height: number };
 type Point = { x: number; y: number };
 type TextStyle = { font: PDFFont; size: number; color?: Color };
@@ -14,16 +22,18 @@ export const GRAY = cmyk(0, 0, 0, 0.4);
 
 const LINE_HEIGHT = 1.3;
 
-export async function createDocument(): Promise<{ document: PDFDocument; fonts: Fonts }> {
+export async function createDocument(
+  { headingFont, letterWeight }: Pick<Required<BookStyle>, 'headingFont' | 'letterWeight'> = DEFAULT_STYLE,
+): Promise<{ document: PDFDocument; fonts: Fonts }> {
   const document = await PDFDocument.create({ updateMetadata: false });
   document.registerFontkit(fontkit);
-  return {
-    document,
-    fonts: {
-      regular: await document.embedFont(await readRegularFont(), { subset: true }),
-      bold: await document.embedFont(await readBoldFont(), { subset: true }),
-    },
-  };
+  const embed = (bytes: Uint8Array) => document.embedFont(bytes, { subset: true });
+  const regular = await embed(await readRegularFont());
+  const bold = await embed(await readBoldFont());
+  const display = headingFont === 'atkinson' ? bold : await embed(await readDisplayFont(headingFont));
+  const inDisplay = new Set(display.getCharacterSet());
+  const headingFor = (text: string) => ([...text].every((sign) => inDisplay.has(sign.codePointAt(0)!)) ? display : bold);
+  return { document, fonts: { regular, bold, letters: letterWeight === 'bold' ? bold : regular, headingFor } };
 }
 
 export function addPage(document: PDFDocument, { width, height }: Size): PDFPage {
@@ -93,6 +103,14 @@ export function fitTextSize(text: string, font: PDFFont, box: Box, max: number, 
     const lines = wrapText(text, font, size, box.width);
     const fitsWidth = lines.every((line) => font.widthOfTextAtSize(line, size) <= box.width);
     if (fitsWidth && lines.length * size * LINE_HEIGHT <= box.height) return size;
+  }
+  throw new Error(`"${text}" does not fit, even at ${min} pt.`);
+}
+
+/** The largest size, up to `max`, at which the text fits on one line. */
+export function fitLineSize(text: string, font: PDFFont, width: number, max: number, min: number): number {
+  for (let size = max; size >= min; size--) {
+    if (font.widthOfTextAtSize(text, size) <= width) return size;
   }
   throw new Error(`"${text}" does not fit, even at ${min} pt.`);
 }

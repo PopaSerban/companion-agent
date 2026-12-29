@@ -44,7 +44,7 @@ function drawLines(page: PDFPage, box: Box, thickness: number): void {
 }
 
 function drawDigits(
-  page: PDFPage, box: Box, { bold }: Fonts, rows: readonly (number | null)[][], given?: readonly (number | null)[][],
+  page: PDFPage, box: Box, { letters: font }: Fonts, rows: readonly (number | null)[][], given?: readonly (number | null)[][],
 ): void {
   const cell = box.width / SUDOKU_CELLS;
   const size = cell * DIGIT_SIZE_IN_CELL;
@@ -53,7 +53,7 @@ function drawDigits(
       if (digit === null) return;
       const x = box.x + cell * (column + 0.5);
       const y = box.y + box.height - cell * (row + 0.5) - size * 0.35;
-      drawCentered(page, String(digit), x, y, { font: bold, size, color: given?.[row]?.[column] ? GRAY : BLACK });
+      drawCentered(page, String(digit), x, y, { font, size, color: given?.[row]?.[column] ? GRAY : BLACK });
     });
   });
 }
