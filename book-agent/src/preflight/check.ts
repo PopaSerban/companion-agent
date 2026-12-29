@@ -17,7 +17,7 @@ export const checkSchema = z.strictObject({
 });
 export type Check = z.infer<typeof checkSchema>;
 type Paperback = { trim: TrimName; paper: PaperName };
-type SignedPaperback = Paperback & { author: string };
+type SignedPaperback = Paperback & { author: string; bleed?: boolean };
 export type InteriorFormat = Paperback & { bleed: boolean };
 type Area = { left: number; right: number; bottom: number; top: number };
 
@@ -27,7 +27,7 @@ const MAX_FILE_BYTES = 650 * 1024 * 1024;
 
 export function checkInterior(file: PdfFile, settings: SignedPaperback, plan: TitleText): Check[] {
   return [
-    ...checkPageLayout(file, { ...settings, bleed: false }),
+    ...checkPageLayout(file, { bleed: false, ...settings }),
     checkTitle(file.pages[0]?.texts ?? [], plan),
     checkAuthor(file.pages[0]?.texts ?? [], settings.author),
     ...commonChecks(file),
@@ -36,21 +36,25 @@ export function checkInterior(file: PdfFile, settings: SignedPaperback, plan: Ti
 
 /** The rules that hold for the inside of every paperback, whoever drew it. */
 export function checkAnyInterior(file: PdfFile, images: readonly PlacedImage[], format: InteriorFormat): Check[] {
-  const { width, height } = interiorPageSize(format.trim, format.bleed);
-  const isTooLong = file.pages.length > pageLimits(format.trim, format.paper).max;
-  const misplaced = images.filter((image) =>
-    format.bleed
-      ? stopsInBleed(image, { width, height })
-      : !isTooLong && !isInside(image, areaInsideMargins(format, file.pages.length, image.pageNumber)),
-  );
   return [
     ...checkPageLayout(file, format),
-    format.bleed
-      ? checkPages('Picture edges', pagesOf(misplaced), 'no picture stops between the cut and the page edge', 'Move these pictures to the page edge or inside the cut.')
-      : checkPages('Picture margins', pagesOf(misplaced), 'all pictures are inside the margins', 'Move these pictures inward, or use bleed.'),
+    checkPlaces(images, format, file.pages.length),
     ...(images.length > 0 ? [checkResolution('Picture resolution', images)] : []),
     ...commonChecks(file),
   ];
+}
+
+function checkPlaces(images: readonly PlacedImage[], format: InteriorFormat, pageCount: number): Check {
+  const page = interiorPageSize(format.trim, format.bleed);
+  const isTooLong = pageCount > pageLimits(format.trim, format.paper).max;
+  const misplaced = pagesOf(images.filter((image) =>
+    format.bleed
+      ? stopsInBleed(image, page)
+      : !isTooLong && !isInside(image, areaInsideMargins(format, pageCount, image.pageNumber)),
+  ));
+  return format.bleed
+    ? checkPages('Picture edges', misplaced, 'no picture stops between the cut and the page edge', 'Move these pictures to the page edge or inside the cut.')
+    : checkPages('Picture margins', misplaced, 'all pictures are inside the margins', 'Move these pictures inward, or use bleed.');
 }
 
 function checkPageLayout(file: PdfFile, format: InteriorFormat): Check[] {
@@ -78,14 +82,12 @@ function checkPageLayout(file: PdfFile, format: InteriorFormat): Check[] {
 
 /** The rules for pictures. `problems` holds what cleaning found in each drawing, in book order. */
 export function checkDrawings(
-  images: readonly PlacedImage[], { trim, paper }: Paperback, pageCount: number, problems: readonly (readonly string[])[],
+  images: readonly PlacedImage[], format: InteriorFormat, pageCount: number, problems: readonly (readonly string[])[],
 ): Check[] {
-  const format = { trim, paper, bleed: false };
-  const outside = images.filter((image) => !isInside(image, areaInsideMargins(format, pageCount, image.pageNumber)));
   const flawed = problems.flatMap((found, index) => (found.length > 0 ? [`drawing ${index + 1}: ${found.join(', ')}`] : []));
   return [
     check('Number of drawings', images.length === problems.length, `${images.length} of ${problems.length} are printed`, 'Build the book again.'),
-    checkPages('Drawing margins', pagesOf(outside), 'all drawings are inside the margins', 'Build the book again.'),
+    checkPlaces(images, format, pageCount),
     checkResolution('Drawing resolution', images),
     check(
       'Clean drawings',

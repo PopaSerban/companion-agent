@@ -56,11 +56,11 @@ test('orders drawings only within the limit, and never pays twice for one', asyn
   await folder.create(settings);
   let ordered = 0;
   let collect: ImageModel['collect'] = async () => { throw new Error('connection lost'); };
-  const model: ImageModel = { submit: async () => `request-${++ordered}`, collect: (...order) => collect(...order) };
+  const model: ImageModel = { submit: async () => `request-${++ordered}`, collect: (...order) => collect(...order), lend: async () => 'https://example.com/first.png' };
   const build = (maxCostUsd?: number) => buildBook(folder, ask, () => {}, maxCostUsd ? { maxCostUsd, model } : undefined);
 
   await assert.rejects(build(), /up to \$2\.00/);
-  await assert.rejects(build(1.9), /--max-cost 2\.00/);
+  await assert.rejects(build(1.9), /--image-cost 2\.00/);
   assert.equal(ordered, 0);
 
   await assert.rejects(build(2), /connection lost/);
@@ -70,7 +70,7 @@ test('orders drawings only within the limit, and never pays twice for one', asyn
   const picture = await drawing(CIRCLE);
   collect = async (_, id) => { if (id === 'request-3') throw new RefusedDrawing('not allowed'); return picture; };
   await assert.rejects(build(2), /not allowed/);
-  await assert.rejects(build(2), /--max-cost 2\.20/);
+  await assert.rejects(build(2), /--image-cost 2\.20/);
   assert.equal(ordered, 10);
 
   assert.deepEqual(await build(2.2), { pageCount: 24, failedChecks: [] });

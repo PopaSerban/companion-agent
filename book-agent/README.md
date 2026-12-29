@@ -30,6 +30,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Ready pages.** `--name-page` adds a page with "This book belongs to", and `--thank-you` adds a last page that thanks the reader and asks for a review. `--no-how-to` leaves out the how-to page. To print other words, set `thankYouText` below `readyPages` in `book.json`. KDP does not allow a book to offer anything for a review.
 
+**Drawings beside the puzzles.** `--facing-drawings --detail medium` puts a drawing to color on the right of every page of puzzles, for up to 100 drawings in a book. Claude writes a scene from the title and words of each puzzle. The drawings run to the cut edge, so set the KDP form to "bleed", as `listing.md` says. `--no-bleed` keeps them inside the margins. `--look storybook`, `cute`, `natural` or `ornamental` gives all drawings one look: the first good drawing is sent along as the example for the others. The drawings are ordered and paid for like those of a [coloring book](#coloring-books). A puzzle is on the back of each drawing, so heavy markers can show through.
+
 **Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
 
 **Connect the dots.** `--kind connect-dots` hides a different animal on each page. There are 69 animals for easy books, 80 for medium and 84 for hard ones, so two books of the same difficulty share most of them. You cannot choose the animals, and the theme only sets the tone of the cover. Pick one that names no group, such as "friendly animals" and not "farm animals".
@@ -108,6 +110,8 @@ npm run pack-browser
 
 Spelling and known names have an entry of their own, `book-engine/text-checks`, because the dictionaries take 1.5 MB.
 
+A browser cannot clean drawings, so `makeInterior` takes finished ones for a book with `facingDrawings`. `makePreview` works without them and leaves their pages empty.
+
 Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in `package.json` with every change. Run it in a Web Worker, because drawing a book takes a few seconds.
 
 ## Coloring books
@@ -115,10 +119,10 @@ Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in 
 ```bash
 node src/cli.ts new farm --kind coloring --theme "farm animals" --audience kids --drawings 30 --detail simple
 node src/cli.ts build farm                 # plans the book, then says what the drawings may cost
-node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this total for the book
+node src/cli.ts build farm --image-cost 6.00 # orders them from fal.ai, up to this total for the book
 ```
 
-- **Nothing is paid without `--max-cost`.** Every order is written to `image-orders.json` before it is sent, and counts against the limit even if it fails. The costs are upper estimates, not the invoice.
+- **Nothing is paid without `--image-cost`.** Every order is written to `image-orders.json` before it is sent, and counts against the limit even if it fails. The costs are upper estimates, not the invoice.
 - **A crash does not cost twice.** The next build collects what was already ordered. Only an order that fal.ai never confirmed is sent again, and both then count against the limit.
 - **Your own drawings** work too: save them as `drawings/01.png`, `drawings/02.png` and so on in the book's folder.
 - **To replace a drawing**, delete its file and build again.

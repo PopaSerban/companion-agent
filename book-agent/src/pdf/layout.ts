@@ -1,4 +1,4 @@
-import type { PrintSettings } from '../book.ts';
+import type { FacingDrawings, PrintSettings } from '../book.ts';
 import { readyPagesOf, type ReadyPages } from '../ready-pages.ts';
 import { DEFAULT_STYLE, styleOf, type BookStyle } from '../style.ts';
 import type { Box } from './canvas.ts';
@@ -15,8 +15,8 @@ const GAP_BETWEEN_PUZZLES = 24;
 /** KDP lets a book be marked as large print from 16 pt. */
 export const LARGE_PRINT_SIZE = 16;
 
-/** The trim size in inches, the margins in points. */
-export type Margins = { trim: Size; insideMargin: number; outsideMargin: number };
+/** The trim size in inches, the margins in points from the cut. A page with bleed is larger than its trim size. */
+export type Margins = { trim: TrimName; bleed: boolean; insideMargin: number; outsideMargin: number };
 
 /** For a book with the default style and ready pages. */
 export function interiorPageCount(puzzles: number, perPage = 1): number {
@@ -30,29 +30,49 @@ export function coloringPageCount(drawings: number): number {
 
 type PuzzleCount = {
   puzzles: number; puzzlesPerPage?: number | undefined; style?: BookStyle | undefined; readyPages?: ReadyPages | undefined;
+  facingDrawings?: FacingDrawings | undefined;
 };
 
 export function bookPageCount(book: { drawings: number } | PuzzleCount): number {
   if ('drawings' in book) return coloringPageCount(book.drawings);
   const { puzzles, puzzlesPerPage = 1 } = book;
-  const { name, howToPlay, thankYou } = readyPagesOf(book);
-  const readyPages = [name, howToPlay, thankYou].filter(Boolean).length;
-  return printedPageCount(1 + readyPages + Math.ceil(puzzles / puzzlesPerPage) + Math.ceil(puzzles / styleOf(book).solutionsPerPage));
+  const front = frontPageCount(book) + (needsEmptyFrontPage(book) ? 1 : 0);
+  const puzzlePages = Math.ceil(puzzles / puzzlesPerPage) + facingDrawingCount(book);
+  const back = Math.ceil(puzzles / styleOf(book).solutionsPerPage) + (readyPagesOf(book).thankYou ? 1 : 0);
+  return printedPageCount(front + puzzlePages + back);
 }
 
-export function pageMargins(trim: TrimName, pageCount: number): Margins {
+function frontPageCount(book: PuzzleCount): number {
+  const { name, howToPlay } = readyPagesOf(book);
+  return 1 + [name, howToPlay].filter(Boolean).length;
+}
+
+/** Puzzles beside a drawing start on a left-hand page. An empty page behind the title page makes that so. */
+export function needsEmptyFrontPage(book: PuzzleCount): boolean {
+  return book.facingDrawings !== undefined && frontPageCount(book) % 2 === 0;
+}
+
+/** One for each page of puzzles. */
+export function facingDrawingCount({ facingDrawings, puzzles, puzzlesPerPage = 1 }: PuzzleCount): number {
+  return facingDrawings ? Math.ceil(puzzles / puzzlesPerPage) : 0;
+}
+
+export function hasBleed({ facingDrawings }: { facingDrawings?: FacingDrawings | undefined }): boolean {
+  return facingDrawings !== undefined && facingDrawings.bleed !== false;
+}
+
+export function pageMargins(trim: TrimName, pageCount: number, bleed = false): Margins {
   return {
-    trim: TRIM_SIZES[trim],
+    trim,
+    bleed,
     insideMargin: inches(minInsideMargin(pageCount) + EXTRA_MARGIN),
     outsideMargin: inches(MIN_OUTSIDE_MARGIN + EXTRA_MARGIN),
   };
 }
 
 export function printArea({ trim, insideMargin, outsideMargin }: Margins): Size {
-  return {
-    width: inches(trim.width) - insideMargin - outsideMargin,
-    height: inches(trim.height) - outsideMargin * 2,
-  };
+  const { width, height } = TRIM_SIZES[trim];
+  return { width: inches(width) - insideMargin - outsideMargin, height: inches(height) - outsideMargin * 2 };
 }
 
 /** What is left of a page for one puzzle, without the page number and its heading. */

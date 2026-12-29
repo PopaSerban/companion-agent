@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { WRONG_GUESSES } from '../puzzles/hangman.ts';
 import { DOT_LEVELS } from '../puzzles/dot-levels.ts';
+import { facingDrawingCount } from '../pdf/layout.ts';
 import type { BookSettings, TitleText } from '../book.ts';
 
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
@@ -31,7 +32,9 @@ export function bookFacts(settings: BookSettings, pageCount: number, largePrint:
   if (settings.kind === 'coloring') {
     return { drawings: settings.drawings, detail: settings.detail, back_of_each_drawing: 'empty', ...common };
   }
-  const puzzles = { puzzles: settings.puzzles, difficulty: settings.difficulty, solutions: 'at the back', ...common };
+  const drawings = facingDrawingCount(settings);
+  const coloring: Record<string, string | number> = drawings > 0 ? { drawings_to_color: drawings, drawings_are: 'beside the puzzles, each with a puzzle printed on its back' } : {};
+  const puzzles = { puzzles: settings.puzzles, difficulty: settings.difficulty, solutions: 'at the back', ...coloring, ...common };
   if (settings.kind === 'connect-dots') {
     // Listings like to say "start at dot 1", and only known numbers are allowed.
     return { animals: 'all kinds, chosen at random, so promise no group of them', first_dot: 1, most_dots_in_a_picture: DOT_LEVELS[settings.difficulty].maxDots, ...puzzles };

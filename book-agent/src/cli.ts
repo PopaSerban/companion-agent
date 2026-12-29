@@ -21,14 +21,14 @@ import { spendingLimit } from './words/levels.ts';
 const USAGE = `Usage:
   node src/cli.ts author "Your Name" [--book <name>]
   node src/cli.ts new <name> --theme "garden birds" [options]
-  node src/cli.ts build <name> [--max-cost 3.00]
+  node src/cli.ts build <name> [--image-cost 3.00] [--max-cost 9.00]
   node src/cli.ts listing <name>
   node src/cli.ts publish <name>
 
 "author" saves your name for every new book. With --book it changes one existing book and makes its files again.
 
-A coloring book needs drawings. "build" says what they may cost and pays for nothing until you give a limit
-in dollars with --max-cost. You can also put your own drawings in the book's folder.
+Some books need drawings. "build" says what they may cost and pays fal.ai nothing until you give a limit
+in dollars with --image-cost. You can also put your own drawings in the book's folder.
 
 A book with word lists has a limit that fits its level. --max-cost sets another one, at API prices. Your Claude
 plan counts the work against its usage limits instead of charging it.
@@ -53,6 +53,10 @@ Options for "new":
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
   --large-print refuse settings whose puzzle text is under 16 pt (all kinds but
                 crossword, maze and coloring)
+  --facing-drawings  a drawing to color on the right of every page of puzzles,
+                up to the cut edge. --detail sets its detail
+  --look        storybook, cute, natural or ornamental: one look for all drawings
+  --no-bleed    keep the drawings beside the puzzles inside the margins
   --font        heading font: atkinson, bangers, bebas-neue, berkshire-swash,
                 fredoka, lilita-one, patrick-hand or playfair (atkinson)
   --heading     most points for a puzzle heading, 14 to 40 (24)
@@ -102,11 +106,15 @@ async function main(): Promise<void> {
       drawings: { type: 'string', default: '30' },
       detail: { type: 'string', default: 'medium' },
       'max-cost': { type: 'string' },
+      'image-cost': { type: 'string' },
       trim: { type: 'string', default: '8.5x11' },
       paper: { type: 'string', default: 'white' },
       seed: { type: 'string' },
       'per-page': { type: 'string' },
       'large-print': { type: 'boolean' },
+      'facing-drawings': { type: 'boolean' },
+      look: { type: 'string' },
+      'no-bleed': { type: 'boolean' },
       font: { type: 'string' },
       heading: { type: 'string' },
       weight: { type: 'string' },
@@ -145,6 +153,10 @@ async function main(): Promise<void> {
     if (values.level && !hasWordLists) throw new Error('--level is for word searches, scrambles, missing vowels and hangman.');
     const wordsByKind: Record<string, number> = { crossword: 16, 'word-scramble': 12, 'missing-vowels': 12, hangman: 2 };
     const defaultWords = values.shape ? 12 : wordsByKind[values.kind] ?? 18;
+    if (values.kind === 'coloring' && values['facing-drawings']) throw new Error('--facing-drawings is for puzzle books.');
+    if (values.kind !== 'coloring' && !values['facing-drawings'] && (values.look || values['no-bleed'])) {
+      throw new Error('--look and --no-bleed are for books with drawings. Add --facing-drawings.');
+    }
     const style = {
       ...(values.font && { headingFont: values.font }),
       ...(values.heading && { headingSize: Number(values.heading) }),
@@ -165,7 +177,7 @@ async function main(): Promise<void> {
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
-        ? { drawings: Number(values.drawings), detail: values.detail }
+        ? { drawings: Number(values.drawings), detail: values.detail, ...(values.look && { look: values.look }) }
         : { puzzles: Number(values.puzzles), difficulty: values.difficulty }),
       ...(['word-search', 'number-search', 'crossword', 'word-scramble', 'missing-vowels', 'hangman'].includes(values.kind) && {
         wordsPerPuzzle: Number(values.words ?? defaultWords),
@@ -177,6 +189,9 @@ async function main(): Promise<void> {
       ...(hasWordLists && { level: values.level ?? 'expert' }),
       ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),
       ...(values['large-print'] && { largePrint: true }),
+      ...(values['facing-drawings'] && {
+        facingDrawings: { detail: values.detail, ...(values.look && { look: values.look }), ...(values['no-bleed'] && { bleed: false }) },
+      }),
       ...(Object.keys(style).length > 0 && { style }),
       ...(Object.keys(readyPages).length > 0 && { readyPages }),
       slug,
@@ -208,9 +223,9 @@ async function main(): Promise<void> {
     console.log(`See ${folder.path}/listing.md`);
     return;
   }
-  const maxCostUsd = readMaxCost(values['max-cost']);
-  const ask = await createBookAsk(folder, maxCostUsd);
-  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, readSpending(maxCostUsd));
+  const ask = await createBookAsk(folder, readDollars('--max-cost', values['max-cost']));
+  const spending = readSpending(readDollars('--image-cost', values['image-cost']));
+  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, spending);
   if (reportFailures(failedChecks, 'The files are not ready for KDP:')) return;
   console.log(`Ready: ${pageCount} pages, all checks passed. See ${folder.path}/report.md`);
 }
@@ -242,9 +257,9 @@ async function createBookAsk(folder: BookFolder, maxCostUsd?: number): Promise<A
   return createAskClaude((call) => folder.recordCall(call), { level, limit });
 }
 
-function readMaxCost(value: string | undefined): number | undefined {
+function readDollars(option: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
-  return z.coerce.number('Give --max-cost in dollars, such as 3.00.').positive().parse(value);
+  return z.coerce.number(`Give ${option} in dollars, such as 3.00.`).positive().parse(value);
 }
 
 function reportFailures(failed: readonly Check[], heading: string): boolean {
@@ -264,7 +279,7 @@ function readSpending(maxCostUsd: number | undefined): Spending | undefined {
   const connect = () => (model ??= createFalImageModel(readEnvironment(imageEnvironment).FAL_KEY));
   return {
     maxCostUsd,
-    model: { submit: (request) => connect().submit(request), collect: (...order) => connect().collect(...order) },
+    model: { submit: (request) => connect().submit(request), collect: (...order) => connect().collect(...order), lend: (png) => connect().lend(png) },
   };
 }
 

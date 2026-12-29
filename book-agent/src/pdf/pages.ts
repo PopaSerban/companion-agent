@@ -1,17 +1,20 @@
 import type { PDFDocument, PDFPage } from '@cantoo/pdf-lib';
 import type { TitleText } from '../book.ts';
 import { addPage, BLACK, drawCentered, drawParagraph, fitLineSize, fitTextSize, type Box, type Fonts } from './canvas.ts';
+import { BLEED, inches, interiorPageSize } from '../kdp/rules.ts';
 import { printArea, type Margins } from './layout.ts';
 
 export type Layout = Margins & { document: PDFDocument; fonts: Fonts };
 
 /** Adds a page and gives the part inside its margins. The wide margin is on the side of the spine. */
 export function startPage(layout: Layout): { page: PDFPage; area: Box } {
-  const { document, trim, insideMargin, outsideMargin } = layout;
-  const page = addPage(document, trim);
+  const { document, trim, bleed, insideMargin, outsideMargin } = layout;
+  const page = addPage(document, interiorPageSize(trim, bleed));
+  const cut = bleed ? inches(BLEED) : 0;
   const isRightHandPage = document.getPageCount() % 2 === 1;
-  const x = isRightHandPage ? insideMargin : outsideMargin;
-  return { page, area: { x, y: outsideMargin, ...printArea(layout) } };
+  // The bleed is on every side but the one at the spine.
+  const x = isRightHandPage ? insideMargin : cut + outsideMargin;
+  return { page, area: { x, y: cut + outsideMargin, ...printArea(layout) } };
 }
 
 export function drawTitlePage(layout: Layout, { author }: { author: string }, { title, subtitle }: TitleText): void {

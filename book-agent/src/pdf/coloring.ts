@@ -2,25 +2,25 @@ import type { ColoringSettings, TitleText } from '../book.ts';
 import { BLACK, createDocument, drawCentered, type Box } from './canvas.ts';
 import { styleOf } from '../style.ts';
 import { coloringPageCount, pageMargins } from './layout.ts';
-import { drawLineArt, type LineArt } from './line-art.ts';
+import { drawLineArt, type DrawingSource } from './line-art.ts';
 import { drawNameLine, drawTitlePage, startPage, type Layout } from './pages.ts';
 
 const COLOR_BOXES = { columns: 4, rows: 4, gap: 16 };
 
 /** Title page, a page to try colors on, then every drawing on a right-hand page with an empty back. */
 export async function drawColoringInterior(
-  settings: ColoringSettings, text: TitleText, drawings: readonly LineArt[],
+  settings: ColoringSettings, text: TitleText, drawings: DrawingSource,
 ): Promise<Uint8Array> {
   const { document, fonts } = await createDocument(styleOf(settings));
-  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, coloringPageCount(drawings.length)) };
+  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, coloringPageCount(settings.drawings)) };
 
   drawTitlePage(layout, settings, text);
   startPage(layout);
   drawColorTestPage(layout);
   startPage(layout);
-  for (const drawing of drawings) {
+  for (let index = 0; index < settings.drawings; index++) {
     const { page, area } = startPage(layout);
-    drawLineArt(page, drawing, area);
+    drawLineArt(page, (await drawings(index)).art, area);
     // Markers bleed through paper, so nothing is printed behind a drawing.
     startPage(layout);
   }
