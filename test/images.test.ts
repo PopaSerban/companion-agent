@@ -131,10 +131,20 @@ test('a drawing can fill a page of the book up to the cut edge', async () => {
   const { width, height, density } = await sharp([...storage.data.values()][0]).metadata();
   assert.deepEqual([width, height, density], [1838, 2775, 300], '6.125 x 9.25 inches');
   assert.deepEqual(images.orders[0]!.input.image_size, { width: 1360, height: 2048 });
-  assert.match(String(images.orders[0]!.input.prompt), /up to all four edges/);
+  assert.match(String(images.orders[0]!.input.prompt), /larger than the paper/);
   await handler(2);
   assert.equal(images.orders.at(-1)!.input.aspect_ratio, '2:3');
   assert.deepEqual(await findProblems(await drawingOf('#000', { width: 2, height: 60, left: 0, top: 50 }), { mayTouchEdges: true }), []);
+});
+
+test('a line that the model draws around a full page is removed', async () => {
+  const framed = await sharp({ create: { width: 188, height: 288, channels: 3, background: '#fff' } })
+    .extend({ top: 6, bottom: 6, left: 6, right: 6, background: '#000' })
+    .png()
+    .toBuffer();
+  const { data, info } = await sharp(await toPrintPage(framed, '6x9')).extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], [1838, 2775]);
+  assert.ok(data.every((alpha) => alpha === 0), 'only paper is left');
 });
 
 test('themes that are too long for the database are refused', () => {
