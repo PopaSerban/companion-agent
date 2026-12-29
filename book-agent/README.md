@@ -24,6 +24,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Shapes.** `--shape heart` puts the letters of a word search in a heart. Circle, star, tree and diamond work too. A shape has less room than a square, so it starts with 20 letters per side and 12 words. A small heart of 13 by 13 letters holds up to 10 words. The agent says so when the words would not fit.
 
+**Spelling.** The title, subtitle and back cover text are checked against American and British dictionaries, and a misspelled word fails the build. If a word is right, such as a name, add it to `"knownWords": ["…"]` in `book.json`. The report also mentions names of well-known characters and brands in the word lists. That is only a hint.
+
 **Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
 
 **Connect the dots.** `--kind connect-dots` hides a different animal on each page. There are 69 animals for easy books, 80 for medium and 84 for hard ones, so two books of the same difficulty share most of them. You cannot choose the animals, and the theme only sets the tone of the cover. Pick one that names no group, such as "friendly animals" and not "farm animals".
@@ -97,6 +99,8 @@ Four books stay online, to save storage. A fifth one removes the oldest from the
 npm run pack-browser
 ```
 
+Spelling and known names have an entry of their own, `book-engine/text-checks`, because the dictionaries take 1.5 MB.
+
 Commit `dist/book-engine-<version>.tgz` to the web app and raise the version in `package.json` with every change. Run it in a Web Worker, because drawing a book takes a few seconds.
 
 ## Coloring books
@@ -126,6 +130,8 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 - **Crosswords** come from our own engine. It makes 30 layouts, or up to 600 when the words are hard to join, and keeps the one with the most crossings, with the scoring idea of [Crossword-Layout-Generator](https://github.com/MichaelWehar/Crossword-Layout-Generator). That package takes no seed and no largest size, and may leave words out. The finished grid is read back to prove that every word connects and has a clue.
 - **Sudokus** come from [sudoku-core](https://github.com/komeilmehranfar/sudoku-core). It rates a puzzle by the techniques a person needs, and a seed always gives the same puzzle. The tests prove the single solution with a separate solver.
 - **Mazes** use the recursive backtracker, as [mazes101](https://github.com/nmanumr/mazes101) does. That package takes no seed, so a book could not be rebuilt with it.
+
+**Spelling** uses [nspell](https://github.com/wooorm/nspell) with the [Hunspell dictionaries](https://github.com/wooorm/dictionaries) of American and British English. It is small and runs in a browser too. We compared typo-js, which does the same with one dictionary, and cspell, which is made for source code and has far more parts.
 
 ## Development
 

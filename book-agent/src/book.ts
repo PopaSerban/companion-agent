@@ -94,6 +94,8 @@ const request = {
   slug: slugSchema,
   theme: z.string().trim().min(3).max(200),
   audience: z.enum(['kids', 'teens', 'adults', 'seniors']),
+  /** Right words that no dictionary has, such as names. */
+  knownWords: z.array(z.string()).optional(),
 };
 
 /** What the person asks for. Saved as book.json in the book's folder. */

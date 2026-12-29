@@ -7,12 +7,14 @@ import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './m
 import { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
 import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
+import { checkSpelling } from './preflight/spelling.ts';
 import {
   loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt,
   loadTextReviewPrompt, loadTextsPrompt, loadWordsPrompt,
 } from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatReport } from './run/report.ts';
+import { findKnownNames } from './words/known-names.ts';
 import { planColoringBook, planCover, planThemedBook } from './words/plan.ts';
 import { writeClues } from './words/write-clues.ts';
 import { writeTexts } from './words/write-texts.ts';
@@ -20,7 +22,7 @@ import { writeWords } from './words/write.ts';
 
 export type BuildResult = { pageCount: number; failedChecks: Check[] };
 type Log = (line: string) => void;
-type PrintFiles = { interior: PrintFile & { pageCount: number }; cover: PrintFile };
+type PrintFiles = { interior: PrintFile & { pageCount: number }; cover: PrintFile; entries?: string[] };
 
 /**
  * Takes a book from its settings to checked print files. Safe to run again at any point.
@@ -38,17 +40,21 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, sp
     await folder.savePlan(plan);
   }
 
-  const { interior, cover } = settings.kind === 'coloring'
+  const { interior, cover, entries = [] } = settings.kind === 'coloring'
     ? await makeColoringFiles(settings, plan, folder, log, spending)
     : await makePuzzleFiles(settings, plan, folder, ask, log);
-  const checks = { interior: interior.checks, cover: cover.checks };
+  const spelling = await checkSpelling(
+    [plan.title, plan.subtitle, plan.backCoverText], [settings.author, settings.theme, ...(settings.knownWords ?? [])],
+  );
+  const checks = { interior: interior.checks, cover: [...cover.checks, spelling] };
+  const knownNames = findKnownNames(entries);
   await folder.write('interior.pdf', interior.pdf);
   await folder.write('cover.pdf', cover.pdf);
   await folder.saveChecks(checks);
   const calls = await folder.readCalls();
   const imageOrders = await folder.readImageOrders();
   const { pageCount } = interior;
-  await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, calls, imageOrders }));
+  await folder.write('report.md', formatReport({ settings, plan, pageCount, largePrint, ...checks, knownNames, calls, imageOrders }));
   return { pageCount, failedChecks: [...checks.interior, ...checks.cover].filter(({ passed }) => !passed) };
 }
 
@@ -70,7 +76,8 @@ async function makePuzzleFiles(
   const content = await writeContent(settings, plan, folder, ask, log);
   log('Drawing the interior and the cover, and checking them against the KDP rules');
   const interior = await makeInterior(settings, plan, content);
-  return { interior, cover: await makeCover(settings, plan, interior.pageCount) };
+  const entries = content.flatMap((item) => ('words' in item ? item.words : 'clues' in item ? item.clues.map(({ answer }) => answer) : []));
+  return { interior, cover: await makeCover(settings, plan, interior.pageCount), entries };
 }
 
 async function makeColoringFiles(
