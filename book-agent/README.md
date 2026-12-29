@@ -22,7 +22,7 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Shorter books.** `--per-page 2` or `--per-page 4` puts more sudokus or mazes on a page. Eighty sudokus take 102 pages one by one, and 42 pages four by four. Each page adds to the printing cost.
 
-**Shapes.** `--shape heart` puts the letters of a word search in a heart. Circle, star, tree and diamond work too. A shape has less room than a square, so it starts with 20 letters per side and 12 words. The agent says so when the words would not fit.
+**Shapes.** `--shape heart` puts the letters of a word search in a heart. Circle, star, tree and diamond work too. A shape has less room than a square, so it starts with 20 letters per side and 12 words. A small heart of 13 by 13 letters holds up to 10 words. The agent says so when the words would not fit.
 
 **Cryptograms.** `--kind cryptogram` hides one short text per puzzle. Claude writes new texts, because a wrong or protected quote in a sold book is a real problem. Code turns down quotation marks, digits and repeats, and a second call flags anything that resembles a known quote. Read `texts.json` yourself before you publish.
 

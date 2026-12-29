@@ -4,8 +4,8 @@ export type Shape = (typeof SHAPES)[number];
 /** From 0 to 1, counted from the top left corner. */
 type Point = { x: number; y: number };
 
-/** The part of a cell that must lie inside the outline, so that no letter touches it. */
-const LETTER_ROOM = 0.8;
+/** The part of a cell that a wide letter covers. It must lie inside the outline, so that no letter touches it. */
+const LETTER_ROOM = { x: 0.74, y: 0.62 };
 const CURVE_POINTS = 120;
 /** Measured: with these two limits, every list in our trials found a place in every shape. */
 const CELLS_PER_WORD = 11;
@@ -14,16 +14,13 @@ const LINES_FOR_LONGEST_WORD = 8;
 /** One outline decides both where letters may go and what is printed around them. */
 const OUTLINES: Record<Shape, Point[]> = {
   circle: curve((angle) => ({ x: Math.cos(angle), y: Math.sin(angle) })),
-  heart: curve((angle) => ({
-    x: 16 * Math.sin(angle) ** 3,
-    y: -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)),
-  })),
+  heart: mirror(heartHalf()),
   star: fillSquare(Array.from({ length: 10 }, (_, index) => {
-    const radius = index % 2 === 0 ? 1 : 0.58;
+    const radius = index % 2 === 0 ? 1 : 0.59;
     const angle = (index * Math.PI) / 5;
     return { x: radius * Math.sin(angle), y: -radius * Math.cos(angle) };
   })),
-  tree: mirror([[0.5, 0], [0.76, 0.3], [0.66, 0.3], [0.9, 0.6], [0.78, 0.6], [1, 0.88], [0.62, 0.88], [0.62, 1]]),
+  tree: mirror([[0.5, 0], [0.8, 0.28], [0.72, 0.28], [0.92, 0.56], [0.84, 0.56], [1, 0.86], [0.68, 0.86], [0.68, 1]]),
   diamond: mirror([[0.5, 0], [1, 0.5], [0.5, 1]]),
 };
 
@@ -34,9 +31,12 @@ export function shapeOutline(shape: Shape): readonly Point[] {
 /** For each row, which cells have room for a letter. */
 export function shapeCells(shape: Shape, size: number): boolean[][] {
   const outline = OUTLINES[shape];
-  const steps = [-0.5, 0, 0.5].map((step) => 0.5 + step * LETTER_ROOM);
+  const steps = [-0.5, 0, 0.5];
   const hasRoom = (row: number, column: number) =>
-    steps.every((y) => steps.every((x) => isInside(outline, { x: (column + x) / size, y: (row + y) / size })));
+    steps.every((y) => steps.every((x) => isInside(outline, {
+      x: (column + 0.5 + x * LETTER_ROOM.x) / size,
+      y: (row + 0.5 + y * LETTER_ROOM.y) / size,
+    })));
   return Array.from({ length: size }, (_, row) =>
     // Every shape is symmetric. Looking only at the left half keeps rounding from making the halves differ.
     Array.from({ length: size }, (_, column) => hasRoom(row, Math.min(column, size - 1 - column))));
@@ -75,6 +75,18 @@ function isInside(outline: readonly Point[], { x, y }: Point): boolean {
 
 function curve(pointAt: (angle: number) => Point): Point[] {
   return fillSquare(Array.from({ length: CURVE_POINTS }, (_, index) => pointAt((index / CURVE_POINTS) * 2 * Math.PI)));
+}
+
+/** A round lobe with full sides, because a slim heart has room for few words. */
+function heartHalf(): [number, number][] {
+  const [notch, shoulder] = [0.12, 0.28];
+  const steps = Array.from({ length: CURVE_POINTS / 4 + 1 }, (_, index) => index / (CURVE_POINTS / 4));
+  const lobe = steps.map((step): [number, number] => {
+    const start = step < 0.5 ? notch : shoulder;
+    return [0.75 - 0.25 * Math.cos(step * Math.PI), start * (1 - Math.sin(step * Math.PI) ** 0.7)];
+  });
+  const side = steps.slice(1).map((step): [number, number] => [1 - 0.5 * step ** 2.2, shoulder + (1 - shoulder) * step]);
+  return [...lobe, ...side];
 }
 
 /** Stretches the points until they touch all four sides. */

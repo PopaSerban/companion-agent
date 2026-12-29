@@ -61,3 +61,7 @@ test('in a shape, every letter is inside and every word is there once', () => {
     }
   }
 });
+
+test('a heart of 13 by 13 letters has room for nine words', () => {
+  assert.ok(wordsThatFit('heart', 13) >= 9);
+});
