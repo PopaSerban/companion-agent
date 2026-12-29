@@ -25,6 +25,7 @@ import { errorHandler, notFound } from './http/errors.ts';
 import { logRequests } from './http/logging.ts';
 import { COLORING_PAGES, coloringPagesHandler } from './images/coloringPages.ts';
 import { FalImageModel, type ImageModel } from './images/imageModel.ts';
+import { COVER_FRONT, coverFrontRecipe } from './images/coverFronts.ts';
 import { A_PLUS_CONTENT, BACKGROUND_REMOVAL, BOOK_COVER, IMAGE_EDIT, aPlusRecipe, backgroundRecipe, coverRecipe, editRecipe } from './images/recipes.ts';
 import { imageRoutes } from './images/routes.ts';
 import { singlePictureHandler, type PictureRecipe } from './images/singlePicture.ts';
@@ -84,6 +85,7 @@ export function createWorkers(config: Config, logger: Logger, { files, text, ima
     [IMAGE_EDIT]: onePicture(editRecipe),
     [BACKGROUND_REMOVAL]: onePicture(backgroundRecipe),
     [BOOK_COVER]: onePicture(coverRecipe),
+    [COVER_FRONT]: onePicture(coverFrontRecipe),
     [A_PLUS_CONTENT]: onePicture(aPlusRecipe),
     [WORD_LIST]: wordListHandler(text, count, logger),
     [NICHE_IDEAS]: ideas,
