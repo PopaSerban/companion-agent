@@ -8,6 +8,7 @@ import {
 import type { CallRecord } from '../claude.ts';
 import { listingSchema, type Listing } from '../listing/listing.ts';
 import { checkSchema } from '../preflight/check.ts';
+import { editSchema, type Edit } from '../words/edit-words.ts';
 
 /** Books made before there were other kinds do not name theirs. */
 const savedSettingsSchema = z.preprocess(
@@ -81,6 +82,15 @@ export class BookFolder {
 
   saveWords(words: PuzzleWords[]): Promise<void> {
     return this.#writeJson('words.json', words);
+  }
+
+  /** Exists once the final editor has read the lists. */
+  readEdits(): Promise<Edit[] | undefined> {
+    return this.#readJson('edits.json', z.array(editSchema));
+  }
+
+  saveEdits(edits: Edit[]): Promise<void> {
+    return this.#writeJson('edits.json', edits);
   }
 
   async readClues(): Promise<PuzzleClues[]> {

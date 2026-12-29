@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_TITLE_LENGTH, PAPERS, TRIM_SIZES, type PaperName, type TrimName } from './kdp/rules.ts';
 import { DIFFICULTIES } from './puzzles/difficulty.ts';
 import { SHAPES } from './puzzles/shapes.ts';
+import { LEVELS } from './words/levels.ts';
 
 const trimNames = Object.keys(TRIM_SIZES) as [TrimName, ...TrimName[]];
 const paperNames = Object.keys(PAPERS) as [PaperName, ...PaperName[]];
@@ -96,12 +97,15 @@ const request = {
   audience: z.enum(['kids', 'teens', 'adults', 'seniors']),
 };
 
+/** Books made before there were levels have none. */
+const wordListRequest = { ...request, level: z.enum(LEVELS).optional() };
+
 /** What the person asks for. Saved as book.json in the book's folder. */
 export const bookSettingsSchema = z.discriminatedUnion('kind', [
-  wordSearchSettingsSchema.extend(request), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
+  wordSearchSettingsSchema.extend(wordListRequest), crosswordSettingsSchema.extend(request), sudokuSettingsSchema.extend(request), mazeSettingsSchema.extend(request),
   cryptogramSettingsSchema.extend(request), connectDotsSettingsSchema.extend(request),
-  numberSearchSettingsSchema.extend(request), wordScrambleSettingsSchema.extend(request),
-  missingVowelsSettingsSchema.extend(request), hangmanSettingsSchema.extend(request), coloringSettingsSchema.extend(request),
+  numberSearchSettingsSchema.extend(request), wordScrambleSettingsSchema.extend(wordListRequest),
+  missingVowelsSettingsSchema.extend(wordListRequest), hangmanSettingsSchema.extend(wordListRequest), coloringSettingsSchema.extend(request),
 ]);
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
@@ -131,9 +135,10 @@ export const coverTextSchema = z
   .refine(fitsTitleLimit, titleLimit);
 export type CoverText = z.infer<typeof coverTextSchema>;
 
-const puzzleThemes = z.array(
-  z.strictObject({ title: z.string().trim().min(2).max(32), scope: z.string().trim().min(5).max(200) }),
-);
+export const puzzleThemeSchema = z.strictObject({
+  title: z.string().trim().min(2).max(32), scope: z.string().trim().min(5).max(200),
+});
+const puzzleThemes = z.array(puzzleThemeSchema);
 const drawings = z.array(
   z.strictObject({ title: z.string().trim().min(2).max(60), scene: z.string().trim().min(20).max(700) }),
 );
