@@ -18,6 +18,12 @@ export type Work = {
 
 const VISIBLE = 'id, status, result, error';
 const CHECK_MS = 1_500;
+/** Leaves out what only the next server needs. */
+function toView({ id, status, result, error }: JobView): JobView {
+  if (!result || typeof result !== 'object') return { id, status, result, error };
+  const { resume: _, ...visible } = result as Record<string, unknown>;
+  return { id, status, result: visible, error };
+}
 const isDone = ({ status }: JobView) => status === 'succeeded' || status === 'failed';
 
 const notEnough = (credits: number) => new HttpError(402, 'insufficient_credits', `You need ${credits} credits for this.`);
@@ -54,15 +60,14 @@ export class Queue {
     }
     if (limit && error?.message.includes('Too many open jobs')) throw limit.refusal();
     if (error) throw error;
-    const { id, status, result, error: problem } = data as JobView;
-    return { id, status, result, error: problem };
+    return toView(data as JobView);
   }
 
   async find(ownerId: string, id: string): Promise<JobView> {
     const { data, error } = await this.supabase.from('jobs').select(VISIBLE).eq('id', id).eq('owner_id', ownerId).maybeSingle();
     if (error) throw error;
     if (!data) throw new HttpError(404, 'job_not_found', 'We cannot find this job.');
-    return data as JobView;
+    return toView(data as JobView);
   }
 
   /** Waits until the job has ended. The job goes on when the signal stops the waiting. */

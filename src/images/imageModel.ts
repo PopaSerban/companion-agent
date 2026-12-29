@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, createFalClient, type FalClient } from '@fal-ai/client';
 import { z } from 'zod';
 import { HttpError } from '../http/errors.ts';
@@ -5,9 +6,12 @@ import type { Audience } from './prompts.ts';
 
 export type ImageOrder = { endpoint: string; input: Record<string, unknown> };
 
+/** Lets a caller remember an order, and collect it later instead of paying for a new one. */
+export type Receipt = { requestId?: string; onOrdered(requestId: string): void };
+
 /** Draws pictures. Tests replace it, because every picture costs money. */
 export interface ImageModel {
-  draw(order: ImageOrder, signal: AbortSignal): Promise<Buffer>;
+  draw(order: ImageOrder, signal: AbortSignal, receipt?: Receipt): Promise<Buffer>;
   /** Puts a picture where the model can read it, for one day. Gives back its link. */
   lend(picture: Buffer, type: string): Promise<string>;
 }
@@ -33,6 +37,7 @@ const Result = z.union([
   z.object({ image: Picture }).transform(({ image }) => image),
 ]);
 const LONGEST_WAIT_MS = 10 * 60_000;
+const COLLECT_TRIES = 3;
 
 function explainRefusal(error: unknown): never {
   if (error instanceof ApiError && error.status === 422) {
@@ -48,14 +53,27 @@ export class FalImageModel implements ImageModel {
     this.fal = createFalClient({ credentials });
   }
 
-  async draw({ endpoint, input }: ImageOrder, signal: AbortSignal): Promise<Buffer> {
+  async draw({ endpoint, input }: ImageOrder, signal: AbortSignal, receipt?: Receipt): Promise<Buffer> {
+    const requestId = receipt?.requestId ?? (await this.fal.queue.submit(endpoint, { input, abortSignal: signal })).request_id;
+    receipt?.onOrdered(requestId);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.collect(endpoint, requestId, signal);
+      } catch (error) {
+        // The picture is already paid for, so a lost connection asks for the same one again.
+        if (!(error instanceof TypeError) || attempt === COLLECT_TRIES || signal.aborted) throw error;
+        await sleep(1_000 * attempt, undefined, { signal });
+      }
+    }
+  }
+
+  private async collect(endpoint: string, requestId: string, signal: AbortSignal): Promise<Buffer> {
     const { queue } = this.fal;
-    const { request_id: requestId } = await queue.submit(endpoint, { input, abortSignal: signal });
     await queue.subscribeToStatus(endpoint, { requestId, pollInterval: 3_000, timeout: LONGEST_WAIT_MS, abortSignal: signal });
     const { data } = await queue.result(endpoint, { requestId, abortSignal: signal }).catch(explainRefusal);
 
     const response = await fetch(Result.parse(data).url, { signal });
-    if (!response.ok) throw new Error(`Could not download the picture (${response.status})`);
+    if (!response.ok) throw new TypeError(`Could not download the picture (${response.status})`);
     return Buffer.from(await response.arrayBuffer());
   }
 
