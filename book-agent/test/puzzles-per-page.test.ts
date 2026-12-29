@@ -31,8 +31,8 @@ test('refuses puzzles that are too small to read or to draw in', () => {
   assert.match(
     problem({ kind: 'word-search', wordsPerPuzzle: 24, gridSize: 15, trim: '6x9', largePrint: true })!, /smaller grid, fewer words/,
   );
-  const heart = { kind: 'word-search', shape: 'heart', gridSize: 20 };
-  assert.equal(problem({ ...heart, wordsPerPuzzle: 18 }), undefined);
-  assert.match(problem({ ...heart, wordsPerPuzzle: 19 })!, /room for 18 words/);
-  assert.match(problem({ ...heart, wordsPerPuzzle: 12, trim: '6x9' })!, /solutions would be too small/);
+  const star = { kind: 'word-search', shape: 'star', gridSize: 20 };
+  assert.equal(problem({ ...star, wordsPerPuzzle: 16 }), undefined);
+  assert.match(problem({ ...star, wordsPerPuzzle: 17 })!, /room for 16 words/);
+  assert.match(problem({ ...star, wordsPerPuzzle: 12, trim: '6x9' })!, /solutions would be too small/);
 });
