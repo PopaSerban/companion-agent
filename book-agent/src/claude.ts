@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { z } from 'zod';
 import type { Level } from './words/levels.ts';
 
-type ModelChoice = { model: 'haiku' | 'sonnet' | 'opus'; effort?: 'low' | 'medium' | 'high' };
+export type ModelChoice = { model: 'haiku' | 'sonnet' | 'opus'; effort?: 'low' | 'medium' | 'high' };
 
 /** Which model does which kind of work. Aliases follow the newest release. */
 export const MODELS = {
@@ -52,6 +52,15 @@ export type AskOptions = {
   level?: Level | undefined;
   /** In dollars at API prices. `spentUsd` is what earlier runs already used. */
   limit?: { maxCostUsd: number; spentUsd: number } | undefined;
+  /** The Claude Code login, unless this says otherwise. */
+  connection?: Connection | undefined;
+};
+
+/** One way to reach Claude. */
+export type Connection = (choice: ModelChoice, instructions: string, prompt: string, schema: z.ZodType) => Promise<Reply>;
+export type Reply = Pick<CallRecord, 'model' | 'inputTokens' | 'outputTokens' | 'costUsd'> & {
+  /** Not checked yet. Missing when Claude stopped early. */
+  answer: unknown;
 };
 
 /** The work so far is saved. A higher limit continues it. */
@@ -74,8 +83,10 @@ const resultSchema = z.object({
   }),
 });
 
-/** Asks Claude through the Claude Code login and checks the answer against the schema. */
-export function createAskClaude(record: (call: CallRecord) => Promise<void>, { level = 'expert', limit }: AskOptions = {}): AskClaude {
+/** Asks Claude and checks the answer against the schema. */
+export function createAskClaude(
+  record: (call: CallRecord) => Promise<void>, { level = 'expert', limit, connection = askClaudeCode }: AskOptions = {},
+): AskClaude {
   const models: Record<Role, ModelChoice> = { ...MODELS, ...LEVEL_MODELS[level] };
   let spentUsd = limit?.spentUsd ?? 0;
   return async ({ role, instructions, input, schema }) => {
@@ -88,11 +99,11 @@ export function createAskClaude(record: (call: CallRecord) => Promise<void>, { l
             'To continue, build again with a higher --max-cost.',
         );
       }
-      const response = await runClaude(models[role], instructions, prompt, schema);
-      spentUsd += response.total_cost_usd;
-      await record(describeCall(role, instructions, response));
+      const { answer: given, ...used } = await connection(models[role], instructions, prompt, schema);
+      spentUsd += used.costUsd;
+      await record({ at: new Date().toISOString(), role, promptVersion: versionOf(instructions), ...used });
 
-      const answer = schema.safeParse(response.structured_output);
+      const answer = schema.safeParse(given);
       if (answer.success) return answer.data;
       problems = z.prettifyError(answer.error);
     }
@@ -106,9 +117,7 @@ export function tag(name: string, content: string | number): string {
   return `<${name}>${escaped}</${name}>`;
 }
 
-async function runClaude(
-  { model, effort }: ModelChoice, instructions: string, prompt: string, schema: z.ZodType,
-): Promise<z.infer<typeof resultSchema>> {
+const askClaudeCode: Connection = async ({ model, effort }, instructions, prompt, schema) => {
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
   const output = await run('claude', [
     '--print',
@@ -127,8 +136,15 @@ async function runClaude(
 
   const response = resultSchema.parse(JSON.parse(output));
   if (response.is_error) throw new Error(`Claude Code reported an error: ${response.result ?? 'no details'}`);
-  return response;
-}
+  const { usage } = response;
+  return {
+    answer: response.structured_output,
+    model: Object.keys(response.modelUsage).join(', '),
+    inputTokens: usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens,
+    outputTokens: usage.output_tokens,
+    costUsd: response.total_cost_usd,
+  };
+};
 
 function run(command: string, args: string[], input: string): Promise<string> {
   // With an API key in the environment, Claude Code would bill the API instead of the login.
@@ -149,15 +165,4 @@ function run(command: string, args: string[], input: string): Promise<string> {
   });
 }
 
-function describeCall(role: string, instructions: string, response: z.infer<typeof resultSchema>): CallRecord {
-  const { usage } = response;
-  return {
-    at: new Date().toISOString(),
-    role,
-    model: Object.keys(response.modelUsage).join(', '),
-    promptVersion: createHash('sha256').update(instructions).digest('hex').slice(0, 12),
-    inputTokens: usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens,
-    outputTokens: usage.output_tokens,
-    costUsd: response.total_cost_usd,
-  };
-}
+const versionOf = (instructions: string) => createHash('sha256').update(instructions).digest('hex').slice(0, 12);

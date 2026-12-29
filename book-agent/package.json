@@ -11,6 +11,7 @@
   },
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@cantoo/pdf-lib": "^2.11.1",
     "@expo-google-fonts/atkinson-hyperlegible": "^0.4.1",
     "@fal-ai/client": "1.11.0",
