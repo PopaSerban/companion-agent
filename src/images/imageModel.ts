@@ -18,16 +18,17 @@ export interface ImageModel {
 
 /**
  * Chosen in a test of four models on the same ten scenes. GPT Image drew the clearest bold shapes
- * (about $0.07 a page), Nano Banana the best fine detail (about $0.08 a page).
+ * (about $0.07 a page), Nano Banana the best fine detail (about $0.08 a page). Both can follow a reference picture.
  */
-export function coloringPageOrder(audience: Audience, prompt: string): ImageOrder {
+export function coloringPageOrder(audience: Audience, prompt: string, reference?: string): ImageOrder {
+  const pictures = reference && { image_urls: [reference] };
   if (audience === 0) {
     return {
-      endpoint: 'openai/gpt-image-2.6/sunburst/text-to-image',
-      input: { prompt, image_size: { width: 1536, height: 2048 }, quality: 'high' },
+      endpoint: `openai/gpt-image-2.6/sunburst/${reference ? 'edit' : 'text-to-image'}`,
+      input: { prompt, image_size: { width: 1536, height: 2048 }, quality: 'high', ...pictures },
     };
   }
-  return { endpoint: 'google/nano-banana-3', input: { prompt, aspect_ratio: '3:4', resolution: '2K' } };
+  return { endpoint: `google/nano-banana-3${reference ? '/edit' : ''}`, input: { prompt, aspect_ratio: '3:4', resolution: '2K', ...pictures } };
 }
 
 const Picture = z.object({ url: z.string().url().startsWith('https://') });

@@ -10,10 +10,14 @@ import type { TextModel } from '../text/textModel.ts';
 import { findProblems } from './drawingCheck.ts';
 import { coloringPageOrder, type ImageModel } from './imageModel.ts';
 import { toPrintPage } from './printPage.ts';
-import { drawingPrompt } from './prompts.ts';
-import { writeScenes } from './sceneWriter.ts';
+import { STYLE_NAMES, drawingPrompt } from './prompts.ts';
+import { writeScenes, writeThemedScenes } from './sceneWriter.ts';
 
 export const COLORING_PAGES = 'coloring_pages';
+
+/** Below the 64 KB that the database allows for a request. */
+const LARGEST_THEMES = 50_000;
+const Theme = z.object({ title: z.string().trim().min(1).max(100), words: z.array(z.string().trim().min(1).max(40)).max(60).default([]) });
 
 export const ColoringPages = z.object({
   description: z.string().trim().min(1).max(4000),
@@ -21,7 +25,13 @@ export const ColoringPages = z.object({
   folder: z.string().max(60).default('coloring pages').transform(toFolderName),
   count: z.number().int().min(1).max(100).default(60),
   category: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-});
+  /** Gives all pages one look. The first good drawing becomes the reference for the others. */
+  style: z.enum(STYLE_NAMES).optional(),
+  /** One drawing for each, in this order, for example the puzzles of a book. Replaces the count. */
+  themes: z.array(Theme).min(1).max(100)
+    .refine((themes) => Buffer.byteLength(JSON.stringify(themes)) <= LARGEST_THEMES, 'These are too many words. Send fewer for each theme.')
+    .optional(),
+}).transform((order) => ({ ...order, count: order.themes?.length ?? order.count }));
 
 const Page = z.object({ page: z.number(), fileId: z.string(), url: z.string(), problems: z.array(z.string()).optional() });
 type Page = z.infer<typeof Page>;
@@ -30,7 +40,7 @@ export type ColoringPagesResult = { folder: string; total: number; failed: numbe
 export type Batch = { userId: string; folder: string; scenes: string[]; files: { fileId: string; url: string }[] };
 
 /** What a server that takes the job over needs, so that nothing is paid twice. Orders are by page. */
-const Resume = z.object({ scenes: z.array(z.string()).min(1), failed: z.array(z.number()), orders: z.record(z.string()) });
+const Resume = z.object({ scenes: z.array(z.string()).min(1), failed: z.array(z.number()), orders: z.record(z.string()), reference: z.string().optional() });
 const Progress = z.object({ files: z.array(Page), resume: Resume });
 
 /** One picture needs about 70 MB while it is enlarged, so this limit is for the whole server. */
@@ -38,6 +48,8 @@ const PICTURES_AT_ONCE = 8;
 /** Each one can cost money, so a page is drawn again only once. */
 const DRAWINGS_PER_PAGE = 2;
 const UPLOAD_TRIES = 3;
+/** How many pages may be drawn one by one to find a reference for the others. */
+const REFERENCE_TRIES = 3;
 /** Below the 64 KB of the database, which adds some spaces. */
 const LARGEST_PROGRESS = 60_000;
 
@@ -52,24 +64,29 @@ export function coloringPagesHandler(
   const limit = pLimit(PICTURES_AT_ONCE);
 
   return async (job, signal, report) => {
-    const { description, folder, count, category } = ColoringPages.parse(job.request);
+    const { description, folder, count, category, style, themes } = ColoringPages.parse(job.request);
     const path = `/${rootFolder(job.owner_id)}/batch/${folder}`;
 
     const earlier = Progress.safeParse(job.result).data;
     const done = earlier?.files ?? [];
     const { scenes, failed, orders } = earlier?.resume ?? {
-      scenes: await writeScenes(text, description, count, category, signal), failed: [], orders: {},
+      scenes: themes
+        ? await writeThemedScenes(text, description, themes, category, signal)
+        : await writeScenes(text, description, count, category, signal),
+      failed: [],
+      orders: {},
     };
+    let reference = earlier?.resume.reference;
     const soFar = (): ColoringPagesResult => ({ folder, total: scenes.length, failed: failed.length, files: done });
     const save = () => {
-      const progress = { ...soFar(), resume: { scenes, failed, orders } };
+      const progress = { ...soFar(), resume: { scenes, failed, orders, reference } };
       report(Buffer.byteLength(JSON.stringify(progress)) <= LARGEST_PROGRESS ? progress : soFar());
     };
     save();
 
     /** Draws again when a drawing fails or has a flaw. Keeps the better one. */
     const drawWell = async (page: number, scene: string) => {
-      const order = coloringPageOrder(category, drawingPrompt(category, scene));
+      const order = coloringPageOrder(category, drawingPrompt(category, scene, { style, hasReference: Boolean(reference) }), reference);
       let best: { drawing: Buffer; problems: string[] } | undefined;
       for (let attempt = 1; attempt <= DRAWINGS_PER_PAGE; attempt++) {
         try {
@@ -110,6 +127,12 @@ export function coloringPagesHandler(
       signal.throwIfAborted();
       try {
         const { drawing, problems } = await drawWell(page, scene);
+        if (style && !reference && problems.length === 0) {
+          reference = await model.lend(drawing, 'image/png').catch((error: unknown) => {
+            logger.warn({ err: error, job: job.id }, 'could not lend the reference');
+            return undefined;
+          });
+        }
         const { fileId, url } = await upload(page, await toPrintPage(drawing));
         done.push({ page, fileId, url, ...(problems.length > 0 && { problems }) });
       } catch (error) {
@@ -123,6 +146,10 @@ export function coloringPagesHandler(
 
     const finished = new Set([...failed, ...done.map(({ page }) => page)]);
     const open = scenes.map((scene, index) => ({ page: index + 1, scene })).filter(({ page }) => !finished.has(page));
+    for (let attempt = 1; style && !reference && open.length > 0 && attempt <= REFERENCE_TRIES; attempt++) {
+      const { page, scene } = open.shift()!;
+      await limit(() => makePage(page, scene));
+    }
     // Waits for every page, also when the job is lost, so that nothing goes on in the background.
     await Promise.allSettled(open.map(({ page, scene }) => limit(() => makePage(page, scene))));
     signal.throwIfAborted();

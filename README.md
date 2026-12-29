@@ -65,6 +65,8 @@ Errors always look like `{ "error": "text for people", "code": "text_for_program
 
 Queued work waits for the result by default. Send `Prefer: respond-async` to get the job at once, and ask `/api/jobs/:id` later. With an `Idempotency-Key` header, a repeated request does not cost credits twice.
 
+For the drawings of a puzzle book, send `themes: [{ title, words }]` to `/api/images/generate-batch`, one for each puzzle. Page 1 belongs to the first theme, and so on. Add `style` (`storybook`, `cute`, `natural` or `ornamental`) to give all pages one look: the first good drawing becomes the reference for the others.
+
 A coloring page batch saves its progress. While it runs, the `result` of its job is `{ folder, total, failed, files }`, and `files` grows as pages finish. A page that fails or has a flaw is drawn a second time. If the flaw stays, the page is kept and its `problems` say what is wrong. When a server dies, the next one keeps the finished pages and collects the pictures that were already ordered.
 
 ## Amazon pages
