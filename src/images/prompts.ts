@@ -31,12 +31,12 @@ type Look = { style?: Style | undefined; hasReference?: boolean; fills?: BookSiz
 
 const WITH_MARGIN = 'The whole picture is visible, with a wide empty white margin on all four sides.';
 const TO_THE_EDGE =
-  'The scene fills the whole picture up to all four edges, and its background is cut off there like in a photograph. Faces, hands and other important things keep a clear distance from the edges.';
+  'The scene is larger than the paper: ground, plants, walls and sky run on past it, and their lines simply stop where the paper ends. Faces, hands and other important things are well inside.';
 
 const lookOf = ({ style, hasReference }: Look) => [
   ...(style ? [`Style: ${STYLES[style]}`] : []),
   ...(hasReference
-    ? ['The attached picture is another page of the same book. Match its line weight, its amount of detail and the way it draws faces, figures and plants. The subject, the pose and the place are new, as described below.']
+    ? ['The attached picture is another page of the same book. Match only how it is drawn: line weight, amount of detail, and the way faces, figures and plants look. This page has its own composition, with another pose, another direction of the face and another background, as described below.']
     : []),
 ].map((line) => `\n${line}`).join('');
 
@@ -61,7 +61,10 @@ export const themedScenesPrompt = (audience: Audience) => `You plan the drawings
 
 You get the theme of the book and a numbered list of puzzles, each with its title and its words. Write one scene for every number.
 - ${SCENES[audience]}
-- The scene shows the title of its puzzle, and two to four things from its words that can be drawn.
+- The scene shows what the title of its puzzle means, and two to four things from its words that can be drawn.
+- If the theme of the book names a main figure, such as a princess or a pirate, that figure is in about half of the scenes. The other scenes show animals, places and things of the same world.
+- Each scene says how its subject is seen: from the side, from behind, from above, from the front, close up or small in a wide place. Scenes next to each other differ in this.
+- Nothing in the scene carries writing. A market is shown by its stalls, a library by its shelves.
 - Every scene differs from the others in subject, action or place.
 - An artist draws each scene alone and sees none of the others, so each one is complete in itself.
 - Characters, brands and places that belong to a company become ordinary ones, such as a snowman or a mermaid.
