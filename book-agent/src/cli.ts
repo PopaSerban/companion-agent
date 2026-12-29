@@ -61,6 +61,9 @@ Options for "new":
   --word-size   most points for the word list, 10 to 22 (16)
   --no-outline  no line around a word or number search
   --solutions   solutions on a page: 1, 2 or 4     (4)
+  --name-page   add a page with "This book belongs to"
+  --no-how-to   leave out the how-to page (not for connect-dots)
+  --thank-you   add a thank-you page at the end
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -111,6 +114,9 @@ async function main(): Promise<void> {
       'word-size': { type: 'string' },
       'no-outline': { type: 'boolean' },
       solutions: { type: 'string' },
+      'name-page': { type: 'boolean' },
+      'no-how-to': { type: 'boolean' },
+      'thank-you': { type: 'boolean' },
     },
   });
   const [command, slug] = positionals;
@@ -148,6 +154,14 @@ async function main(): Promise<void> {
       ...(values['no-outline'] && { outline: false }),
       ...(values.solutions && { solutionsPerPage: Number(values.solutions) }),
     };
+    const readyPages = {
+      ...(values['name-page'] && { name: true }),
+      ...(values['no-how-to'] && { howToPlay: false }),
+      ...(values['thank-you'] && { thankYou: true }),
+    };
+    if (values.kind === 'coloring' && Object.keys(readyPages).length > 0) {
+      throw new Error('--name-page, --no-how-to and --thank-you are for puzzle books. A coloring book always has a name page.');
+    }
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
@@ -164,6 +178,7 @@ async function main(): Promise<void> {
       ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),
       ...(values['large-print'] && { largePrint: true }),
       ...(Object.keys(style).length > 0 && { style }),
+      ...(Object.keys(readyPages).length > 0 && { readyPages }),
       slug,
       theme: values.theme,
       author,

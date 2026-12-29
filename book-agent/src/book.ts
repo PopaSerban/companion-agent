@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_TITLE_LENGTH, PAPERS, TRIM_SIZES, type PaperName, type TrimName } from './kdp/rules.ts';
 import { DIFFICULTIES } from './puzzles/difficulty.ts';
 import { SHAPES } from './puzzles/shapes.ts';
+import { readyPagesSchema } from './ready-pages.ts';
 import { styleSchema } from './style.ts';
 import { LEVELS } from './words/levels.ts';
 
@@ -18,6 +19,7 @@ const common = {
   paper: z.enum(paperNames),
   seed: z.int().min(0),
   style: styleSchema.optional(),
+  readyPages: readyPagesSchema.optional(),
 };
 /** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
 const largePrint = z.boolean().optional();
@@ -59,7 +61,11 @@ export const cryptogramSettingsSchema = z.strictObject({
   kind: z.literal('cryptogram'), ...common, puzzlesPerPage: z.literal([1, 2]).optional(), largePrint,
 });
 /** Every picture is a different animal and fills a page. */
-export const connectDotsSettingsSchema = z.strictObject({ kind: z.literal('connect-dots'), ...common, largePrint });
+export const connectDotsSettingsSchema = z.strictObject({
+  kind: z.literal('connect-dots'), ...common, largePrint,
+  /** The how-to page holds the license of the pictures, so it always stays. */
+  readyPages: readyPagesSchema.omit({ howToPlay: true }).optional(),
+});
 
 /** Everything that decides how the pages look. */
 export const printSettingsSchema = z.discriminatedUnion('kind', [

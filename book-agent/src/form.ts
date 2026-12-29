@@ -5,8 +5,9 @@ export {
   type NumberSearchSettings, type WordScrambleSettings, type MissingVowelsSettings, type HangmanSettings, type ConnectDotsSettings, type CoverText, type CrosswordSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type PuzzleClues, type PuzzleText, type PuzzleWords, type SudokuSettings, type TitleText,
   type WordSearchSettings,
 } from './book.ts';
-export { interiorPageCount } from './pdf/layout.ts';
+export { bookPageCount, interiorPageCount } from './pdf/layout.ts';
 export { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
+export { DEFAULT_READY_PAGES, readyPagesSchema, type ReadyPages } from './ready-pages.ts';
 export {
   DEFAULT_STYLE, HEADING_FONTS, LETTER_SIZES, LETTER_WEIGHTS, SOLUTIONS_PER_PAGE, styleSchema, type BookStyle, type HeadingFont,
 } from './style.ts';
