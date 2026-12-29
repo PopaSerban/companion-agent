@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { COVER_COLORS } from './cover/colors.ts';
+import { COVER_MOTIFS, COVER_TEMPLATES } from './cover/content.ts';
 import { MAX_TITLE_LENGTH, PAPERS, TRIM_SIZES, type PaperName, type TrimName } from './kdp/rules.ts';
 import { DIFFICULTIES } from './puzzles/difficulty.ts';
 import { SHAPES } from './puzzles/shapes.ts';
@@ -25,6 +27,14 @@ export const facingDrawingsSchema = z.strictObject({
 });
 export type FacingDrawings = z.infer<typeof facingDrawingsSchema>;
 
+/** A cover template with its pattern and colors. Without it, a book has the plain cover. */
+export const coverStyleSchema = z.strictObject({
+  template: z.enum(COVER_TEMPLATES.map(({ name }) => name)),
+  motif: z.enum(COVER_MOTIFS.map(({ name }) => name)).optional(),
+  colors: z.enum(COVER_COLORS.map(({ name }) => name)).optional(),
+});
+export type CoverStyle = z.infer<typeof coverStyleSchema>;
+
 const common = {
   author: authorSchema,
   puzzles: z.int().min(1).max(200),
@@ -35,6 +45,7 @@ const common = {
   style: styleSchema.optional(),
   readyPages: readyPagesSchema.optional(),
   facingDrawings: facingDrawingsSchema.optional(),
+  cover: coverStyleSchema.optional(),
 };
 /** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
 const largePrint = z.boolean().optional();
@@ -107,6 +118,7 @@ export const coloringSettingsSchema = z.strictObject({
   drawings: z.int().min(10).max(100),
   detail: z.enum(DETAILS),
   look: z.enum(LOOKS).optional(),
+  cover: common.cover,
   trim: common.trim,
   paper: common.paper,
   seed: common.seed,

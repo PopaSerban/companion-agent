@@ -15,7 +15,7 @@ import { BookFolder } from '../src/run/book-folder.ts';
 
 const settingsOf = (slug: string, facingDrawings: FacingDrawings): BookSettings => bookSettingsSchema.parse({
   kind: 'maze', slug, theme: 'castle life', audience: 'kids', author: 'Ann Lee', puzzles: 10, difficulty: 'easy',
-  trim: '6x9', paper: 'white', seed: 1, facingDrawings,
+  trim: '6x9', paper: 'white', seed: 1, facingDrawings, cover: { template: 'banner' },
 });
 const cover = { title: 'Castle Mazes', subtitle: 'Ten mazes for quiet days', backCoverText: 'Ten mazes, each with a drawing to color beside it. All solutions are included.' };
 const ask: AskClaude = async ({ input, schema }) => {

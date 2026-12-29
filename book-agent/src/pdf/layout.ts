@@ -52,6 +52,14 @@ export function needsEmptyFrontPage(book: PuzzleCount): boolean {
   return book.facingDrawings !== undefined && frontPageCount(book) % 2 === 0;
 }
 
+/** Two pages that show what is inside, but not the first puzzle, which may be on the front of the cover. Counts from 1. */
+export function samplePages(book: PuzzleCount): number[] {
+  const first = frontPageCount(book) + (needsEmptyFrontPage(book) ? 1 : 0) + 1;
+  const puzzlePages = Math.ceil(book.puzzles / (book.puzzlesPerPage ?? 1)) + facingDrawingCount(book);
+  const skipped = book.facingDrawings ? 2 : 1;
+  return [skipped, skipped + 1].filter((index) => index < puzzlePages).map((index) => first + index);
+}
+
 /** One for each page of puzzles. */
 export function facingDrawingCount({ facingDrawings, puzzles, puzzlesPerPage = 1 }: PuzzleCount): number {
   return facingDrawings ? Math.ceil(puzzles / puzzlesPerPage) : 0;

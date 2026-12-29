@@ -125,6 +125,10 @@ export function checkCover(
   ];
 }
 
+export function missingParts(parts: readonly string[]): Check {
+  return check('Cover parts', false, `no room for: ${parts.join(', ')}`, 'Shorten the texts, or choose another cover template.');
+}
+
 function checkResolution(name: string, images: readonly PlacedImage[]): Check {
   const lowest = Math.floor(Math.min(...images.map(({ dpi }) => dpi)));
   const blurred = images.filter(({ dpi }) => Math.floor(dpi) < MIN_IMAGE_DPI);

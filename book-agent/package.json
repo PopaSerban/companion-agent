@@ -1,6 +1,6 @@
 {
   "name": "book-agent",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Builds print-ready KDP books from the command line.",
   "scripts": {
     "book": "node src/cli.ts",

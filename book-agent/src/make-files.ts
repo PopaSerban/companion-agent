@@ -2,6 +2,8 @@ import type {
   ColoringSettings, CoverText, CrosswordSettings, CryptogramSettings, NumberSearchSettings, PrintSettings, PuzzleClues, PuzzleText, PuzzleWords, TitleText,
   HangmanSettings, MissingVowelsSettings, WordScrambleSettings, WordSearchSettings,
 } from './book.ts';
+import { drawTemplateCover, type CoverArt } from './pdf/template-cover.ts';
+import type { CoverPuzzle } from './cover/content.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
 import { hasBleed } from './pdf/layout.ts';
 import type { DrawingSource } from './pdf/line-art.ts';
@@ -15,7 +17,7 @@ import { sudokuPages } from './pdf/puzzles/sudoku.ts';
 import { hangmanPages } from './pdf/puzzles/hangman.ts';
 import { wordListPages, type TitledList } from './pdf/puzzles/word-list.ts';
 import { wordSearchPages } from './pdf/puzzles/word-search.ts';
-import { checkCover, checkDrawings, checkInterior, type Check } from './preflight/check.ts';
+import { checkCover, checkDrawings, checkInterior, missingParts, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
 import { readPdf } from './preflight/read-pdf.ts';
 import { createConnectDots } from './puzzles/connect-dots.ts';
@@ -91,23 +93,29 @@ export function makePreview(
 
 /** Draws the cover for a finished interior, whose page count decides the width of the spine. */
 export async function makeCover(
-  settings: PrintSettings | ColoringSettings, text: CoverText, pageCount: number, design: CoverDesign = {},
+  settings: PrintSettings | ColoringSettings, text: CoverText, pageCount: number, design: CoverDesign & CoverArt = {},
 ): Promise<PrintFile> {
-  const pdf = await drawCover(settings, text, pageCount, design);
-  return { pdf, checks: checkCover(await readPdf(pdf), await readImages(pdf), settings, text, pageCount) };
+  const { pdf, leftOut } = settings.cover
+    ? await drawTemplateCover(settings, settings.cover, text, pageCount, design)
+    : { pdf: await drawCover(settings, text, pageCount, design), leftOut: [] };
+  const checks = checkCover(await readPdf(pdf), await readImages(pdf), settings, text, pageCount);
+  if (leftOut.length > 0) checks.push(missingParts(leftOut));
+  return { pdf, checks };
+}
+
+/** How many words are marked in the puzzle on the cover. */
+const FOUND_WORDS = 5;
+
+/** The first puzzle of the book, for the front of a cover with a template. Only grids of letters or digits have one. */
+export function coverPuzzle(settings: PrintSettings, content: PuzzleContent = []): CoverPuzzle | undefined {
+  if (settings.kind !== 'word-search' && settings.kind !== 'number-search') return undefined;
+  const { puzzle } = createSearches({ ...settings, puzzles: 1 }, searchLists({ ...settings, puzzles: 1 }, content.slice(0, 1)), () => {})[0]!;
+  return { rows: puzzle.rows, shape: settings.shape, found: puzzle.placements.slice(0, FOUND_WORDS) };
 }
 
 function createPages(settings: PrintSettings, content: PuzzleContent, onProgress: OnProgress): PuzzlePages {
-  if (settings.kind === 'word-search') {
-    const lists = content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
-    return wordSearchPages(settings, createSearches(settings, lists, onProgress));
-  }
-  if (settings.kind === 'number-search') {
-    const lists = content.length > 0
-      ? content.map((item) => ('words' in item ? item : { title: item.title, words: [] }))
-      : Array.from({ length: settings.puzzles }, (_, index) =>
-        ({ title: 'Number Search', words: makeNumbers(settings, settings.seed * SEEDS_PER_BOOK + index) }));
-    return wordSearchPages(settings, createSearches(settings, lists, onProgress));
+  if (settings.kind === 'word-search' || settings.kind === 'number-search') {
+    return wordSearchPages(settings, createSearches(settings, searchLists(settings, content), onProgress));
   }
   if (settings.kind === 'word-scramble' || settings.kind === 'missing-vowels' || settings.kind === 'hangman') {
     const lists = content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
@@ -149,6 +157,14 @@ function reuseSudoku(difficulty: Difficulty, seed: number): Sudoku {
 }
 
 /** A list may be shorter than the settings say, but a longer one could break the page layout. */
+function searchLists(settings: WordSearchSettings | NumberSearchSettings, content: PuzzleContent): PuzzleWords[] {
+  if (settings.kind === 'number-search' && content.length === 0) {
+    return Array.from({ length: settings.puzzles }, (_, index) =>
+      ({ title: 'Number Search', words: makeNumbers(settings, settings.seed * SEEDS_PER_BOOK + index) }));
+  }
+  return content.map((item) => ('words' in item ? item : { title: item.title, words: [] }));
+}
+
 function createSearches(
   { kind, puzzles, wordsPerPuzzle, gridSize, difficulty, seed, shape }: WordSearchSettings | NumberSearchSettings, lists: readonly PuzzleWords[],
   onProgress: OnProgress,

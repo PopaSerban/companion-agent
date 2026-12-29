@@ -1,4 +1,4 @@
-import { cmyk, LineCapStyle, type Color, type PDFDocument, type PDFImage, type PDFPage } from '@cantoo/pdf-lib';
+import { cmyk, LineCapStyle, type Color, type PDFPage } from '@cantoo/pdf-lib';
 import type { ColoringSettings, CoverText, PrintSettings } from '../book.ts';
 import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, inches, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
@@ -15,11 +15,11 @@ import {
 import { isLargePrint } from './sizes.ts';
 import { drawLineArt, type LineArt } from './line-art.ts';
 import { choosePalette, type PaletteName } from './palettes.ts';
-import { fillWithPhoto } from './photo.ts';
+import { embedJpeg, fillWithPhoto } from './photo.ts';
 
 type CoverSettings = PrintSettings | ColoringSettings;
 type Palette = { background: Color; pattern: Color; accent: Color };
-/** How the cover looks. */
+/** How a cover without a template looks. */
 export type CoverDesign = {
   /** Without a name, the seed of the book picks one. */
   palette?: PaletteName | undefined;
@@ -58,11 +58,6 @@ export async function drawCover(
     drawSpine(page, { ...panel, x: back.x + back.width, width: spine }, fonts, settings, plan);
   }
   return document.save();
-}
-
-async function embedJpeg(document: PDFDocument, file: Uint8Array): Promise<PDFImage> {
-  if (file[0] !== 0xff || file[1] !== 0xd8) throw new Error('The cover picture must be a JPEG file.');
-  return document.embedJpg(file);
 }
 
 function drawFront(
