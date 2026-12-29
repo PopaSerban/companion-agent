@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { CoverFrontForm, coverFrontOrder, coverFrontRecipe, frontPixels, type CoverFrontRequest } from '../src/images/coverFronts.ts';
+import { BOOK_SIZES, pixelsWithBleed } from '../src/images/bookSizes.ts';
+import { CoverFrontForm, coverFrontOrder, coverFrontRecipe, type CoverFrontRequest } from '../src/images/coverFronts.ts';
 
 const fields = { title: 'Cozy "Cats"', description: 'a cat asleep by a lamp', size: '6x9', style: 'watercolor' };
 const front = (changes: Record<string, unknown> = {}): CoverFrontRequest => ({ ...CoverFrontForm.parse({ ...fields, ...changes }), imageUrls: [] });
 const promptOf = (request: CoverFrontRequest) => String(coverFrontOrder(request).input.prompt);
 
 test('every size stays inside what the model accepts, close to the shape of the front', () => {
-  for (const size of ['5x8', '6x9', '7x10', '8x10', '8.5x8.5', '8.5x11']) {
+  for (const size of BOOK_SIZES) {
     const { width, height } = coverFrontOrder(front({ size })).input.image_size as { width: number; height: number };
-    const print = frontPixels(front({ size }).size);
+    const print = pixelsWithBleed(size);
     assert.ok(width % 16 === 0 && height % 16 === 0 && width * height <= 8_294_400 && Math.max(width, height) <= 3840, size);
     assert.ok(Math.abs(width / height - print.width / print.height) < 0.01, size);
     assert.ok(width / print.width > 0.96, size);

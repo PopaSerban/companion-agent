@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, createFalClient, type FalClient } from '@fal-ai/client';
 import { z } from 'zod';
 import { HttpError } from '../http/errors.ts';
+import { pixelsWithBleed, type BookSize } from './bookSizes.ts';
 import type { Audience } from './prompts.ts';
 
 export type ImageOrder = { endpoint: string; input: Record<string, unknown> };
@@ -16,19 +17,28 @@ export interface ImageModel {
   lend(picture: Buffer, type: string): Promise<string>;
 }
 
+/** GPT Image wants sizes in steps of 16. */
+const nearestStep = (pixels: number) => Math.round(pixels / 16) * 16;
+
+/** Nano Banana knows only named shapes. */
+const SHAPES = { '2:3': 2 / 3, '3:4': 3 / 4, '4:5': 4 / 5, '1:1': 1 };
+const nearestShape = (ratio: number) =>
+  Object.entries(SHAPES).sort(([, a], [, b]) => Math.abs(a - ratio) - Math.abs(b - ratio))[0]![0];
+
 /**
  * Chosen in a test of four models on the same ten scenes. GPT Image drew the clearest bold shapes
  * (about $0.07 a page), Nano Banana the best fine detail (about $0.08 a page). Both can follow a reference picture.
  */
-export function coloringPageOrder(audience: Audience, prompt: string, reference?: string): ImageOrder {
+export function coloringPageOrder(audience: Audience, prompt: string, { reference, fills }: { reference?: string | undefined; fills?: BookSize | undefined } = {}): ImageOrder {
+  const { width, height } = fills ? pixelsWithBleed(fills) : { width: 3, height: 4 };
   const pictures = reference && { image_urls: [reference] };
   if (audience === 0) {
     return {
       endpoint: `openai/gpt-image-2.6/sunburst/${reference ? 'edit' : 'text-to-image'}`,
-      input: { prompt, image_size: { width: 1536, height: 2048 }, quality: 'high', ...pictures },
+      input: { prompt, image_size: { width: nearestStep((2048 * width) / height), height: 2048 }, quality: 'high', ...pictures },
     };
   }
-  return { endpoint: `google/nano-banana-3${reference ? '/edit' : ''}`, input: { prompt, aspect_ratio: '3:4', resolution: '2K', ...pictures } };
+  return { endpoint: `google/nano-banana-3${reference ? '/edit' : ''}`, input: { prompt, aspect_ratio: nearestShape(width / height), resolution: '2K', ...pictures } };
 }
 
 const Picture = z.object({ url: z.string().url().startsWith('https://') });

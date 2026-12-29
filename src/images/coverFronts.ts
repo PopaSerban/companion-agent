@@ -1,22 +1,10 @@
 import sharp from 'sharp';
 import { z } from 'zod';
 import { toFolderName } from '../gallery/paths.ts';
+import { BOOK_SIZES, DPI, pixelsWithBleed } from './bookSizes.ts';
 import { onOrOff, optionalText } from './formFields.ts';
 import type { ImageOrder } from './imageModel.ts';
 import type { PictureRecipe } from './singlePicture.ts';
-
-const DPI = 300;
-const BLEED = 0.125;
-
-/** Trim sizes in inches. */
-const SIZES = {
-  '5x8': [5, 8],
-  '6x9': [6, 9],
-  '7x10': [7, 10],
-  '8x10': [8, 10],
-  '8.5x8.5': [8.5, 8.5],
-  '8.5x11': [8.5, 11],
-} as const;
 
 const STYLES = {
   cartoon: 'A cheerful cartoon with bold outlines, simple rounded shapes and bright flat colors.',
@@ -33,7 +21,7 @@ export const COVER_FRONT_CREDITS = 2;
 export const CoverFrontForm = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().min(3).max(2000),
-  size: z.enum(Object.keys(SIZES) as [keyof typeof SIZES]),
+  size: z.enum(BOOK_SIZES),
   style: z.enum(Object.keys(STYLES) as [keyof typeof STYLES]),
   /** Off when the web app sets the title as real text. */
   drawTitle: onOrOff('true'),
@@ -42,18 +30,12 @@ export const CoverFrontForm = z.object({
 
 export type CoverFrontRequest = z.output<typeof CoverFrontForm> & { imageUrls: string[] };
 
-/** The front with bleed on the three sides that are cut. */
-export function frontPixels(size: CoverFrontRequest['size']) {
-  const [width, height] = SIZES[size];
-  return { width: Math.round((width + BLEED) * DPI), height: Math.round((height + 2 * BLEED) * DPI) };
-}
-
 const MOST_PIXELS = 8_294_400;
 const STEP = 16;
 
 /** The nearest size that the model can draw. Only the 8.5 x 11 front ends up a little below print size. */
 function modelPixels(size: CoverFrontRequest['size']) {
-  const { width, height } = frontPixels(size);
+  const { width, height } = pixelsWithBleed(size);
   const fits = Math.min(1, Math.sqrt(MOST_PIXELS / (width * height)));
   const round = fits < 1 ? Math.floor : Math.ceil;
   return { width: round((width * fits) / STEP) * STEP, height: round((height * fits) / STEP) * STEP };
@@ -86,7 +68,7 @@ export const coverFrontRecipe: PictureRecipe<CoverFrontRequest> = {
   // JPEG, because a PNG this large would not fit in ImageKit.
   finish: (picture, { size }) =>
     sharp(picture)
-      .resize({ ...frontPixels(size), fit: 'cover' })
+      .resize({ ...pixelsWithBleed(size), fit: 'cover' })
       .flatten({ background: 'white' })
       .withMetadata({ density: DPI })
       .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })

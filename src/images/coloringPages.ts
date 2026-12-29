@@ -7,6 +7,7 @@ import { rootFolder, toFolderName } from '../gallery/paths.ts';
 import { HttpError } from '../http/errors.ts';
 import type { Handler } from '../jobs/worker.ts';
 import type { TextModel } from '../text/textModel.ts';
+import { BOOK_SIZES } from './bookSizes.ts';
 import { findProblems } from './drawingCheck.ts';
 import { coloringPageOrder, type ImageModel } from './imageModel.ts';
 import { toPrintPage } from './printPage.ts';
@@ -27,6 +28,8 @@ export const ColoringPages = z.object({
   category: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   /** Gives all pages one look. The first good drawing becomes the reference for the others. */
   style: z.enum(STYLE_NAMES).optional(),
+  /** Fills a whole page of this book, with bleed. Without it, a drawing gets a letter page with a margin. */
+  fills: z.enum(BOOK_SIZES).optional(),
   /** One drawing for each, in this order, for example the puzzles of a book. Replaces the count. */
   themes: z.array(Theme).min(1).max(100)
     .refine((themes) => Buffer.byteLength(JSON.stringify(themes)) <= LARGEST_THEMES, 'These are too many words. Send fewer for each theme.')
@@ -64,7 +67,7 @@ export function coloringPagesHandler(
   const limit = pLimit(PICTURES_AT_ONCE);
 
   return async (job, signal, report) => {
-    const { description, folder, count, category, style, themes } = ColoringPages.parse(job.request);
+    const { description, folder, count, category, style, fills, themes } = ColoringPages.parse(job.request);
     const path = `/${rootFolder(job.owner_id)}/batch/${folder}`;
 
     const earlier = Progress.safeParse(job.result).data;
@@ -86,7 +89,7 @@ export function coloringPagesHandler(
 
     /** Draws again when a drawing fails or has a flaw. Keeps the better one. */
     const drawWell = async (page: number, scene: string) => {
-      const order = coloringPageOrder(category, drawingPrompt(category, scene, { style, hasReference: Boolean(reference) }), reference);
+      const order = coloringPageOrder(category, drawingPrompt(category, scene, { style, fills, hasReference: Boolean(reference) }), { reference, fills });
       let best: { drawing: Buffer; problems: string[] } | undefined;
       for (let attempt = 1; attempt <= DRAWINGS_PER_PAGE; attempt++) {
         try {
@@ -97,7 +100,7 @@ export function coloringPagesHandler(
               save();
             },
           });
-          const problems = await findProblems(drawing);
+          const problems = await findProblems(drawing, { mayTouchEdges: Boolean(fills) });
           if (!best || problems.length < best.problems.length) best = { drawing, problems };
           if (problems.length === 0) break;
           logger.info({ job: job.id, page, problems }, 'a drawing has a flaw');
@@ -133,7 +136,7 @@ export function coloringPagesHandler(
             return undefined;
           });
         }
-        const { fileId, url } = await upload(page, await toPrintPage(drawing));
+        const { fileId, url } = await upload(page, await toPrintPage(drawing, fills));
         done.push({ page, fileId, url, ...(problems.length > 0 && { problems }) });
       } catch (error) {
         signal.throwIfAborted();
