@@ -12,6 +12,7 @@ Title and subtitle:
 
 Back cover text:
 - Two to four plain sentences about what the solver gets. Mention that solutions are included.
+- When drawings_to_color is given, say that every page of puzzles has a drawing to color beside it.
 - State only facts you were given. Do not promise health or memory benefits.
 
 Puzzle themes:

@@ -1,21 +1,21 @@
 import type { BookPlan, BookSettings, ColoringBook, PuzzleBook, PuzzleWords, WordListBook } from './book.ts';
 import { SpendingLimitError, type AskClaude } from './claude.ts';
 import { drawMissing, type Spending } from './coloring/draw.ts';
-import { makeColoringInterior } from './coloring/make.ts';
+import { facingDrawings, makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
 import { makeCover, makeInterior, type PrintFile, type PuzzleContent } from './make-files.ts';
 import { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
-import { bookPageCount } from './pdf/layout.ts';
+import { bookPageCount, facingDrawingCount, hasBleed } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
-  loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt,
+  loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadFacingDrawingsPrompt, loadPlanPrompt,
   loadTextReviewPrompt, loadTextsPrompt, loadWordPrompts,
 } from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatMisspellings, formatReport } from './run/report.ts';
 import { findKnownNames } from './words/known-names.ts';
 import { findMisspellings } from './words/spelling.ts';
-import { planColoringBook, planCover, planThemedBook } from './words/plan.ts';
+import { planColoringBook, planCover, planFacingDrawings, planThemedBook } from './words/plan.ts';
 import { writeClues } from './words/write-clues.ts';
 import { writeTexts } from './words/write-texts.ts';
 import { editWords, writeWords, type WordStore } from './words/write.ts';
@@ -42,7 +42,7 @@ export async function buildBook(folder: BookFolder, ask: AskClaude, log: Log, sp
 
   const { interior, cover, entries = [] } = settings.kind === 'coloring'
     ? await makeColoringFiles(settings, plan, folder, log, spending)
-    : await makePuzzleFiles(settings, plan, folder, ask, log);
+    : await makePuzzleFiles(settings, plan, folder, ask, log, spending);
   const checks = { interior: interior.checks, cover: cover.checks };
   const misspellings = await findMisspellings(
     [plan.title, plan.subtitle, plan.backCoverText].join('\n'), [settings.author, settings.theme, ...(settings.knownWords ?? [])],
@@ -72,13 +72,42 @@ async function planBook(settings: BookSettings, largePrint: boolean, ask: AskCla
 }
 
 async function makePuzzleFiles(
-  settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
+  settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log, spending: Spending | undefined,
 ): Promise<PrintFiles> {
   const content = await writeContent(settings, plan, folder, ask, log);
+  if (settings.facingDrawings) await prepareDrawings(settings, content, folder, ask, log, spending);
   log('Drawing the interior and the cover, and checking them against the KDP rules');
-  const interior = await makeInterior(settings, plan, content);
+  const drawings = settings.facingDrawings && facingDrawings(settings, (index) => folder.readDrawing(index + 1));
+  const interior = await makeInterior(settings, plan, content, { drawings });
   const entries = content.flatMap((item) => ('words' in item ? item.words : 'clues' in item ? item.clues.map(({ answer }) => answer) : []));
   return { interior, cover: await makeCover(settings, plan, interior.pageCount), entries };
+}
+
+/** Plans and orders the drawings beside the puzzles, as far as they are missing. */
+async function prepareDrawings(
+  settings: PuzzleBook, content: PuzzleContent, folder: BookFolder, ask: AskClaude, log: Log, spending: Spending | undefined,
+): Promise<void> {
+  // Writing the words can change the plan, so it is read again.
+  let plan = (await folder.readPlan())!;
+  const count = facingDrawingCount(settings);
+  if (plan.drawings.length < count) {
+    log('Planning the drawings');
+    plan = { ...plan, drawings: await planFacingDrawings(settings, puzzlesByPage(settings, content), await loadFacingDrawingsPrompt(), ask) };
+    await folder.savePlan(plan);
+  }
+  const { detail, look } = settings.facingDrawings!;
+  const { audience, trim } = settings;
+  await drawMissing({ audience, detail, trim, look, bleed: hasBleed(settings) }, plan.drawings.slice(0, count), folder, spending, log);
+}
+
+/** The titles and words beside each drawing. Sudokus and mazes have none. */
+function puzzlesByPage(settings: PuzzleBook, content: PuzzleContent): { title: string; words: string[] }[][] {
+  const puzzles = content.map((item) => ({
+    title: item.title,
+    words: 'words' in item ? item.words : 'clues' in item ? item.clues.map(({ answer }) => answer) : [],
+  }));
+  const perPage = 'puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1;
+  return Array.from({ length: facingDrawingCount(settings) }, (_, page) => puzzles.slice(page * perPage, (page + 1) * perPage));
 }
 
 async function makeColoringFiles(
@@ -86,7 +115,7 @@ async function makeColoringFiles(
 ): Promise<PrintFiles> {
   await drawMissing(settings, plan.drawings, folder, spending, log);
   log('Cleaning the drawings, making the files and checking them against the KDP rules');
-  const interior = await makeColoringInterior(settings, plan, await folder.readDrawings(settings.drawings));
+  const interior = await makeColoringInterior(settings, plan, (index) => folder.readDrawing(index + 1));
   return { interior, cover: await makeCover(settings, plan, interior.pageCount, { drawing: interior.firstDrawing }) };
 }
 

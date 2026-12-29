@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import {
-  coloringPlanSchema, coverPlanSchema, puzzleThemeSchema, themedPlanSchema, type BookPlan, type ColoringBook, type CrosswordBook, type PuzzleBook,
-  type PuzzleTheme, type WordListBook,
+  coloringPlanSchema, coverPlanSchema, puzzleThemeSchema, scenesSchema, themedPlanSchema, type BookPlan, type ColoringBook, type CrosswordBook, type PuzzleBook,
+  type Drawing, type PuzzleTheme, type WordListBook,
 } from '../book.ts';
 import { tag, type AskClaude } from '../claude.ts';
+import { facingDrawingCount } from '../pdf/layout.ts';
 
 /** The cover text and one theme per puzzle. */
 export async function planThemedBook(
@@ -68,11 +69,34 @@ export async function planColoringBook(settings: ColoringBook, instructions: str
   return { ...(await ask({ role: 'plan', instructions, input, schema })), puzzleThemes: [] };
 }
 
-function describePuzzles({ theme, audience, puzzles }: PuzzleBook, largePrint: boolean): string {
+/** One scene for each page of puzzles, made from the titles and words that are printed beside it. */
+export async function planFacingDrawings(
+  settings: PuzzleBook, pages: readonly { title: string; words: readonly string[] }[][], instructions: string, ask: AskClaude,
+): Promise<Drawing[]> {
+  const schema = scenesSchema.refine(({ drawings }) => drawings.length === pages.length, {
+    message: `Return exactly ${pages.length} scenes.`,
+  });
+  const input = [
+    tag('theme', settings.theme),
+    tag('audience', settings.audience),
+    tag('detail', settings.facingDrawings!.detail),
+    ...pages.map((puzzles, index) => [
+      `<page number="${index + 1}">`,
+      ...puzzles.flatMap(({ title, words }) => [tag('title', title), ...(words.length > 0 ? [tag('words', words.join(', '))] : [])]),
+      '</page>',
+    ].join('\n')),
+  ].join('\n');
+  return (await ask({ role: 'plan', instructions, input, schema })).drawings;
+}
+
+function describePuzzles(settings: PuzzleBook, largePrint: boolean): string {
+  const { theme, audience, puzzles } = settings;
+  const drawings = facingDrawingCount(settings);
   return [
     tag('theme', theme),
     tag('audience', audience),
     tag('number_of_puzzles', puzzles),
     tag('large_print', largePrint ? 'yes' : 'no'),
+    ...(drawings > 0 ? [tag('drawings_to_color', drawings)] : []),
   ].join('\n');
 }

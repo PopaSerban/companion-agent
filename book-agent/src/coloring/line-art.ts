@@ -1,8 +1,6 @@
 import sharp, { type Region, type Sharp } from 'sharp';
 import type { Size } from '../kdp/rules.ts';
-import type { LineArt } from '../pdf/line-art.ts';
-
-export type CleanDrawing = { art: LineArt; problems: string[] };
+import type { CleanDrawing, LineArt } from '../pdf/line-art.ts';
 
 /** KDP asks for 300. Twice that keeps pure black and white lines smooth. */
 export const PRINT_DPI = 600;
@@ -16,6 +14,9 @@ const MAX_SOLID_SHARE = 0.04;
 const SOLID_GRID = 64;
 /** Two hundredths of an inch, about as wide as the frames that image models draw. */
 const FRAME_DOTS = 12;
+/** A line is part of a frame when it runs along nearly the whole side. The depth is a share of the width. */
+const FRAME_SHARE = 0.9;
+const DEEPEST_FRAME = 0.02;
 /** A shape such as an animal touches the edge in a few places. A scene that was cut off touches it in many. */
 const MIN_LINES_AT_CUT_EDGE = 8;
 
@@ -23,20 +24,21 @@ type Gray = Size & { dots: Uint8Array };
 
 /**
  * Turns a drawing into pure black lines on white that fill the area as far as its shape allows.
- * Image models leave gray backgrounds, dirt and uneven margins.
+ * Image models leave gray backgrounds, dirt and uneven margins. With `fill` the drawing covers the
+ * whole area, and what sticks out is cut off.
  */
-export async function cleanDrawing(file: Uint8Array, areaInches: Size): Promise<CleanDrawing> {
+export async function cleanDrawing(file: Uint8Array, areaInches: Size, { fill = false } = {}): Promise<CleanDrawing> {
   const drawing = await readGray(sharp(file).flatten({ background: 'white' }));
   removeSpecks(drawing);
   const ink = findInk(drawing);
   if (!ink) throw new Error('The drawing is empty.');
 
   const { data, info } = await sharp(drawing.dots, { raw: { width: drawing.width, height: drawing.height, channels: 1 } })
-    .extract(ink)
+    .extract(fill ? findScene(drawing, ink) : ink)
     .resize({
       width: Math.floor(areaInches.width * PRINT_DPI),
       height: Math.floor(areaInches.height * PRINT_DPI),
-      fit: 'inside',
+      fit: fill ? 'cover' : 'inside',
       kernel: 'cubic',
     })
     // Enlarged while still gray, then cut to black and white: that gives smooth edges.
@@ -45,8 +47,49 @@ export async function cleanDrawing(file: Uint8Array, areaInches: Size): Promise<
     .raw()
     .toBuffer({ resolveWithObject: true });
   const page = { width: info.width, height: info.height, dots: data };
-  if (stopsAtItsEdges(page)) drawFrame(page);
-  return { art: packBits(page), problems: await findProblems(drawing, ink) };
+  if (!fill && stopsAtItsEdges(page)) drawFrame(page);
+  return { art: packBits(page), problems: await findProblems(drawing, ink, fill) };
+}
+
+/** The part of a full page that is inside the white margin or thin frame that image models like to add. */
+function findScene(drawing: Gray, ink: Region): Region {
+  const { width, height, dots } = drawing;
+  const { left, top, ...size } = hasWhiteMargin(drawing, ink) ? ink : { left: 0, top: 0, width, height };
+  const isInk = (column: number, row: number) => dots[(top + row) * width + left + column]! < INK_BELOW;
+  const isLine = (length: number, isInkAt: (along: number) => boolean) => {
+    let dark = 0;
+    for (let along = 0; along < length; along++) if (isInkAt(along)) dark++;
+    return dark > length * FRAME_SHARE;
+  };
+  const thickness = (length: number, isInkAt: (along: number, depth: number) => boolean) => {
+    let depth = 0;
+    while (depth < size.width * DEEPEST_FRAME && isLine(length, (along) => isInkAt(along, depth))) depth++;
+    // The soft edge of the line goes too.
+    return depth && depth + 2;
+  };
+  const frame = {
+    left: thickness(size.height, (row, depth) => isInk(depth, row)),
+    right: thickness(size.height, (row, depth) => isInk(size.width - 1 - depth, row)),
+    top: thickness(size.width, (column, depth) => isInk(column, depth)),
+    bottom: thickness(size.width, (column, depth) => isInk(column, size.height - 1 - depth)),
+  };
+  return {
+    left: left + frame.left, top: top + frame.top,
+    width: size.width - frame.left - frame.right, height: size.height - frame.top - frame.bottom,
+  };
+}
+
+/** A white border on all four sides, which a drawing that fills its page should not have. */
+function hasWhiteMargin({ width, height }: Gray, ink: Region): boolean {
+  return ink.left > EDGE_DOTS && ink.top > EDGE_DOTS &&
+    ink.left + ink.width < width - EDGE_DOTS && ink.top + ink.height < height - EDGE_DOTS;
+}
+
+/** What makes a drawing hard to color or print. It may reach its edges. */
+export async function findDrawingProblems(file: Uint8Array): Promise<string[]> {
+  const drawing = await readGray(sharp(file).flatten({ background: 'white' }));
+  const ink = findInk(drawing);
+  return ink ? findProblems(drawing, ink, true) : ['it is empty'];
 }
 
 async function readGray(image: Sharp): Promise<Gray> {
@@ -92,15 +135,16 @@ function findInk({ width, height, dots }: Gray): Region | undefined {
 }
 
 /** What cleaning cannot repair. Such a drawing should be made again. */
-async function findProblems({ width, height, dots }: Gray, ink: Region): Promise<string[]> {
+async function findProblems({ width, height, dots }: Gray, ink: Region, mayTouchEdges: boolean): Promise<string[]> {
   const grayDots = dots.reduce((count, dot) => count + (dot > 60 && dot < 200 ? 1 : 0), 0);
   const cells = await readGray(
     sharp(dots, { raw: { width, height, channels: 1 } }).resize({ width: SOLID_GRID, height: SOLID_GRID, fit: 'fill' }),
   );
   const solidCells = cells.dots.reduce((count, dot) => count + (dot < 20 ? 1 : 0), 0);
-  const isCut =
+  const isCut = !mayTouchEdges && (
     ink.left < EDGE_DOTS || ink.top < EDGE_DOTS ||
-    ink.left + ink.width > width - EDGE_DOTS || ink.top + ink.height > height - EDGE_DOTS;
+    ink.left + ink.width > width - EDGE_DOTS || ink.top + ink.height > height - EDGE_DOTS
+  );
   return [
     ...(isCut ? ['the picture runs off its edge'] : []),
     ...(grayDots / dots.length > MAX_GRAY_SHARE ? ['it has gray shading'] : []),

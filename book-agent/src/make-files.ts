@@ -3,6 +3,8 @@ import type {
   HangmanSettings, MissingVowelsSettings, WordScrambleSettings, WordSearchSettings,
 } from './book.ts';
 import { drawCover, type CoverDesign } from './pdf/cover.ts';
+import { hasBleed } from './pdf/layout.ts';
+import type { DrawingSource } from './pdf/line-art.ts';
 import { drawInterior } from './pdf/interior.ts';
 import { connectDotsPages } from './pdf/puzzles/connect-dots.ts';
 import { crosswordPages } from './pdf/puzzles/crossword.ts';
@@ -13,7 +15,7 @@ import { sudokuPages } from './pdf/puzzles/sudoku.ts';
 import { hangmanPages } from './pdf/puzzles/hangman.ts';
 import { wordListPages, type TitledList } from './pdf/puzzles/word-list.ts';
 import { wordSearchPages } from './pdf/puzzles/word-search.ts';
-import { checkCover, checkInterior, type Check } from './preflight/check.ts';
+import { checkCover, checkDrawings, checkInterior, type Check } from './preflight/check.ts';
 import { readImages } from './preflight/read-images.ts';
 import { readPdf } from './preflight/read-pdf.ts';
 import { createConnectDots } from './puzzles/connect-dots.ts';
@@ -51,26 +53,40 @@ const MAX_MADE_SUDOKUS = 1000;
 /**
  * Draws the inside of the book and checks it against the KDP rules. The same input
  * always gives the same pages. Word searches, scrambles, missing vowels and hangman need words, number searches may have numbers, crosswords need answers with
- * clues, and cryptograms need texts.
+ * clues, and cryptograms need texts. A book with facing drawings needs one for each page of puzzles.
  */
 export async function makeInterior(
   settings: PrintSettings, text: TitleText, content: PuzzleContent = [],
-  { onProgress = () => {} }: { onProgress?: OnProgress } = {},
+  { onProgress = () => {}, drawings }: { onProgress?: OnProgress; drawings?: DrawingSource | undefined } = {},
 ): Promise<PrintFile & { pageCount: number }> {
-  const pdf = await drawInterior(settings, text, createPages(settings, content, onProgress));
+  const { facingDrawings, trim, paper } = settings;
+  if (facingDrawings && !drawings) throw new Error('This book has a drawing beside each page of puzzles, but no drawings were given.');
+  const problems: string[][] = [];
+  const pdf = await drawInterior(settings, text, createPages(settings, content, onProgress), drawings && (async (index) => {
+    const drawing = await drawings(index);
+    problems.push(drawing.problems);
+    return drawing;
+  }));
   const file = await readPdf(pdf);
-  return { pdf, pageCount: file.pages.length, checks: checkInterior(file, settings, text) };
+  const format = { trim, paper, bleed: hasBleed(settings) };
+  const pageCount = file.pages.length;
+  const checks = checkInterior(file, { ...format, author: settings.author }, text);
+  if (facingDrawings) checks.push(...checkDrawings(await readImages(pdf), format, pageCount, problems));
+  return { pdf, pageCount, checks };
 }
 
 /**
  * The title page, the how-to page, the first page of puzzles and their solutions, exactly as in the finished book.
+ * Without drawings, the page beside the puzzles is empty.
  * Fast enough to draw again whenever a setting changes. It is not checked, so it is not for upload.
  */
-export function makePreview(settings: PrintSettings, text: TitleText, content: PuzzleContent = []): Promise<Uint8Array> {
+export function makePreview(
+  settings: PrintSettings, text: TitleText, content: PuzzleContent = [], drawings?: DrawingSource,
+): Promise<Uint8Array> {
   const puzzles = Math.min('puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1, settings.puzzles);
   const firstPage = createPages({ ...settings, puzzles }, content.slice(0, puzzles) as PuzzleContent, () => {});
   // The margins depend on the length of the whole book, so the real settings are used here.
-  return drawInterior(settings, text, firstPage);
+  return drawInterior(settings, text, firstPage, drawings);
 }
 
 /** Draws the cover for a finished interior, whose page count decides the width of the spine. */

@@ -13,4 +13,5 @@ Title and subtitle:
 Back cover text:
 - Two to four plain sentences about what the solver gets. Mention that solutions are included.
 - The theme sets the tone and the audience. Sudokus, number searches and mazes are plain grids, so do not promise pictures, words or stories. Cryptograms hide short new texts about the theme. They are not quotes, so never call them that. Connect-the-dots books hold one picture of an animal per puzzle, a mix from farm, forest, sea and jungle. If the theme names one group of animals, do not promise that the book holds only that group.
+- When drawings_to_color is given, say that every page of puzzles has a drawing to color beside it.
 - State only facts you were given. Do not promise health or memory benefits.

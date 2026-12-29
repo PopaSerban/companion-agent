@@ -9,11 +9,13 @@ import { MAX_TEXT_LENGTH } from '../words/texts.ts';
 import { DOT_LEVELS, DOT_PICTURES, DOT_UNITS } from '../puzzles/dot-levels.ts';
 import { MAZE_SIZES } from '../puzzles/maze.ts';
 import { wordsThatFit } from '../puzzles/shapes.ts';
-import { bookPageCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, printArea, puzzleArea, solutionLayout } from './layout.ts';
+import { bookPageCount, facingDrawingCount, LARGE_PRINT_SIZE, PAGE_NUMBER_SPACE, pageMargins, printArea, puzzleArea, solutionLayout } from './layout.ts';
 
 export const SUDOKU_CELLS = 9;
 export const DIGIT_SIZE_IN_CELL = 0.6;
 const MIN_DIGIT_SIZE = 10;
+/** Each drawing is paid for, and planned in one go with the others. */
+const MAX_FACING_DRAWINGS = 100;
 
 const MIN_DOT_NUMBER_SIZE = 9;
 
@@ -63,6 +65,9 @@ function signsOf({ kind }: GridSettings): string {
 
 /** Why these settings make puzzles that are too small or too full, before any page is drawn. */
 export function findSizeProblem(settings: PrintSettings): string | undefined {
+  if (facingDrawingCount(settings) > MAX_FACING_DRAWINGS) {
+    return `A book can have ${MAX_FACING_DRAWINGS} drawings beside its puzzles. Use fewer pages of puzzles.`;
+  }
   const advice = 'Put fewer puzzles on a page or choose a larger page size.';
   if (settings.kind === 'sudoku' && digitSize(settings) < MIN_DIGIT_SIZE) {
     return `The digits would be ${digitSize(settings).toFixed(1)} pt, and less than ${MIN_DIGIT_SIZE} pt is hard to read. ${advice}`;

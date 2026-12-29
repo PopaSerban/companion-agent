@@ -4,6 +4,7 @@ import {
   BARCODE_AREA, BLEED, COVER_SAFE_MARGIN, coverSize, inches, MIN_FONT_POINTS, MIN_PAGES_FOR_SPINE_TEXT,
   SPINE_TEXT_CLEARANCE, spineWidth, TRIM_SIZES,
 } from '../kdp/rules.ts';
+import { facingDrawingCount } from './layout.ts';
 import { animalOutlines } from '../puzzles/connect-dots.ts';
 import { DOT_UNITS } from '../puzzles/dot-levels.ts';
 import { createMaze, type Maze } from '../puzzles/maze.ts';
@@ -107,6 +108,11 @@ function drawFront(
 }
 
 function describeContents(settings: CoverSettings): string {
+  const drawings = settings.kind === 'coloring' ? 0 : facingDrawingCount(settings);
+  return drawings > 0 ? `${describePuzzles(settings)} and ${count(drawings, 'drawing')} to color` : describePuzzles(settings);
+}
+
+function describePuzzles(settings: CoverSettings): string {
   switch (settings.kind) {
     case 'coloring': return `${count(settings.drawings, 'drawing')} to color`;
     case 'maze': return count(settings.puzzles, 'maze');

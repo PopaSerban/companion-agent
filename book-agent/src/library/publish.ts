@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { hasDrawings } from '../book.ts';
 import { drawPreviews } from '../pdf/preview.ts';
 import type { Check } from '../preflight/check.ts';
 import type { BookFolder, FinishedBook } from '../run/book-folder.ts';
@@ -113,7 +114,7 @@ async function saveBook(database: SupabaseClient, ownerId: string, { settings, p
     trim_size: settings.trim,
     paper: settings.paper,
     status: 'building',
-    ai_disclosure: { text: true, images: settings.kind === 'coloring', translations: false },
+    ai_disclosure: { text: true, images: hasDrawings(settings), translations: false },
   };
   const { id } = succeed(await database.from('books').upsert(row, { onConflict: 'owner_id,slug' }).select('id').single());
   return id;

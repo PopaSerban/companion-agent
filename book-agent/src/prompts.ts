@@ -5,6 +5,7 @@ const root = new URL('../', import.meta.url);
 
 export const loadPlanPrompt = () => readFile(new URL('prompts/plan-book.md', root), 'utf8');
 export const loadColoringPlanPrompt = () => readFile(new URL('prompts/plan-coloring-book.md', root), 'utf8');
+export const loadFacingDrawingsPrompt = () => readFile(new URL('prompts/plan-facing-drawings.md', root), 'utf8');
 export const loadCoverPrompt = () => readFile(new URL('prompts/write-cover.md', root), 'utf8');
 export const loadListingPrompt = () => readFile(new URL('prompts/write-listing.md', root), 'utf8');
 

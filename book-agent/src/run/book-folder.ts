@@ -149,9 +149,9 @@ export class BookFolder {
     return this.write(join('drawings', `${String(number).padStart(2, '0')}.png`), png);
   }
 
-  async readDrawings(count: number): Promise<Uint8Array[]> {
-    const files = await this.listDrawings();
-    return Promise.all(Array.from({ length: count }, (_, index) => readFile(join(this.path, files.get(index + 1)!))));
+  /** Counts from 1, like the file names. */
+  async readDrawing(number: number): Promise<Uint8Array> {
+    return readFile(join(this.path, (await this.listDrawings()).get(number)!));
   }
 
   saveChecks(checks: BookChecks): Promise<void> {

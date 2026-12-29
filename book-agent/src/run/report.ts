@@ -1,4 +1,5 @@
-import type { BookPlan, BookSettings } from '../book.ts';
+import { hasDrawings, type BookPlan, type BookSettings } from '../book.ts';
+import { hasBleed } from '../pdf/layout.ts';
 import type { CallRecord } from '../claude.ts';
 import type { Check } from '../preflight/check.ts';
 import type { Misspelling } from '../words/spelling.ts';
@@ -41,7 +42,7 @@ export function formatReport({ settings, plan, pageCount, largePrint, interior, 
 ${plan.subtitle}
 
 - Author: ${settings.author}
-- Format: paperback, ${settings.trim} in, black ink on ${settings.paper} paper, no bleed inside
+- Format: paperback, ${settings.trim} in, black ink on ${settings.paper} paper, ${settings.kind !== 'coloring' && hasBleed(settings) ? 'with bleed' : 'no bleed'} inside
 - Pages: ${pageCount}
 - Large print (16 pt or more): ${largePrint ? 'yes' : 'no'}
 
@@ -55,11 +56,11 @@ ${formatChecks(cover)}
 
 ## Answers for KDP's AI question
 
-${formatAiAnswers(settings.kind)}
+${formatAiAnswers(settings)}
 
 ${settings.kind === 'coloring' ? '' : 'The puzzles and solutions are made by ordinary code.\n\n'}## Before you publish
 
-- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'crossword' ? '\n- Read every clue. A model wrote and checked them, and it can be wrong about facts. Correct them in clues.json and build again.' : ''}${settings.kind === 'cryptogram' ? '\n- Read every text in texts.json. A model wrote them as new texts and another call looked for known quotes, but it can miss one. Search the web for any sentence that sounds familiar. Correct it in texts.json and build again.' : ''}${settings.kind === 'connect-dots' ? '\n- The animals come from Fluent Emoji by Microsoft, which anyone may use. Its license is printed on the how-to page, so leave it there. Other books can hold the same animals, and two of your own books with the same difficulty share most of them.' : ''}${settings.kind === 'coloring' ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
+- Look at every page once. The checks above measure the files, not the reading experience.${settings.kind === 'crossword' ? '\n- Read every clue. A model wrote and checked them, and it can be wrong about facts. Correct them in clues.json and build again.' : ''}${settings.kind === 'cryptogram' ? '\n- Read every text in texts.json. A model wrote them as new texts and another call looked for known quotes, but it can miss one. Search the web for any sentence that sounds familiar. Correct it in texts.json and build again.' : ''}${settings.kind === 'connect-dots' ? '\n- The animals come from Fluent Emoji by Microsoft, which anyone may use. Its license is printed on the how-to page, so leave it there. Other books can hold the same animals, and two of your own books with the same difficulty share most of them.' : ''}${hasDrawings(settings) ? '\n- Count fingers, legs and wheels, and look for lines that stop in the middle.\n- The drawings are enlarged to 600 dots per inch. Order a proof copy to see whether fine lines are sharp enough.' : ''}
 ${misspellings.length === 0 ? '' : `- Check the spelling on the cover: ${formatMisspellings(misspellings)}. Correct it in plan.json and build again. If a word is right, add it to "knownWords" in book.json.\n`}- Search the title for existing trademarks.${knownNames.length === 0 ? '' : `\n- Good to know: the words include names that belong to a company (${knownNames.join(', ')}). Using them is your choice.`}
 - Enter the title, subtitle and author in KDP exactly as printed.
 - Compare the cover size with KDP's cover calculator.
@@ -70,9 +71,11 @@ ${calls.length} calls, ${totalTokens.toLocaleString('en-US')} tokens. At API pri
 ${formatImageCosts(imageOrders)}`;
 }
 
-export function formatAiAnswers(kind: BookSettings['kind']): string {
+export function formatAiAnswers(settings: BookSettings): string {
+  const { kind } = settings;
+  const places = kind === 'coloring' ? 'inside and on the cover' : 'inside';
   return `- Text: AI-generated. This covers ${WRITTEN_BY_CLAUDE[kind]}.
-- Images: ${kind === 'coloring' ? 'AI-generated, inside and on the cover. Answer differently only if you drew every picture yourself' : 'none'}.
+- Images: ${hasDrawings(settings) ? `AI-generated, ${places}. Answer differently only if you drew every picture yourself` : 'none'}.
 - Translations: none.`;
 }
 

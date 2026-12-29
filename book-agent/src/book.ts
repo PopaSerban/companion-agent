@@ -11,6 +11,20 @@ const paperNames = Object.keys(PAPERS) as [PaperName, ...PaperName[]];
 
 export const authorSchema = z.string().trim().min(1).max(80);
 
+export const DETAILS = ['simple', 'medium', 'detailed'] as const;
+/** One look for all drawings of a book. */
+export const LOOKS = ['storybook', 'cute', 'natural', 'ornamental'] as const;
+export type Look = (typeof LOOKS)[number];
+
+/** A drawing to color on the right of every page of puzzles. */
+export const facingDrawingsSchema = z.strictObject({
+  detail: z.enum(DETAILS),
+  look: z.enum(LOOKS).optional(),
+  /** Prints the drawings up to the cut edge of the page. On unless it is false. */
+  bleed: z.boolean().optional(),
+});
+export type FacingDrawings = z.infer<typeof facingDrawingsSchema>;
+
 const common = {
   author: authorSchema,
   puzzles: z.int().min(1).max(200),
@@ -20,6 +34,7 @@ const common = {
   seed: z.int().min(0),
   style: styleSchema.optional(),
   readyPages: readyPagesSchema.optional(),
+  facingDrawings: facingDrawingsSchema.optional(),
 };
 /** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
 const largePrint = z.boolean().optional();
@@ -85,13 +100,13 @@ export type MazeSettings = z.infer<typeof mazeSettingsSchema>;
 export type ConnectDotsSettings = z.infer<typeof connectDotsSettingsSchema>;
 export type CryptogramSettings = z.infer<typeof cryptogramSettingsSchema>;
 
-export const DETAILS = ['simple', 'medium', 'detailed'] as const;
 export const coloringSettingsSchema = z.strictObject({
   kind: z.literal('coloring'),
   author: common.author,
   /** Ten make the 24 pages that KDP needs at least. */
   drawings: z.int().min(10).max(100),
   detail: z.enum(DETAILS),
+  look: z.enum(LOOKS).optional(),
   trim: common.trim,
   paper: common.paper,
   seed: common.seed,
@@ -121,6 +136,11 @@ export const bookSettingsSchema = z.discriminatedUnion('kind', [
 export type BookSettings = z.infer<typeof bookSettingsSchema>;
 export type ColoringBook = Extract<BookSettings, { kind: 'coloring' }>;
 export type PuzzleBook = Exclude<BookSettings, ColoringBook>;
+/** Whether an image model draws some of its pages. */
+export function hasDrawings(settings: BookSettings): boolean {
+  return settings.kind === 'coloring' || settings.facingDrawings !== undefined;
+}
+
 /** Books for which Claude writes word lists. */
 export type WordListBook = Extract<BookSettings, { kind: 'word-search' | 'word-scramble' | 'missing-vowels' | 'hangman' }>;
 export type CryptogramBook = Extract<BookSettings, { kind: 'cryptogram' }>;
@@ -157,6 +177,7 @@ const drawings = z.array(
 export const coverPlanSchema = z.strictObject(coverText).refine(fitsTitleLimit, titleLimit);
 /** For word searches and crosswords. */
 export const themedPlanSchema = z.strictObject({ ...coverText, puzzleThemes }).refine(fitsTitleLimit, titleLimit);
+export const scenesSchema = z.strictObject({ drawings });
 export const coloringPlanSchema = z.strictObject({ ...coverText, drawings }).refine(fitsTitleLimit, titleLimit);
 
 /** The words on the cover, one theme per word search or crossword and one scene per drawing. */

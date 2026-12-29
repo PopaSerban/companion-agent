@@ -1,4 +1,5 @@
 import type { BookPlan, BookSettings } from '../book.ts';
+import { hasBleed } from '../pdf/layout.ts';
 import type { Check } from '../preflight/check.ts';
 import { formatAiAnswers, formatChecks } from '../run/report.ts';
 import { categoryIdeas, descriptionHtml, type Listing } from './listing.ts';
@@ -43,12 +44,12 @@ Choose up to three. KDP does not publish its full list, so look for names like t
 
 ## Paperback content
 
-- Print options: black and white interior, ${settings.paper} paper, ${settings.trim.replace('x', ' x ')} in, no bleed
+- Print options: black and white interior, ${settings.paper} paper, ${settings.trim.replace('x', ' x ')} in, ${settings.kind !== 'coloring' && hasBleed(settings) ? 'bleed (PDF only)' : 'no bleed'}
 - Manuscript: interior.pdf
 - Cover: cover.pdf, as a print-ready PDF
 - AI-generated content: yes
 
-${formatAiAnswers(settings.kind)}
+${formatAiAnswers(settings)}
 
 ## Checks
 

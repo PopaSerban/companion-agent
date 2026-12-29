@@ -3,38 +3,57 @@ import type { PrintSettings, TitleText } from '../book.ts';
 import { readyPagesOf } from '../ready-pages.ts';
 import { styleOf, type BookStyle } from '../style.ts';
 import { forPuzzle } from '../puzzles/error.ts';
-import { addPage, createDocument, drawCentered, drawParagraph, fitLineSize, paragraphHeight, type Box } from './canvas.ts';
+import { createDocument, drawCentered, drawParagraph, fitLineSize, paragraphHeight, type Box } from './canvas.ts';
 import {
-  bookPageCount, headingHeight, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout,
+  bookPageCount, hasBleed, headingHeight, needsEmptyFrontPage, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout,
 } from './layout.ts';
+import { drawLineArt, type DrawingSource } from './line-art.ts';
 import { drawNamePage, drawThankYouPage, drawTitlePage, startPage, type Layout } from './pages.ts';
 import type { PuzzlePages } from './puzzles/pages.ts';
 import { findSizeProblem } from './sizes.ts';
 
 const NOTICE_SIZE = 7.5;
+const COLORING_HINT = 'Beside the puzzles are drawings for you to color.';
 
-/** Title page, name page, how-to page, the puzzles, the solutions, then the thank-you page. */
-export async function drawInterior(settings: PrintSettings, text: TitleText, pages: PuzzlePages): Promise<Uint8Array> {
+/**
+ * Title page, name page, how-to page, the puzzles, the solutions, then the thank-you page.
+ * The page of a missing drawing stays empty.
+ */
+export async function drawInterior(
+  settings: PrintSettings, text: TitleText, pages: PuzzlePages, drawings?: DrawingSource,
+): Promise<Uint8Array> {
   const problem = findSizeProblem(settings);
   if (problem) throw new Error(problem);
   const style = styleOf(settings);
   const { solutionsPerPage } = style;
   const { name, howToPlay, thankYou, thankYouText } = readyPagesOf(settings);
   const { document, fonts } = await createDocument(style);
-  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, bookPageCount(settings)) };
+  const layout: Layout = { document, fonts, ...pageMargins(settings.trim, bookPageCount(settings), hasBleed(settings)) };
   const { headings } = pages;
   const perPage = 'puzzlesPerPage' in settings ? settings.puzzlesPerPage ?? 1 : 1;
 
   drawTitlePage(layout, settings, text);
+  if (needsEmptyFrontPage(settings)) startPage(layout);
   if (name) drawNamePage(layout);
-  if (howToPlay) drawHowToPage(layout, pages);
-  for (let first = 0; first < headings.length; first += perPage) drawPuzzlePage(layout, style, pages, first, perPage);
+  if (howToPlay) drawHowToPage(layout, settings.facingDrawings ? { ...pages, howToPlay: [...pages.howToPlay, COLORING_HINT] } : pages);
+  for (let first = 0; first < headings.length; first += perPage) {
+    drawPuzzlePage(layout, style, pages, first, perPage);
+    if (settings.facingDrawings) await drawFacingPage(layout, first / perPage, drawings);
+  }
   for (let first = 0; first < headings.length; first += solutionsPerPage) {
     drawSolutionsPage(layout, solutionsPerPage, (pages.solutionHeadings ?? headings).slice(first, first + solutionsPerPage), pages, first);
   }
   if (thankYou) drawThankYouPage(layout, thankYouText);
-  if (document.getPageCount() < bookPageCount({ ...settings, puzzles: headings.length })) addPage(document, layout.trim);
+  if (document.getPageCount() < bookPageCount({ ...settings, puzzles: headings.length })) startPage(layout);
   return document.save();
+}
+
+async function drawFacingPage(layout: Layout, index: number, drawings: DrawingSource | undefined): Promise<void> {
+  const { page, area } = startPage(layout);
+  if (!drawings) return;
+  const { art } = await drawings(index);
+  if (layout.bleed) drawLineArt(page, art, { x: 0, y: 0, ...page.getSize() }, { fill: true });
+  else drawLineArt(page, art, area);
 }
 
 function startNumberedPage(layout: Layout): { page: PDFPage; area: Box } {
