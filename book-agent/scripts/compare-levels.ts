@@ -52,7 +52,7 @@ async function writeAt(level: Level): Promise<Result> {
 const random = createRandom(Date.now());
 const key: Record<string, Record<string, Level>> = {};
 const lists = puzzleThemes.map(({ title, scope }, index) => {
-  const names = ['A', 'B', 'C'];
+  const names = ['A', 'B'];
   const shuffled = shuffle(results, random);
   key[index + 1] = Object.fromEntries(shuffled.map(({ level }, position) => [names[position]!, level]));
   const entries = shuffled.map(({ puzzles }, position) => {

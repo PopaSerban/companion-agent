@@ -34,7 +34,7 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Hangman.** `--kind hangman` is a game for two: one player looks the word up at the back and the other one guesses. `--words` sets how many words are on a page: 1, 2 or 4.
 
-**Levels.** `--level smart`, `expert` or `master` sets the models behind the word lists of word searches, scrambles, missing vowels and hangman. Expert is the default. At every level code checks the words, two readers review them, rejected words go back to the writer with the reason, and a final editor reads the whole book. Each level has a spending limit, counted at API prices. A build that reaches it keeps the finished puzzles, and `--max-cost` raises it.
+**Levels.** `--level smart` or `expert` sets the models behind the word lists of word searches, scrambles, missing vowels and hangman. Expert is the default. At every level code checks the words, two readers review them, rejected words go back to the writer with the reason, and a final editor reads the whole book. Each level has a spending limit, counted at API prices. A build that reaches it keeps the finished puzzles, and `--max-cost` raises it.
 
 **Large print.** `--large-print` refuses a book whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
 

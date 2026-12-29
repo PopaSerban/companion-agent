@@ -46,8 +46,8 @@ Options for "new":
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
   --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes, scrambles and missing vowels 12, hangman 1, 2 or 4)
-  --level       smart, expert or master: better models for the word lists of word
-                searches, scrambles, missing vowels and hangman (expert)
+  --level       smart or expert: cheaper or better models for the word lists of
+                word searches, scrambles, missing vowels and hangman (expert)
   --grid        most letters per side, 10 to 20    (15, shapes 20)
   --shape       circle, heart, star, tree or diamond, for word and number searches (square)
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)

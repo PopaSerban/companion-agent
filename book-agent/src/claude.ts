@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { z } from 'zod';
 import type { Level } from './words/levels.ts';
 
-type ModelChoice = { model: 'haiku' | 'sonnet' | 'opus' | 'fable'; effort?: 'low' | 'medium' | 'high' };
+type ModelChoice = { model: 'haiku' | 'sonnet' | 'opus'; effort?: 'low' | 'medium' | 'high' };
 
 /** Which model does which kind of work. Aliases follow the newest release. */
 export const MODELS = {
@@ -26,11 +26,6 @@ const LEVEL_MODELS: Record<Level, Partial<Record<Role, ModelChoice>>> = {
     plan: { model: 'sonnet', effort: 'medium' }, write: { model: 'haiku' }, themeCheck: { model: 'haiku' }, edit: { model: 'haiku' },
   },
   expert: {},
-  master: {
-    plan: { model: 'fable', effort: 'high' }, write: { model: 'opus', effort: 'medium' },
-    themeCheck: { model: 'opus', effort: 'medium' }, safetyCheck: { model: 'sonnet', effort: 'medium' },
-    edit: { model: 'fable', effort: 'medium' },
-  },
 };
 
 export type Request<T> = {
