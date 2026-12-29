@@ -34,6 +34,8 @@ To put another name on one book, add `--author "Pen Name"` to `new`. To change a
 
 **Hangman.** `--kind hangman` is a game for two: one player looks the word up at the back and the other one guesses. `--words` sets how many words are on a page: 1, 2 or 4.
 
+**Levels.** `--level smart` or `expert` sets the models behind the word lists of word searches, scrambles, missing vowels and hangman. Expert is the default. At every level code checks the words, two readers review them, rejected words go back to the writer with the reason, and a final editor reads the whole book. Each level has a spending limit, counted at API prices. A build that reaches it keeps the finished puzzles, and `--max-cost` raises it.
+
 **Large print.** `--large-print` refuses a book whose puzzle text would be under 16 pt, and says what to change. Without it the agent still finds out by itself whether a book may be called large print.
 
 Each book is a folder in `books/`:
@@ -43,6 +45,7 @@ Each book is a folder in `books/`:
 | `book.json` | The settings from `new` |
 | `plan.json` | Title, subtitle, back cover text and, for books made from words, puzzle themes |
 | `words.json` | The words of each finished word search, word scramble, missing vowels or hangman page |
+| `edits.json` | What the final editor changed in those words |
 | `texts.json` | The hidden text and hint of each finished cryptogram |
 | `clues.json` | The answers and clues of each finished crossword, with a few spare ones |
 | `interior.pdf`, `cover.pdf` | The files to upload to KDP |
@@ -50,7 +53,7 @@ Each book is a folder in `books/`:
 | `listing.json`, `listing.md` | The Amazon description and keywords, and everything to type into the KDP form |
 | `calls.jsonl` | Model, tokens and cost of each call |
 
-Building again skips finished steps. Edit `plan.json`, `words.json` or `clues.json` to change the text, or delete one to have it written again. If you delete `plan.json`, delete `words.json` or `clues.json` too.
+Building again skips finished steps. Edit `plan.json`, `words.json` or `clues.json` to change the text, or delete one to have it written again. If you delete `plan.json`, delete `words.json` or `clues.json` too. New words are read by the final editor again.
 
 ## Write the KDP listing
 
@@ -133,8 +136,9 @@ node src/cli.ts build farm --max-cost 6.00 # orders them from fal.ai, up to this
 npm run typecheck
 npm test
 npm run install-skill
+node scripts/compare-levels.ts "garden birds"   # the same 10 puzzles at every level, for a blind comparison
 ```
 
-The last command installs the two writing skills, `puzzle-words` and `puzzle-clues`, for every project on your computer. Run `git config core.hooksPath .githooks` once per clone.
+`install-skill` installs the two writing skills, `puzzle-words` and `puzzle-clues`, for every project on your computer. Run `git config core.hooksPath .githooks` once per clone.
 
 Database tables live in `../supabase/migrations`. Their access rules are tested against a local Postgres in `test/migration.test.ts`.

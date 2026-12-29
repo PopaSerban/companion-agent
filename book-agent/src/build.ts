@@ -1,5 +1,5 @@
-import type { BookPlan, BookSettings, ColoringBook, PuzzleBook } from './book.ts';
-import type { AskClaude } from './claude.ts';
+import type { BookPlan, BookSettings, ColoringBook, PuzzleBook, PuzzleWords, WordListBook } from './book.ts';
+import { SpendingLimitError, type AskClaude } from './claude.ts';
 import { drawMissing, type Spending } from './coloring/draw.ts';
 import { makeColoringInterior } from './coloring/make.ts';
 import { pageLimits } from './kdp/rules.ts';
@@ -8,15 +8,15 @@ import { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
 import { bookPageCount } from './pdf/layout.ts';
 import type { Check } from './preflight/check.ts';
 import {
-  loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt, loadReviewPrompt,
-  loadTextReviewPrompt, loadTextsPrompt, loadWordsPrompt,
+  loadClueReviewPrompt, loadCluesPrompt, loadColoringPlanPrompt, loadCoverPrompt, loadPlanPrompt,
+  loadTextReviewPrompt, loadTextsPrompt, loadWordPrompts,
 } from './prompts.ts';
 import type { BookFolder } from './run/book-folder.ts';
 import { formatReport } from './run/report.ts';
 import { planColoringBook, planCover, planThemedBook } from './words/plan.ts';
 import { writeClues } from './words/write-clues.ts';
 import { writeTexts } from './words/write-texts.ts';
-import { writeWords } from './words/write.ts';
+import { editWords, writeWords, type WordStore } from './words/write.ts';
 
 export type BuildResult = { pageCount: number; failedChecks: Check[] };
 type Log = (line: string) => void;
@@ -87,11 +87,7 @@ async function writeContent(
   settings: PuzzleBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
 ): Promise<PuzzleContent> {
   if (settings.kind === 'word-search' || settings.kind === 'word-scramble' || settings.kind === 'missing-vowels' || settings.kind === 'hangman') {
-    const prompts = { write: await loadWordsPrompt(), review: await loadReviewPrompt() };
-    return writeWords(settings, plan.puzzleThemes, await folder.readWords(), prompts, ask, async (done) => {
-      await folder.saveWords(done);
-      log(`Words ready for ${done.length} of ${settings.puzzles} puzzles`);
-    });
+    return writeWordLists(settings, plan, folder, ask, log);
   }
   if (settings.kind === 'crossword') {
     const prompts = { write: await loadCluesPrompt(), review: await loadClueReviewPrompt() };
@@ -108,6 +104,40 @@ async function writeContent(
     });
   }
   return [];
+}
+
+async function writeWordLists(
+  settings: WordListBook, plan: BookPlan, folder: BookFolder, ask: AskClaude, log: Log,
+): Promise<PuzzleWords[]> {
+  let { puzzleThemes } = plan;
+  const store: WordStore = {
+    async saveWords(done) {
+      await folder.saveWords(done);
+      log(`Words ready for ${done.length} of ${settings.puzzles} puzzles`);
+    },
+    async saveThemes(themes) {
+      puzzleThemes = themes;
+      await folder.savePlan({ ...plan, puzzleThemes });
+    },
+  };
+  const context = { settings, prompts: await loadWordPrompts(), ask };
+  const finished = await folder.readWords();
+  const words = await writeWords(context, puzzleThemes, finished, store);
+
+  const hasNewWords = finished.length < words.length;
+  const wasEdited = !settings.level || (await folder.readEdits()) !== undefined;
+  if (wasEdited && !hasNewWords) return words;
+  try {
+    log('Reading all lists together');
+    const { puzzles, edits } = await editWords(context, puzzleThemes, words, store);
+    await folder.saveEdits(edits);
+    return puzzles;
+  } catch (error) {
+    if (!(error instanceof SpendingLimitError)) throw error;
+    // Every list has already passed its own checks, so the book can be finished.
+    log(`Skipped the final reading. ${error.message}`);
+    return folder.readWords();
+  }
 }
 
 /** Fails before anything is written or paid for, not after. */

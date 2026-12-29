@@ -2,6 +2,9 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { z } from 'zod';
+import type { Level } from './words/levels.ts';
+
+type ModelChoice = { model: 'haiku' | 'sonnet' | 'opus'; effort?: 'low' | 'medium' | 'high' };
 
 /** Which model does which kind of work. Aliases follow the newest release. */
 export const MODELS = {
@@ -9,11 +12,24 @@ export const MODELS = {
   write: { model: 'sonnet', effort: 'medium' },
   /** A wrong clue spoils a puzzle, so this check needs a model that knows more. */
   factCheck: { model: 'sonnet', effort: 'medium' },
-  review: { model: 'haiku', effort: undefined },
-} as const;
+  review: { model: 'haiku' },
+  /** The three readers of a word list. */
+  themeCheck: { model: 'sonnet', effort: 'medium' },
+  safetyCheck: { model: 'haiku' },
+  edit: { model: 'sonnet', effort: 'medium' },
+} as const satisfies Record<string, ModelChoice>;
+export type Role = keyof typeof MODELS;
+
+/** What each level changes. Expert is the choice above. */
+const LEVEL_MODELS: Record<Level, Partial<Record<Role, ModelChoice>>> = {
+  smart: {
+    plan: { model: 'sonnet', effort: 'medium' }, write: { model: 'haiku' }, themeCheck: { model: 'haiku' }, edit: { model: 'haiku' },
+  },
+  expert: {},
+};
 
 export type Request<T> = {
-  role: keyof typeof MODELS;
+  role: Role;
   instructions: string;
   input: string;
   schema: z.ZodType<T>;
@@ -31,6 +47,15 @@ export type CallRecord = {
 };
 
 export type AskClaude = <T>(request: Request<T>) => Promise<T>;
+
+export type AskOptions = {
+  level?: Level | undefined;
+  /** In dollars at API prices. `spentUsd` is what earlier runs already used. */
+  limit?: { maxCostUsd: number; spentUsd: number } | undefined;
+};
+
+/** The work so far is saved. A higher limit continues it. */
+export class SpendingLimitError extends Error {}
 
 const TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 2;
@@ -50,12 +75,21 @@ const resultSchema = z.object({
 });
 
 /** Asks Claude through the Claude Code login and checks the answer against the schema. */
-export function createAskClaude(record: (call: CallRecord) => Promise<void>): AskClaude {
+export function createAskClaude(record: (call: CallRecord) => Promise<void>, { level = 'expert', limit }: AskOptions = {}): AskClaude {
+  const models: Record<Role, ModelChoice> = { ...MODELS, ...LEVEL_MODELS[level] };
+  let spentUsd = limit?.spentUsd ?? 0;
   return async ({ role, instructions, input, schema }) => {
     let problems = '';
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const prompt = problems ? `${input}\n\nYour last answer had these problems. Fix them:\n${problems}` : input;
-      const response = await runClaude(role, instructions, prompt, schema);
+      if (limit && spentUsd >= limit.maxCostUsd) {
+        throw new SpendingLimitError(
+          `This book reached its limit of $${limit.maxCostUsd.toFixed(2)} at API prices. Finished puzzles are saved. ` +
+            'To continue, build again with a higher --max-cost.',
+        );
+      }
+      const response = await runClaude(models[role], instructions, prompt, schema);
+      spentUsd += response.total_cost_usd;
       await record(describeCall(role, instructions, response));
 
       const answer = schema.safeParse(response.structured_output);
@@ -73,9 +107,8 @@ export function tag(name: string, content: string | number): string {
 }
 
 async function runClaude(
-  role: keyof typeof MODELS, instructions: string, prompt: string, schema: z.ZodType,
+  { model, effort }: ModelChoice, instructions: string, prompt: string, schema: z.ZodType,
 ): Promise<z.infer<typeof resultSchema>> {
-  const { model, effort } = MODELS[role];
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
   const output = await run('claude', [
     '--print',

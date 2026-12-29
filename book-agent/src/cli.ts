@@ -7,7 +7,7 @@ import { authorSchema, bookSettingsSchema, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
 import { buildBook, checkSizes } from './build.ts';
 import { changeAuthor } from './change-author.ts';
-import { createAskClaude } from './claude.ts';
+import { createAskClaude, type AskClaude } from './claude.ts';
 import { makeListing } from './listing/make.ts';
 import type { Spending } from './coloring/draw.ts';
 import { createFalImageModel, type ImageModel } from './coloring/image-model.ts';
@@ -16,6 +16,7 @@ import type { Check } from './preflight/check.ts';
 import { isPlaceholderAuthor } from './kdp/rules.ts';
 import { BookFolder } from './run/book-folder.ts';
 import { readDefaultAuthor, saveDefaultAuthor } from './run/default-author.ts';
+import { spendingLimit } from './words/levels.ts';
 
 const USAGE = `Usage:
   node src/cli.ts author "Your Name" [--book <name>]
@@ -28,6 +29,9 @@ const USAGE = `Usage:
 
 A coloring book needs drawings. "build" says what they may cost and pays for nothing until you give a limit
 in dollars with --max-cost. You can also put your own drawings in the book's folder.
+
+A book with word lists has a limit that fits its level. --max-cost sets another one, at API prices. Your Claude
+plan counts the work against its usage limits instead of charging it.
 
 "listing" writes the description, keywords and other answers for the KDP form to listing.md.
 
@@ -42,6 +46,8 @@ Options for "new":
   --audience    kids, teens, adults or seniors     (adults)
   --puzzles     number of puzzles                  (60)
   --words       words per puzzle, 6 to 24          (18, crosswords 16, shapes, scrambles and missing vowels 12, hangman 1, 2 or 4)
+  --level       smart or expert: cheaper or better models for the word lists of
+                word searches, scrambles, missing vowels and hangman (expert)
   --grid        most letters per side, 10 to 20    (15, shapes 20)
   --shape       circle, heart, star, tree or diamond, for word and number searches (square)
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
@@ -79,6 +85,7 @@ async function main(): Promise<void> {
       puzzles: { type: 'string', default: '60' },
       words: { type: 'string' },
       grid: { type: 'string' },
+      level: { type: 'string' },
       shape: { type: 'string' },
       difficulty: { type: 'string', default: 'medium' },
       drawings: { type: 'string', default: '30' },
@@ -113,6 +120,8 @@ async function main(): Promise<void> {
       throw new Error('--large-print is not for crossword, maze and coloring books.');
     }
     if (values.shape && !['word-search', 'number-search'].includes(values.kind)) throw new Error('--shape is for word and number searches.');
+    const hasWordLists = ['word-search', 'word-scramble', 'missing-vowels', 'hangman'].includes(values.kind);
+    if (values.level && !hasWordLists) throw new Error('--level is for word searches, scrambles, missing vowels and hangman.');
     const wordsByKind: Record<string, number> = { crossword: 16, 'word-scramble': 12, 'missing-vowels': 12, hangman: 2 };
     const defaultWords = values.shape ? 12 : wordsByKind[values.kind] ?? 18;
     const settings = bookSettingsSchema.safeParse({
@@ -127,6 +136,7 @@ async function main(): Promise<void> {
         gridSize: Number(values.grid ?? (values.shape ? 20 : 15)),
       }),
       ...(values.shape && { shape: values.shape }),
+      ...(hasWordLists && { level: values.level ?? 'expert' }),
       ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),
       ...(values['large-print'] && { largePrint: true }),
       slug,
@@ -152,13 +162,15 @@ async function main(): Promise<void> {
     return;
   }
 
-  const ask = createAskClaude((call) => folder.recordCall(call));
   if (command === 'listing') {
+    const ask = createAskClaude((call) => folder.recordCall(call));
     reportFailures(await makeListing(folder, ask, console.log), 'The listing breaks these rules. Correct listing.json or plan.json and run this again:');
     console.log(`See ${folder.path}/listing.md`);
     return;
   }
-  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, readSpending(values['max-cost']));
+  const maxCostUsd = readMaxCost(values['max-cost']);
+  const ask = await createBookAsk(folder, maxCostUsd);
+  const { pageCount, failedChecks } = await buildBook(folder, ask, console.log, readSpending(maxCostUsd));
   if (reportFailures(failedChecks, 'The files are not ready for KDP:')) return;
   console.log(`Ready: ${pageCount} pages, all checks passed. See ${folder.path}/report.md`);
 }
@@ -172,11 +184,27 @@ async function setAuthor(name: string, book: string | undefined): Promise<void> 
     return;
   }
   const folder = new BookFolder(booksRoot, slugSchema.parse(book));
-  const result = await changeAuthor(folder, author, createAskClaude((call) => folder.recordCall(call)), console.log);
+  const result = await changeAuthor(folder, author, await createBookAsk(folder), console.log);
   if (!result) console.log(`${book} is now by ${author}. Build it to make its files.`);
   else if (!reportFailures(result.failedChecks, 'The files are not ready for KDP:')) {
     console.log(`${book} is now by ${author}, and all checks passed. Publish it again to update the web app.`);
   }
+}
+
+/** Word lists get the models and the spending limit of their level. */
+async function createBookAsk(folder: BookFolder, maxCostUsd?: number): Promise<AskClaude> {
+  const settings = await folder.readSettings();
+  const level = 'level' in settings ? settings.level : undefined;
+  const spentUsd = (await folder.readCalls()).reduce((sum, { costUsd }) => sum + costUsd, 0);
+  const limit = level && 'puzzles' in settings
+    ? { maxCostUsd: maxCostUsd ?? spendingLimit(level, settings.puzzles), spentUsd }
+    : undefined;
+  return createAskClaude((call) => folder.recordCall(call), { level, limit });
+}
+
+function readMaxCost(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  return z.coerce.number('Give --max-cost in dollars, such as 3.00.').positive().parse(value);
 }
 
 function reportFailures(failed: readonly Check[], heading: string): boolean {
@@ -190,9 +218,8 @@ function reportFailures(failed: readonly Check[], heading: string): boolean {
 }
 
 /** The model reads its key only when the first picture is ordered, so the key never reaches the Claude process. */
-function readSpending(maxCost: string | undefined): Spending | undefined {
-  if (maxCost === undefined) return undefined;
-  const maxCostUsd = z.coerce.number('Give --max-cost in dollars, such as 3.00.').positive().parse(maxCost);
+function readSpending(maxCostUsd: number | undefined): Spending | undefined {
+  if (maxCostUsd === undefined) return undefined;
   let model: ImageModel | undefined;
   const connect = () => (model ??= createFalImageModel(readEnvironment(imageEnvironment).FAL_KEY));
   return {

@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import type { BookSettings } from '../src/book.ts';
 import { buildBook } from '../src/build.ts';
 import { changeAuthor } from '../src/change-author.ts';
-import type { AskClaude } from '../src/claude.ts';
+import { SpendingLimitError, type AskClaude } from '../src/claude.ts';
 import { drawInterior } from '../src/pdf/interior.ts';
 import { wordSearchPages } from '../src/pdf/puzzles/word-search.ts';
 import { checkInterior } from '../src/preflight/check.ts';
@@ -14,7 +14,7 @@ import { readPdf } from '../src/preflight/read-pdf.ts';
 import { createWordSearch } from '../src/puzzles/word-search.ts';
 import { createRandom, pick } from '../src/random.ts';
 import { BookFolder } from '../src/run/book-folder.ts';
-import { writeWords } from '../src/words/write.ts';
+import { editWords, writeWords, type WordContext, type WordStore } from '../src/words/write.ts';
 
 const settings: Extract<BookSettings, { kind: 'word-search' }> = {
   kind: 'word-search', slug: 'test-book', theme: 'garden birds', audience: 'adults', author: 'Ann Lee', puzzles: 70,
@@ -30,7 +30,7 @@ const random = createRandom(1);
 const makeWord = () => Array.from({ length: 8 }, (_, i) => pick([...(i % 2 ? 'AEIOU' : 'BDGLMNPRTV')], random)).join('');
 
 /** Answers like Claude would, from the puzzle numbers in the prompt. */
-function fakeClaude({ wordsPerAnswer = 20, flags = [] as { number: number; word: string; reason: string }[] } = {}) {
+function fakeClaude({ wordsPerAnswer = 20 } = {}) {
   const calls: string[] = [];
   const ask: AskClaude = async ({ role, input, schema }) => {
     calls.push(role);
@@ -38,9 +38,11 @@ function fakeClaude({ wordsPerAnswer = 20, flags = [] as { number: number; word:
     const answers = {
       plan,
       write: { puzzles: numbers.map((number) => ({ number, words: Array.from({ length: wordsPerAnswer }, makeWord) })) },
-      review: { flags },
+      themeCheck: { flags: [] },
+      safetyCheck: { flags: [] },
+      edit: { weakWords: [], repeatedThemes: [] },
     };
-    if (role === 'factCheck') throw new Error('Word searches have no clues to check.');
+    if (role === 'factCheck' || role === 'review') throw new Error(`Word searches do not need "${role}".`);
     return schema.parse(answers[role]);
   };
   return { ask, calls };
@@ -75,30 +77,87 @@ test('preflight catches a file made for another trim size', async () => {
   assert.deepEqual(failed.at(-1)?.pages, [1, 2, 3, 4]);
 });
 
-test('asks again only for missing words, and never uses a flagged word', async () => {
+const noPrompts = { write: '', widen: '', edit: '', review: { theme: '', safety: '' } };
+const contextOf = (ask: AskClaude): WordContext => ({ settings, prompts: noPrompts, ask });
+const noStore: WordStore = { saveWords: async () => {}, saveThemes: async () => {} };
+
+test('asks again only for missing words, says why words were rejected and never uses them', async () => {
   const { ask, calls } = fakeClaude({ wordsPerAnswer: 8 });
-  const flaggedWords: string[] = [];
+  const flagged: string[] = [];
+  const requests: string[] = [];
   const askWithFlags: AskClaude = async (request) => {
-    if (request.role !== 'review') return ask(request);
-    calls.push('review');
+    if (request.role === 'write') requests.push(request.input);
+    if (request.role !== 'themeCheck') return ask(request);
     const word = request.input.match(/<words>([^,<]+)/)![1]!;
-    flaggedWords.push(word);
+    flagged.push(word);
     return request.schema.parse({ flags: [{ number: 1, word, reason: 'off_theme' }] });
   };
-  const themes = plan.puzzleThemes.slice(0, 1);
-  const [puzzle] = await writeWords(settings, themes, [], { write: '', review: '' }, askWithFlags, async () => {});
+  const [puzzle] = await writeWords(contextOf(askWithFlags), plan.puzzleThemes.slice(0, 1), [], noStore);
   assert.equal(puzzle!.words.length, 12);
-  assert.ok(flaggedWords.every((word) => !puzzle!.words.includes(word)));
-  assert.deepEqual(calls, ['write', 'review', 'write', 'review']);
+  assert.ok(flagged.every((word) => !puzzle!.words.includes(word)));
+  assert.match(requests[1]!, new RegExp(`<rejected>${flagged[0]} \\(does not belong`));
+  assert.deepEqual(calls, ['write', 'safetyCheck', 'write', 'safetyCheck']);
 });
 
-test('stops with a clear message when words run out', async () => {
+test('widens a theme that runs dry, and stops with a clear message when that does not help', async () => {
   const { ask, calls } = fakeClaude({ wordsPerAnswer: 1 });
-  await assert.rejects(
-    writeWords(settings, plan.puzzleThemes.slice(0, 1), [], { write: '', review: '' }, ask, async () => {}),
-    /"Theme 1" has 4 of 12.*Widen the scope/,
-  );
-  assert.equal(calls.filter((role) => role === 'write').length, 4);
+  let isWider = false;
+  const askWider = (wordsWhenWider: number): AskClaude => async (request) => {
+    if (request.role === 'plan') {
+      calls.push('plan');
+      isWider = true;
+      return request.schema.parse({ themes: [{ number: 1, title: 'Wider theme', scope: 'Much more goes here.' }] });
+    }
+    return isWider && request.role === 'write' ? fakeClaude({ wordsPerAnswer: wordsWhenWider }).ask(request) : ask(request);
+  };
+  const themes = plan.puzzleThemes.slice(0, 1);
+  let saved = themes;
+  const [puzzle] = await writeWords(contextOf(askWider(20)), themes, [], { ...noStore, saveThemes: async (done) => { saved = done; } });
+  assert.deepEqual([puzzle!.title, puzzle!.words.length, saved[0]!.title], ['Wider theme', 12, 'Wider theme']);
+
+  isWider = false;
+  await assert.rejects(writeWords(contextOf(askWider(1)), themes, [], noStore), /"Wider theme" has 4 of 12.*Widen the scope/);
+  assert.equal(calls.filter((role) => role === 'plan').length, 2);
+});
+
+test('the final editor replaces weak words and repeated themes, and leaves the rest alone', async () => {
+  const { ask } = fakeClaude();
+  const themes = plan.puzzleThemes.slice(0, 3);
+  const before = await writeWords(contextOf(ask), themes, [], noStore);
+  const weak = before[0]!.words[3]!;
+  const askEditor: AskClaude = async (request) => request.role !== 'edit' ? ask(request) : request.schema.parse({
+    weakWords: [{ number: 1, words: [weak], reason: 'filler' }, { number: 9, words: ['Ghost'], reason: 'no such puzzle' }],
+    repeatedThemes: [{ number: 3, newTheme: { title: 'Fresh theme', scope: 'Something else.' }, reason: 'like puzzle 2' }],
+  });
+  const { puzzles, edits } = await editWords(contextOf(askEditor), themes, before, noStore);
+  assert.deepEqual(edits.map(({ index }) => index), [0, 2]);
+  assert.deepEqual(puzzles[0]!.words.slice(0, 11), before[0]!.words.filter((word) => word !== weak));
+  assert.ok(puzzles.every(({ words }) => words.length === 12) && !puzzles[0]!.words.includes(weak));
+  assert.equal(puzzles[1], before[1]);
+  assert.equal(puzzles[2]!.title, 'Fresh theme');
+});
+
+test('a spending limit keeps the finished puzzles, and only skips the final reading when all are done', async () => {
+  const small = { ...settings, level: 'smart' as const, puzzles: 20 };
+  const planned = { ...plan, puzzleThemes: plan.puzzleThemes.slice(0, 20) };
+  const stopAt = (role: string, count: number): AskClaude => {
+    const { ask } = fakeClaude();
+    let seen = 0;
+    return async (request) => {
+      if (request.role === role && ++seen === count) throw new SpendingLimitError('limit');
+      return ask(request);
+    };
+  };
+  const folder = new BookFolder(root, 'limited');
+  await folder.create({ ...small, slug: 'limited' });
+  await folder.savePlan({ ...planned, drawings: [] });
+  await assert.rejects(buildBook(folder, stopAt('write', 3), () => {}), SpendingLimitError);
+  assert.equal((await folder.readWords()).length, 10);
+
+  assert.deepEqual((await buildBook(folder, stopAt('edit', 1), () => {})).failedChecks, []);
+  assert.equal(await folder.readEdits(), undefined);
+  await buildBook(folder, fakeClaude().ask, () => {});
+  assert.deepEqual(await folder.readEdits(), []);
 });
 
 test('builds sudoku and maze books, and asks Claude only for the cover text', async () => {

@@ -28,7 +28,7 @@ Settle these points. Take them from the request, or use the default.
 
 ## Leaving words out
 
-- Brand names, product names, trademarks, titles of films, books and games, and fictional characters
+- Brand names, product names, trademarks, titles of films, books and games, and fictional characters, unless the theme or the puzzle title asks for them
 - Names of real people
 - Profanity, slurs, sexual terms, drugs, violence, and words with a well-known crude second meaning
 - Abbreviations, digits and symbols. Letters, spaces, hyphens, apostrophes and accents are fine
@@ -46,4 +46,4 @@ Title: At the Potting Bench. Audience: adults. 8 words.
 
 Good: Trowel, Seedling, Terracotta, Compost, Twine, Dibber, Watering can, Gloves
 
-Weak: Garden (too general), Pot and Potting (one contains the other), Miracle-Gro (brand), Nice soil (filler)
+Weak: Garden (too general), Pot and Potting (one contains the other), Miracle-Gro (a brand nobody asked for), Nice soil (filler)
