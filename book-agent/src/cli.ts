@@ -53,6 +53,14 @@ Options for "new":
   --per-page    sudokus or mazes on a page: 1, 2 or 4, cryptograms: 1 or 2 (1)
   --large-print refuse settings whose puzzle text is under 16 pt (all kinds but
                 crossword, maze and coloring)
+  --font        heading font: atkinson, bangers, bebas-neue, berkshire-swash,
+                fredoka, lilita-one, patrick-hand or playfair (atkinson)
+  --heading     most points for a puzzle heading, 14 to 40 (24)
+  --weight      regular or bold letters in a grid  (bold)
+  --letters     normal or large letters in the cells of a word or number search (normal)
+  --word-size   most points for the word list, 10 to 22 (16)
+  --no-outline  no line around a word or number search
+  --solutions   solutions on a page: 1, 2 or 4     (4)
   --difficulty  easy, medium or hard               (medium)
   --drawings    drawings in a coloring book        (30)
   --detail      simple, medium or detailed drawings (medium)
@@ -96,6 +104,13 @@ async function main(): Promise<void> {
       seed: { type: 'string' },
       'per-page': { type: 'string' },
       'large-print': { type: 'boolean' },
+      font: { type: 'string' },
+      heading: { type: 'string' },
+      weight: { type: 'string' },
+      letters: { type: 'string' },
+      'word-size': { type: 'string' },
+      'no-outline': { type: 'boolean' },
+      solutions: { type: 'string' },
     },
   });
   const [command, slug] = positionals;
@@ -124,6 +139,15 @@ async function main(): Promise<void> {
     if (values.level && !hasWordLists) throw new Error('--level is for word searches, scrambles, missing vowels and hangman.');
     const wordsByKind: Record<string, number> = { crossword: 16, 'word-scramble': 12, 'missing-vowels': 12, hangman: 2 };
     const defaultWords = values.shape ? 12 : wordsByKind[values.kind] ?? 18;
+    const style = {
+      ...(values.font && { headingFont: values.font }),
+      ...(values.heading && { headingSize: Number(values.heading) }),
+      ...(values.weight && { letterWeight: values.weight }),
+      ...(values.letters && { letterSize: values.letters }),
+      ...(values['word-size'] && { wordSize: Number(values['word-size']) }),
+      ...(values['no-outline'] && { outline: false }),
+      ...(values.solutions && { solutionsPerPage: Number(values.solutions) }),
+    };
     const settings = bookSettingsSchema.safeParse({
       kind: values.kind,
       ...(values.kind === 'coloring'
@@ -139,6 +163,7 @@ async function main(): Promise<void> {
       ...(hasWordLists && { level: values.level ?? 'expert' }),
       ...(values['per-page'] && { puzzlesPerPage: Number(values['per-page']) }),
       ...(values['large-print'] && { largePrint: true }),
+      ...(Object.keys(style).length > 0 && { style }),
       slug,
       theme: values.theme,
       author,

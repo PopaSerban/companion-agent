@@ -37,7 +37,7 @@ test('the check finds dots in the wrong order, numbers in the way and a lost sha
 
 test('two printed digits are no wider than the room the check gives them', async () => {
   const { fonts } = await createDocument();
-  for (const font of Object.values(fonts)) {
+  for (const font of [fonts.regular, fonts.bold]) {
     for (let number = 10; number < 100; number++) assert.ok(font.widthOfTextAtSize(String(number), 1) <= NUMBER_WIDTH, `${number}`);
   }
 });

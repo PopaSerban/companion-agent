@@ -3,6 +3,7 @@ import {
   MIN_WORDS, type ConnectDotsSettings, type CryptogramSettings, type MazeSettings, type PrintSettings, type NumberSearchSettings, type SudokuSettings,
   type HangmanSettings, type MissingVowelsSettings, type WordScrambleSettings, type WordSearchSettings,
 } from '../book.ts';
+import { styleOf } from '../style.ts';
 import { MIN_FONT_POINTS, type Size } from '../kdp/rules.ts';
 import { MAX_TEXT_LENGTH } from '../words/texts.ts';
 import { DOT_LEVELS, DOT_PICTURES, DOT_UNITS } from '../puzzles/dot-levels.ts';
@@ -20,7 +21,7 @@ export const MAZE_LABEL_SPACE = 24;
 /** An eighth of an inch, so that a pencil line fits between the walls. */
 const MIN_MAZE_CELL = 9;
 
-export const LETTER_SIZE_IN_CELL = 0.68;
+const LETTER_SIZE_IN_CELL = { normal: 0.68, large: 0.8, largeInOutline: 0.73 };
 export const WORD_COLUMNS = 3;
 export const WORD_LINE_HEIGHT = 1.5;
 export const GAP_BELOW_GRID = 20;
@@ -145,8 +146,8 @@ function dotNumberSize(settings: ConnectDotsSettings): number {
 /** The most letters per side that keep the solutions at the smallest text size KDP accepts. */
 function largestGrid(settings: GridSettings): number {
   const { width, height } = printArea(pageMargins(settings.trim, bookPageCount(settings)));
-  const { side } = solutionLayout({ width, height: height - PAGE_NUMBER_SPACE });
-  return Math.floor((side * LETTER_SIZE_IN_CELL) / MIN_FONT_POINTS);
+  const { side } = solutionLayout({ width, height: height - PAGE_NUMBER_SPACE }, styleOf(settings).solutionsPerPage);
+  return Math.floor((side * letterSizeInCell(settings)) / MIN_FONT_POINTS);
 }
 
 /** A list of words in one column, or in two when it is long. The same size for all puzzles of a book. */
@@ -196,8 +197,15 @@ export function wrapCoded(text: string, columns: number): string[] {
 
 /** Whether both the grid letters and the word lists are at least 16 pt. */
 export function hasLargeLetters(settings: GridSettings): boolean {
-  const side = gridSide(puzzleArea(settings), settings.wordsPerPuzzle, LARGE_PRINT_SIZE);
-  return (side / settings.gridSize) * LETTER_SIZE_IN_CELL >= LARGE_PRINT_SIZE;
+  const { wordSize } = styleOf(settings);
+  const side = gridSide(puzzleArea(settings), settings.wordsPerPuzzle, wordSize);
+  return wordSize >= LARGE_PRINT_SIZE && (side / settings.gridSize) * letterSizeInCell(settings) >= LARGE_PRINT_SIZE;
+}
+
+export function letterSizeInCell(settings: GridSettings): number {
+  const { letterSize, outline } = styleOf(settings);
+  // The line around a shape runs close to the letters.
+  return LETTER_SIZE_IN_CELL[letterSize === 'large' && settings.shape && outline ? 'largeInOutline' : letterSize];
 }
 
 /** The largest grid that leaves room for the word list. */

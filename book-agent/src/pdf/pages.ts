@@ -16,10 +16,11 @@ export function startPage(layout: Layout): { page: PDFPage; area: Box } {
 
 export function drawTitlePage(layout: Layout, { author }: { author: string }, { title, subtitle }: TitleText): void {
   const { page, area } = startPage(layout);
-  const { bold, regular } = layout.fonts;
+  const { regular } = layout.fonts;
+  const titleFont = layout.fonts.headingFor(title);
   const titleBox = { ...area, y: area.y + area.height * 0.5, height: area.height * 0.3 };
-  const titleSize = fitTextSize(title, bold, titleBox, 44, 20);
-  const titleBottom = drawParagraph(page, title, titleBox, { font: bold, size: titleSize });
+  const titleSize = fitTextSize(title, titleFont, titleBox, 44, 20);
+  const titleBottom = drawParagraph(page, title, titleBox, { font: titleFont, size: titleSize });
   if (subtitle) {
     const subtitleBox = { ...area, y: titleBottom - 130, height: 110 };
     drawParagraph(page, subtitle, subtitleBox, { font: regular, size: 18 });

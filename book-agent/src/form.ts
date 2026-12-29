@@ -7,6 +7,9 @@ export {
 } from './book.ts';
 export { interiorPageCount } from './pdf/layout.ts';
 export { findSizeProblem, isLargePrint } from './pdf/sizes.ts';
+export {
+  DEFAULT_STYLE, HEADING_FONTS, LETTER_SIZES, LETTER_WEIGHTS, SOLUTIONS_PER_PAGE, styleSchema, type BookStyle, type HeadingFont,
+} from './style.ts';
 export { COVER_PALETTES, type PaletteName } from './pdf/palettes.ts';
 export { DIFFICULTIES, DIFFICULTY_TEXT, type Difficulty, type PuzzleKind } from './puzzles/difficulty.ts';
 export { DOT_PICTURES } from './puzzles/dot-levels.ts';

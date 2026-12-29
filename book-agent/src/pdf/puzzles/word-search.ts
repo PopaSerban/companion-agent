@@ -1,19 +1,21 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import type { NumberSearchSettings, WordSearchSettings } from '../../book.ts';
+import { styleOf } from '../../style.ts';
 import { DIFFICULTY_TEXT } from '../../puzzles/difficulty.ts';
 import { shapeOutline, type Shape } from '../../puzzles/shapes.ts';
 import { OUTSIDE, type WordSearch } from '../../puzzles/word-search.ts';
 import { BLACK, drawCapsule, drawCentered, GRAY, type Box, type Fonts } from '../canvas.ts';
 import { LARGE_PRINT_SIZE } from '../layout.ts';
-import { GAP_BELOW_GRID, gridSide, hasLargeLetters, LETTER_SIZE_IN_CELL, WORD_COLUMNS, WORD_LINE_HEIGHT } from '../sizes.ts';
+import { GAP_BELOW_GRID, gridSide, hasLargeLetters, letterSizeInCell, WORD_COLUMNS, WORD_LINE_HEIGHT } from '../sizes.ts';
 import type { PuzzlePages } from './pages.ts';
 
 export type TitledPuzzle = { title: string; puzzle: WordSearch };
 
-const MAX_WORD_SIZE = 16;
 const MIN_WORD_SIZE = 9;
 
 export function wordSearchPages(settings: WordSearchSettings | NumberSearchSettings, puzzles: readonly TitledPuzzle[]): PuzzlePages {
+  const { outline, wordSize: maxWordSize } = styleOf(settings);
+  const sizeInCell = letterSizeInCell(settings);
   const minWordSize = hasLargeLetters(settings) ? LARGE_PRINT_SIZE : MIN_WORD_SIZE;
   return {
     headings: puzzles.map(({ title }, index) => `${index + 1}. ${title}`),
@@ -32,11 +34,11 @@ export function wordSearchPages(settings: WordSearchSettings | NumberSearchSetti
       const { puzzle } = puzzles[index]!;
       const words = puzzle.placements.map(({ word }) => word);
       const columnWidth = area.width / WORD_COLUMNS;
-      const wordSize = fitWordSize(words, columnWidth - 8, fonts, minWordSize);
+      const wordSize = fitWordSize(words, columnWidth - 8, fonts, maxWordSize, minWordSize);
       const side = gridSide(area, words.length, wordSize);
       const grid = { x: area.x + (area.width - side) / 2, y: area.y + area.height - side, width: side, height: side };
-      drawGrid(page, puzzle, grid, fonts);
-      drawBorder(page, grid, 1.5, settings.shape);
+      drawGrid(page, puzzle, grid, fonts, sizeInCell);
+      if (outline) drawBorder(page, grid, 1.5, settings.shape);
 
       words.forEach((word, position) => {
         const x = area.x + columnWidth * ((position % WORD_COLUMNS) + 0.5);
@@ -47,9 +49,9 @@ export function wordSearchPages(settings: WordSearchSettings | NumberSearchSetti
     },
     drawSolution(page, square, fonts, index) {
       const { puzzle } = puzzles[index]!;
-      drawGrid(page, puzzle, square, fonts, answerCells(puzzle));
+      drawGrid(page, puzzle, square, fonts, sizeInCell, answerCells(puzzle));
       drawAnswerOutlines(page, puzzle, square);
-      drawBorder(page, square, 1, settings.shape);
+      if (outline) drawBorder(page, square, 1, settings.shape);
     },
   };
 }
@@ -67,16 +69,16 @@ function drawBorder(page: PDFPage, box: Box, thickness: number, shape?: Shape): 
 
 /** Letters outside `highlighted` are printed in gray, so the answers stand out. */
 function drawGrid(
-  page: PDFPage, { rows }: WordSearch, box: Box, { bold }: Fonts, highlighted?: ReadonlySet<string>,
+  page: PDFPage, { rows }: WordSearch, box: Box, { letters: font }: Fonts, sizeInCell: number, highlighted?: ReadonlySet<string>,
 ): void {
   const cell = box.width / rows.length;
-  const size = cell * LETTER_SIZE_IN_CELL;
+  const size = cell * sizeInCell;
   rows.forEach((letters, row) => {
     [...letters].forEach((letter, column) => {
       if (letter === OUTSIDE) return;
       const { x, y } = cellCenter(box, cell, row, column);
       const color = !highlighted || highlighted.has(`${row},${column}`) ? BLACK : GRAY;
-      drawCentered(page, letter, x, y - size * 0.35, { font: bold, size, color });
+      drawCentered(page, letter, x, y - size * 0.35, { font, size, color });
     });
   });
 }
@@ -103,8 +105,8 @@ function cellCenter(box: Box, cell: number, row: number, column: number): { x: n
   return { x: box.x + cell * (column + 0.5), y: box.y + box.height - cell * (row + 0.5) };
 }
 
-function fitWordSize(words: readonly string[], width: number, { regular }: Fonts, minSize: number): number {
-  for (let size = MAX_WORD_SIZE; size >= minSize; size--) {
+function fitWordSize(words: readonly string[], width: number, { regular }: Fonts, maxSize: number, minSize: number): number {
+  for (let size = maxSize; size >= minSize; size--) {
     if (words.every((word) => regular.widthOfTextAtSize(word, size) <= width)) return size;
   }
   throw new Error(`A word in this list is too wide for its column at ${minSize} pt: ${words.join(', ')}`);
