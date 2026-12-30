@@ -27,6 +27,7 @@ const EnvSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   OPENAI_API_KEY: z.string().min(1),
   OPENAI_TEXT_MODEL: z.string().default('gpt-6-luna'),
+  ANTHROPIC_API_KEY: z.string().optional(),
   FAL_KEY: z.string().min(1),
   IMAGEKIT_PUBLIC_KEY: z.string().min(1),
   IMAGEKIT_PRIVATE_KEY: z.string().min(1),
@@ -51,6 +52,8 @@ export type Config = {
   resetPage: string;
   supabase: { url: string; anonKey: string; serviceRoleKey: string };
   openAi: { apiKey: string; model: string };
+  /** Missing on a server without themed word lists. */
+  claudeKey?: string;
   falKey: string;
   imageKit: { publicKey: string; privateKey: string; urlEndpoint: string };
   /** Missing on a server that sells nothing. */
@@ -88,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       serviceRoleKey: settings.SUPABASE_SERVICE_ROLE_KEY,
     },
     openAi: { apiKey: settings.OPENAI_API_KEY, model: settings.OPENAI_TEXT_MODEL },
+    claudeKey: settings.ANTHROPIC_API_KEY || undefined,
     falKey: settings.FAL_KEY,
     imageKit: {
       publicKey: settings.IMAGEKIT_PUBLIC_KEY,

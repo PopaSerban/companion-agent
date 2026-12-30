@@ -110,6 +110,11 @@ test('a word list starts one job for one credit', async () => {
   assert.deepEqual([p_credits, p_request], [1, { description: 'forest', puzzles: 10, wordsPerPuzzle: 15, language: 'romanian' }]);
 });
 
+test('themed word lists are off without a Claude key', async () => {
+  const response = await send('POST', '/api/word-lists', { theme: 'forest' }, supabase.tokens.ana);
+  assert.deepEqual([response.status, ((await response.json()) as { code: string }).code], [503, 'word_levels_off']);
+});
+
 test('a login does not affect the requests of other users', async () => {
   await login('ana');
   await login('ben');

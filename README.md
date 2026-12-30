@@ -57,6 +57,7 @@ Send `Authorization: Bearer <Supabase access token>` with every request, except 
 | `/api/images/generate-batch`, `/api/edit-image-pro`, `/api/remove-background`, `/api/generate-a-plus-content` | Pictures |
 | `/api/cover-fronts` | Draws one front cover in a `style`, with the `title` as part of the art. 2 credits. The web app adds the spine and the back |
 | `/api/generate-word-search-puzzles` | Word lists |
+| `/api/word-lists` | One reviewed word list with a title for each puzzle, at the level `smart` or `expert` |
 | `/api/jobs/:id` | State and result of a queued job |
 | `/api/research/ideas`, `/api/research/niche`, `/api/research/suggestion` | Niche ideas, a report on one niche, the best of eight ideas |
 | `/billing/create-subscription`, `create-credit-pack`, `portal` | Payments |
@@ -66,6 +67,8 @@ Errors always look like `{ "error": "text for people", "code": "text_for_program
 Queued work waits for the result by default. Send `Prefer: respond-async` to get the job at once, and ask `/api/jobs/:id` later. With an `Idempotency-Key` header, a repeated request does not cost credits twice.
 
 For the drawings of a puzzle book, send `themes: [{ title, words }]` to `/api/images/generate-batch`, one for each puzzle. Page 1 belongs to the first theme, and so on. Add `style` (`storybook`, `cute`, `natural` or `ornamental`) to give all pages one look: the first good drawing becomes the reference for the others. Add `fills` with the size of the book, such as `6x9`, for drawings that run to the cut edge. They include the bleed: 6.125 x 9.25 inches for a 6 x 9 book.
+
+`/api/word-lists` takes `{ theme, puzzles, wordsPerPuzzle, gridSize, audience, level }` and answers with `{ total, puzzles: [{ title, words }] }`. It runs the word list agent of `book-agent/` with an API key, because a product may not send its users' work through a personal Claude plan. Smart costs 1 credit per 25 puzzles, Expert 3 credits per 10. While the job runs, `puzzles` grows by five at a time. When the agent has to stop early, it delivers the finished puzzles, and only those cost credits. Each user can place 10 orders an hour.
 
 A coloring page batch saves its progress. While it runs, the `result` of its job is `{ folder, total, failed, files }`, and `files` grows as pages finish. A page that fails or has a flaw is drawn a second time. If the flaw stays, the page is kept and its `problems` say what is wrong. When a server dies, the next one keeps the finished pages and collects the pictures that were already ordered.
 
