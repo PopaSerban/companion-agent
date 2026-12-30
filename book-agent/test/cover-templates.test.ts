@@ -54,3 +54,13 @@ test('a title in the picture is only set on the spine', () => {
 test('says which part did not fit', () => {
   assert.deepEqual(layOutCover('card', { ...content, title: 'x'.repeat(80) }, measure).leftOut, ['title']);
 });
+
+test('a heart fills most of the front, and no title ends with a single short word', () => {
+  const puzzle = { rows: Array(13).fill('A'.repeat(13)), shape: 'heart' as const, found: [] };
+  const badges = [{ count: '10', label: 'Puzzles' }, { count: '10', label: 'Drawings' }, { count: '90', label: 'Words' }];
+  const { marks } = layOutCover('banner', { ...content, title: 'Fairy Tale Forest Word Search for Kids', puzzle, badges }, measure);
+  const front = marks.flatMap((mark) => (mark.kind === 'text' && mark.on === 'front' ? [mark] : []));
+  const letters = front.filter(({ text }) => text === 'A').map(({ x }) => x);
+  assert.ok(Math.max(...letters) - Math.min(...letters) > 6 * 72 * 0.7);
+  assert.ok(!front.some(({ text }) => text === 'Kids'));
+});

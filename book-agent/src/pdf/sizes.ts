@@ -151,7 +151,10 @@ function dotNumberSize(settings: ConnectDotsSettings): number {
 /** The most letters per side that keep the solutions at the smallest text size KDP accepts. */
 function largestGrid(settings: GridSettings): number {
   const { width, height } = printArea(pageMargins(settings.trim, bookPageCount(settings)));
-  const { side } = solutionLayout({ width, height: height - PAGE_NUMBER_SPACE }, styleOf(settings).solutionsPerPage);
+  const { solutionsPerPage, headingSize, wordSize } = styleOf(settings);
+  const { side: square, cell } = solutionLayout({ width, height: height - PAGE_NUMBER_SPACE }, solutionsPerPage, headingSize);
+  // A solution with a page of its own has the word list below it.
+  const side = solutionsPerPage === 1 ? gridSide(cell, settings.wordsPerPuzzle, wordSize) : square;
   return Math.floor((side * letterSizeInCell(settings)) / MIN_FONT_POINTS);
 }
 

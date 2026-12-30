@@ -65,3 +65,18 @@ test('in a shape, every letter is inside and every word is there once', () => {
 test('a heart of 13 by 13 letters has room for nine words', () => {
   assert.ok(wordsThatFit('heart', 13) >= 9);
 });
+
+test('a balanced puzzle has as many words across as down and diagonally', () => {
+  const long = ['DRAWBRIDGE', 'CHANDELIER', 'PORTCULLIS', 'COURTYARD', 'TAPESTRY', 'DUNGEON', 'TURRET', 'THRONE', 'MOAT'];
+  for (let seed = 1; seed <= 10; seed++) {
+    const { placements } = createWordSearch({ words: long, size: 13, difficulty: 'medium', seed, shape: 'heart', isBalanced: true });
+    const across = placements.filter(({ start, end }) => start.row === end.row).length;
+    const down = placements.filter(({ start, end }) => start.column === end.column).length;
+    assert.ok(Math.max(across, down, 9 - across - down) <= 4, `seed ${seed}: ${across} across, ${down} down`);
+  }
+});
+
+test('a book from before keeps its puzzles', () => {
+  const { rows } = createWordSearch({ words: ['CASTLE', 'DRAGON', 'KNIGHT'], size: 10, difficulty: 'medium', seed: 7 });
+  assert.equal(rows.join(''), 'CENDZQCIMGMAPAOKAEKSLLSNRTOKVCTTETKDWTRDGFYKLXTADRSGEWNELNHACRTJVIJNTGXGHVHBGLROJAVTNXGHMNYLNEAFYTTT');
+});

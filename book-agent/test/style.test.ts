@@ -21,9 +21,13 @@ test('every heading font makes a book that passes the KDP checks', async () => {
 test('reaches the sizes of the example book, one solution per page', async () => {
   const { pdf, pageCount } = await make(book({ letterSize: 'large', wordSize: 18, outline: false, solutionsPerPage: 1 }));
   assert.equal(pageCount, 50);
-  const { texts } = (await readPdf(pdf)).pages[2]!;
+  const { pages } = await readPdf(pdf);
+  const { texts } = pages[2]!;
   assert.equal(texts.find(({ text }) => text === 'CASTLE')?.fontSize, 18);
   assert.ok(texts.find(({ text }) => /^[A-Z]$/.test(text))!.fontSize >= 21);
+  const solution = pages[2 + 24]!.texts;
+  assert.equal(solution.find(({ text }) => text === 'Solution')?.fontSize, 24);
+  assert.equal(solution.find(({ text }) => text === 'CASTLE')?.fontSize, 18, 'the word list is there again');
 });
 
 test('a style left out gives the same file as every default written down', async () => {

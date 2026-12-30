@@ -12,6 +12,8 @@ export type PuzzlePages = {
   notice?: string;
   drawPuzzle(page: PDFPage, area: Box, fonts: Fonts, index: number): void;
   drawSolution(page: PDFPage, square: Box, fonts: Fonts, index: number): void;
+  /** For a solution that shows more than its square when it has a page of its own. */
+  drawLargeSolution?(page: PDFPage, area: Box, fonts: Fonts, index: number): void;
 };
 
 /** The largest square at the top of the area, centered from left to right. */

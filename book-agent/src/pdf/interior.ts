@@ -1,11 +1,11 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import type { PrintSettings, TitleText } from '../book.ts';
 import { readyPagesOf } from '../ready-pages.ts';
-import { styleOf, type BookStyle } from '../style.ts';
+import { DEFAULT_STYLE, styleOf, type BookStyle } from '../style.ts';
 import { forPuzzle } from '../puzzles/error.ts';
 import { createDocument, drawCentered, drawParagraph, fitLineSize, paragraphHeight, type Box } from './canvas.ts';
 import {
-  bookPageCount, hasBleed, headingHeight, needsEmptyFrontPage, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout,
+  bookPageCount, hasBleed, headingHeight, largeSolutionHeadings, needsEmptyFrontPage, PAGE_NUMBER_SPACE, pageMargins, puzzleSlots, solutionLayout,
 } from './layout.ts';
 import { drawLineArt, type DrawingSource } from './line-art.ts';
 import { drawNamePage, drawThankYouPage, drawTitlePage, startPage, type Layout } from './pages.ts';
@@ -40,8 +40,10 @@ export async function drawInterior(
     drawPuzzlePage(layout, style, pages, first, perPage);
     if (settings.facingDrawings) await drawFacingPage(layout, first / perPage, drawings);
   }
+  const solutionHeadings = pages.solutionHeadings ?? headings;
   for (let first = 0; first < headings.length; first += solutionsPerPage) {
-    drawSolutionsPage(layout, solutionsPerPage, (pages.solutionHeadings ?? headings).slice(first, first + solutionsPerPage), pages, first);
+    if (solutionsPerPage === 1) drawLargeSolutionPage(layout, style, solutionHeadings[first]!, pages, first);
+    else drawSolutionsPage(layout, solutionsPerPage, solutionHeadings.slice(first, first + solutionsPerPage), pages, first);
   }
   if (thankYou) drawThankYouPage(layout, thankYouText);
   if (document.getPageCount() < bookPageCount({ ...settings, puzzles: headings.length })) startPage(layout);
@@ -92,17 +94,39 @@ function drawPuzzlePage(layout: Layout, { headingSize }: Required<BookStyle>, pa
   }));
 }
 
+function drawLargeSolutionPage(
+  layout: Layout, { headingSize }: Required<BookStyle>, title: string, pages: PuzzlePages, index: number,
+): void {
+  const { page, area } = startNumberedPage(layout);
+  const { headingFor } = layout.fonts;
+  const { titleSize, height } = largeSolutionHeadings(headingSize);
+  const centerX = area.x + area.width / 2;
+  const top = area.y + area.height - headingSize;
+  const font = headingFor(title);
+  drawCentered(page, 'Solution', centerX, top, { font: headingFor('Solution'), size: headingSize });
+  drawCentered(page, title, centerX, top - titleSize * 1.5, { font, size: fitLineSize(title, font, area.width, titleSize, 7) });
+
+  const below = { ...area, height: area.height - height };
+  if (pages.drawLargeSolution) {
+    pages.drawLargeSolution(page, below, layout.fonts, index);
+    return;
+  }
+  const side = Math.min(below.width, below.height);
+  const square = { x: centerX - side / 2, y: below.y + (below.height - side) / 2, width: side, height: side };
+  pages.drawSolution(page, square, layout.fonts, index);
+}
+
 function drawSolutionsPage(layout: Layout, perPage: number, headings: readonly string[], pages: PuzzlePages, first: number): void {
   const { page, area } = startNumberedPage(layout);
   const { headingFor } = layout.fonts;
   drawCentered(page, 'Solutions', area.x + area.width / 2, area.y + area.height - 20, { font: headingFor('Solutions'), size: 20 });
 
-  const { columns, rows, cell, side } = solutionLayout(area, perPage);
+  const { columns, rows, cell, side } = solutionLayout(area, perPage, DEFAULT_STYLE.headingSize);
   headings.forEach((heading, position) => {
     const centerX = area.x + cell.width * ((position % columns) + 0.5);
     const cellTop = area.y + cell.height * (rows - Math.floor(position / columns));
     const font = headingFor(heading);
-    const size = fitLineSize(heading, font, side, perPage === 1 ? 16 : 12, 7);
+    const size = fitLineSize(heading, font, side, 12, 7);
     drawCentered(page, heading, centerX, cellTop - 16, { font, size });
     const square = { x: centerX - side / 2, y: cellTop - 24 - side, width: side, height: side };
     pages.drawSolution(page, square, layout.fonts, first + position);

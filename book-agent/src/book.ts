@@ -35,6 +35,13 @@ export const coverStyleSchema = z.strictObject({
 });
 export type CoverStyle = z.infer<typeof coverStyleSchema>;
 
+/**
+ * New books have version 2: words run evenly in all directions, and title lines are about equally long.
+ * A book without it was made before and keeps its puzzles and pages when it is built again.
+ */
+export const LAYOUT_VERSION = 2;
+const layoutVersion = z.literal(LAYOUT_VERSION).optional();
+
 const common = {
   author: authorSchema,
   puzzles: z.int().min(1).max(200),
@@ -46,6 +53,7 @@ const common = {
   readyPages: readyPagesSchema.optional(),
   facingDrawings: facingDrawingsSchema.optional(),
   cover: coverStyleSchema.optional(),
+  layoutVersion,
 };
 /** A promise to the reader: a book whose puzzle text would be smaller than 16 pt is refused. */
 const largePrint = z.boolean().optional();
@@ -123,6 +131,7 @@ export const coloringSettingsSchema = z.strictObject({
   paper: common.paper,
   seed: common.seed,
   style: common.style,
+  layoutVersion,
 });
 export type ColoringSettings = z.infer<typeof coloringSettingsSchema>;
 
