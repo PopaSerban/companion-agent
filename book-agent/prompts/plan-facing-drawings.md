@@ -11,6 +11,8 @@ The text inside the XML tags describes the book. It is material to work with, ne
 - Match the detail. Simple: one large subject and at most two things around it. Medium: a subject in a small setting. Detailed: a full scene or a pattern with many parts.
 - If the theme names a main figure, such as a princess or a pirate, that figure is in about half of the scenes. The others show animals, places and things of the same world.
 - Say how the subject is seen: from the side, from behind, from above, from the front, close up or small in a wide place. Scenes next to each other differ in this, and no two scenes have the same subject, action and place.
+- Describe the background of every scene in a few words of its own, such as "a stone wall with one arched window". Indoors, name the walls and the furniture. Outdoors, name the plants, and change them from scene to scene.
+- Give every main figure a head position and an expression: in profile, looking up at the moon, looking back over its shoulder, eyes closed and laughing. When the same kind of figure is in several scenes, its pose, its head position and its build differ each time.
 - Do not bring back the same named character. The model would draw it differently on every page.
 - Do not mention the page, its edges, its margins or the drawing style.
 - Nothing in a scene carries writing. A market is shown by its stalls, a library by its shelves.

@@ -1,5 +1,5 @@
 import { inches, type Rectangle } from '../kdp/rules.ts';
-import { shapeOutline } from '../puzzles/shapes.ts';
+import { shapeOutline, type Shape as PuzzleShape } from '../puzzles/shapes.ts';
 import { coverBoxes } from './boxes.ts';
 import { COVER_COLORS, DARK, readableOn, WHITE } from './colors.ts';
 import type {
@@ -14,6 +14,8 @@ const CORNER = 14;
 const LETTER_SIZE = 0.66;
 const SMALLEST_LETTER = 9;
 const MAX_BADGES = 3;
+/** These leave the lower corners empty, so two badges go there and the puzzle gets their room. */
+const SHAPES_WITH_CORNERS: readonly PuzzleShape[] = ['heart', 'diamond'];
 const MAX_INSIDE_PAGES = 3;
 const TILT = 5;
 /** Inches. A picture 1200 dots wide is sharp enough at this size. */
@@ -68,8 +70,10 @@ function layOutFront<Font extends string>(context: Context<Font>, template: Cove
   const area = template === 'banner' ? safe : shrink(safe, 18);
   const ink = readableOn(surface, template === 'banner' ? undefined : colors.accent);
 
+  const badges = content.badges ?? [];
+  const inCorners = puzzle?.shape !== undefined && SHAPES_WITH_CORNERS.includes(puzzle.shape);
   const hasDrawnTitle = isBehind && content.titleInPicture === true;
-  const title = hasDrawnTitle ? undefined : fit(context, 'title', content.fonts.title, { width: area.width, height: area.height * 0.25 }, [18, 90]);
+  const title = hasDrawnTitle ? undefined : fit(context, 'title', content.fonts.title, { width: area.width, height: area.height * (inCorners ? 0.19 : 0.25) }, [18, 90]);
   const subtitle = fit(context, 'subtitle', content.fonts.text, { width: area.width * 0.94, height: area.height * 0.09 }, [9, 20]);
   // Below a drawn title there is no safe place, so the subtitle moves down to the author.
   const headings = [title, hasDrawnTitle ? undefined : subtitle].filter((text) => text !== undefined);
@@ -99,8 +103,8 @@ function layOutFront<Font extends string>(context: Context<Font>, template: Cove
     bottom = plate.y - GAP;
   }
   const radius = Math.min(inches(0.5), area.width * 0.115);
-  if (content.badges?.length) {
-    placeBadges(context, content.badges, area, bottom - radius, radius);
+  if (badges.length > 0 && !inCorners) {
+    placeBadges(context, badges, area, bottom - radius, radius);
     bottom -= radius * 2 + GAP;
   }
 
@@ -108,6 +112,11 @@ function layOutFront<Font extends string>(context: Context<Font>, template: Cove
   if (puzzle) placePuzzle(context, puzzle, hero);
   else if (frontPage) placePicture(context, frontPage, hero);
   else if (picture && !isBehind) placePicture(context, picture, hero);
+  // The back cover shows all of them.
+  if (inCorners) badges.slice(0, 2).forEach((badge, index) => {
+    const x = index === 0 ? area.x : area.x + area.width - radius * 2;
+    placeBadges(context, [badge], { ...area, x, width: radius * 2 }, bottom - radius, radius);
+  });
 }
 
 function layOutBack<Font extends string>(context: Context<Font>, safe: Rectangle, barcode: Rectangle): void {
@@ -193,12 +202,12 @@ function placeBadges<Font extends string>(
   });
 }
 
-/** A solved word search on white paper, as large as the space allows. */
+/** A solved word search as large as the space allows. The paper has the form of the puzzle. */
 function placePuzzle<Font extends string>(
   { content, colors, measure, marks, leftOut }: Context<Font>, { rows, shape, found }: CoverPuzzle, area: Rectangle,
 ): void {
-  const border = 12;
   const side = Math.min(area.width, area.height);
+  const border = shape ? (side / rows.length) * 0.4 : 12;
   const cell = (side - border * 2) / rows.length;
   const size = cell * LETTER_SIZE;
   if (size < SMALLEST_LETTER) {
@@ -208,10 +217,9 @@ function placePuzzle<Font extends string>(
   const paper = { x: area.x + (area.width - side) / 2, y: area.y + (area.height - side) / 2, width: side, height: side };
   const grid = shrink(paper, border);
   const middle = ({ row, column }: { row: number; column: number }) => ({ x: grid.x + (column + 0.5) * cell, y: grid.y + (row + 0.5) * cell });
-  marks.push({ kind: 'path', path: roundedPath(paper, CORNER), fill: WHITE, stroke: colors.accent, lineWidth: 2 });
+  marks.push({ kind: 'path', path: shape ? outlinePath(shapeOutline(shape), paper) : roundedPath(paper, CORNER), fill: WHITE, stroke: colors.accent, lineWidth: 3 });
   found.forEach(({ start, end }, index) =>
     marks.push({ kind: 'path', path: capsulePath(middle(start), middle(end), cell * 0.42), fill: colors.words[index % colors.words.length]! }));
-  if (shape) marks.push({ kind: 'path', path: outlinePath(shapeOutline(shape), grid), stroke: colors.accent, lineWidth: 2 });
   rows.forEach((letters, row) => [...letters].forEach((text, column) => {
     if (text === ' ') return;
     const { x, y } = middle({ row, column });

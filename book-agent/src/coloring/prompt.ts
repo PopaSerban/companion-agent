@@ -24,10 +24,12 @@ const WITH_MARGIN = 'The whole picture is visible, with a wide empty white margi
 const TO_THE_EDGE =
   'The scene is larger than the paper: ground, plants, walls and sky run on past it, and their lines simply stop where the paper ends. ' +
   'Faces, hands and other important things are well inside.';
+/** An earlier text asked for plants "like" the picture, and the model copied its trees and flowers. */
 const LIKE_REFERENCE =
-  'The attached picture is another page of the same book. Match only how it is drawn: line weight, amount of detail, and the way ' +
-  'faces, figures and plants look. This page has its own composition, with another pose, another direction of the face and ' +
-  'another background, as described below.';
+  'The attached picture is a sample of the pen and the hand that drew this book. Take three things from it: the line weight, the amount of ' +
+  'detail, and how eyes and faces are drawn. Everything else on this page is new and comes from the description below: the place, the ' +
+  'background, the plants, the corners of the page, the viewpoint, and the pose and head position of every figure. ' +
+  'The two pages show different places.';
 
 /** What all drawings of a book share. */
 export type DrawingStyle = Pick<ColoringBook, 'audience' | 'detail' | 'trim' | 'look'> & { bleed?: boolean };

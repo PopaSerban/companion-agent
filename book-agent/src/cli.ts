@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { authorSchema, bookSettingsSchema, slugSchema } from './book.ts';
+import { authorSchema, bookSettingsSchema, LAYOUT_VERSION, slugSchema } from './book.ts';
 import { createClient } from '@supabase/supabase-js';
 import { buildBook, checkSizes } from './build.ts';
 import { changeAuthor } from './change-author.ts';
@@ -209,6 +209,7 @@ async function main(): Promise<void> {
       audience: values.audience,
       trim: values.trim,
       paper: values.paper,
+      layoutVersion: LAYOUT_VERSION,
       // Books with the same seed would hold the same sudokus or mazes.
       seed: values.seed === undefined ? randomInt(1_000_000) : Number(values.seed),
     });

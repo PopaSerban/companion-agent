@@ -20,10 +20,14 @@ export type WordSearchOptions = {
   seed: number;
   /** Without one, the letters fill the whole square. */
   shape?: Shape | undefined;
+  /** About as many words across as down and diagonally. Changes the grid that a seed gives. */
+  isBalanced?: boolean;
 };
 
 type Direction = { rowStep: number; columnStep: number };
 type Grid = (string | undefined)[][];
+type Layout = { grid: Grid; placements: Placement[] };
+const AXES = ['across', 'down', 'diagonal'] as const;
 
 const RIGHT = { rowStep: 0, columnStep: 1 };
 const DOWN = { rowStep: 1, columnStep: 0 };
@@ -46,6 +50,8 @@ const DIGITS: Signs = { toSigns: toDigits, filler: [...'0123456789'], blocked: B
 export const OUTSIDE = ' ';
 const MAX_LAYOUTS = 200;
 const MAX_FILL_REPAIRS = 200;
+/** Long words fit in few places, so an even mix of directions can take several tries. */
+const BALANCE_TRIES = 40;
 
 /**
  * Builds a grid in which every word can be found in exactly one place and
@@ -60,10 +66,11 @@ export function createNumberSearch(options: WordSearchOptions): WordSearch {
   return createGrid(options, DIGITS);
 }
 
-function createGrid({ words, size, difficulty, seed, shape }: WordSearchOptions, signs: Signs): WordSearch {
+function createGrid({ words, size, difficulty, seed, shape, isBalanced = false }: WordSearchOptions, signs: Signs): WordSearch {
   const random = createRandom(seed);
   for (let attempt = 0; attempt < MAX_LAYOUTS; attempt++) {
-    const layout = placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], signs, random);
+    const place = () => placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], signs, random, isBalanced);
+    const layout = isBalanced ? mostEven(place) : place();
     const rows = layout && fillGrid(layout.grid, words, signs, random);
     if (rows) return { rows, placements: layout.placements };
   }
@@ -134,13 +141,15 @@ function placeWords(
   directions: readonly Direction[],
   { toSigns }: Signs,
   random: Random,
-): { grid: Grid; placements: Placement[] } | undefined {
+  isBalanced: boolean,
+): Layout | undefined {
   const placements = new Map<string, Placement>();
+  const used: Direction[] = [];
   const longestFirst = [...words].sort((a, b) => toSigns(b).length - toSigns(a).length);
 
   for (const word of longestFirst) {
     const letters = toSigns(word);
-    const cells = findSpot(grid, letters, directions, random);
+    const cells = findSpot(grid, letters, directions, random, isBalanced ? used : undefined);
     const start = cells?.[0];
     const end = cells?.at(-1);
     if (!cells || !start || !end) return undefined;
@@ -148,21 +157,54 @@ function placeWords(
       grid[row]![column] = letters[index];
     });
     placements.set(word, { word, start, end });
+    used.push(directionOf(start, end));
   }
   return { grid, placements: words.map((word) => placements.get(word)!) };
 }
 
+function mostEven(place: () => Layout | undefined): Layout | undefined {
+  let best: { layout: Layout; most: number } | undefined;
+  for (let attempt = 0; attempt < BALANCE_TRIES; attempt++) {
+    const layout = place();
+    if (!layout) continue;
+    const axes = layout.placements.map(({ start, end }) => axisOf(directionOf(start, end)));
+    const most = Math.max(...axes.map((axis) => axes.filter((other) => other === axis).length));
+    if (!best || most < best.most) best = { layout, most };
+    if (most <= Math.ceil(axes.length / AXES.length)) break;
+  }
+  return best?.layout;
+}
+
+/** By axis first, so that the two diagonals do not count double. */
+function leastUsedFirst(directions: readonly Direction[], used: readonly Direction[]): Direction[] {
+  const onAxis = (direction: Direction) => used.filter((other) => axisOf(other) === axisOf(direction)).length;
+  const same = (direction: Direction) =>
+    used.filter(({ rowStep, columnStep }) => rowStep === direction.rowStep && columnStep === direction.columnStep).length;
+  return [...directions].sort((a, b) => onAxis(a) - onAxis(b) || same(a) - same(b));
+}
+
+function axisOf({ rowStep, columnStep }: Direction): (typeof AXES)[number] {
+  return rowStep === 0 ? 'across' : columnStep === 0 ? 'down' : 'diagonal';
+}
+
+function directionOf(start: Cell, end: Cell): Direction {
+  return { rowStep: Math.sign(end.row - start.row), columnStep: Math.sign(end.column - start.column) };
+}
+
+/** With the directions of the words before it, those that were used least are tried first. */
 function findSpot(
   grid: Grid,
   letters: string,
   directions: readonly Direction[],
   random: Random,
+  used?: readonly Direction[],
 ): Cell[] | undefined {
   const positions = grid.flatMap((cells, row) => cells.map((_, column) => ({ row, column })));
   const shuffledPositions = shuffle(positions, random);
+  const shuffledDirections = shuffle(directions, random);
 
   // Trying one direction at a time keeps a fair mix of directions in the grid.
-  for (const direction of shuffle(directions, random)) {
+  for (const direction of used ? leastUsedFirst(shuffledDirections, used) : shuffledDirections) {
     for (const position of shuffledPositions) {
       const cells = cellsFrom(position, direction, letters.length);
       const fits = cells.every(({ row, column }, index) => {

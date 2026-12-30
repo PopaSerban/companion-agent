@@ -1,4 +1,5 @@
 import type { Rectangle, Size } from '../kdp/rules.ts';
+import { balanceLines } from '../balance.ts';
 import type { MeasureText, TextMark } from './marks.ts';
 
 const LINE = 1.15;
@@ -9,12 +10,13 @@ export type FittedText<Font extends string> = { lines: string[]; font: Font; siz
 
 export const cleanText = (text = '') => text.normalize('NFC').replace(/\s+/g, ' ').trim();
 
-/** The largest size that fits the box, or undefined when even the smallest does not. Keeps line breaks. */
+/** The largest size that fits the box, or undefined when even the smallest does not. Keeps line breaks and balances the others. */
 export function fitText<Font extends string>(
   text: string, font: Font, box: Size, [min, max]: readonly [number, number], measure: MeasureText<Font>,
 ): FittedText<Font> | undefined {
   for (let size = max; size >= min; size--) {
-    const lines = text.split(/\r?\n/).map((line) => wrap(line, box.width, (part) => measure(part, font, size)));
+    const lines = text.split(/\r?\n/).map((line) =>
+      balanceLines(box.width, (width) => wrap(line, width, (part) => measure(part, font, size))));
     if (lines.includes(undefined)) continue;
     const all = lines.flatMap((line) => line!);
     const height = all.length * size * LINE;

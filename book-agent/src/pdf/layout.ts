@@ -92,8 +92,18 @@ export function puzzleArea(settings: Pick<PrintSettings, 'trim'> & PuzzleCount):
 
 type SolutionLayout = { columns: number; rows: number; cell: Size; side: number };
 
+/** What a solution with a page of its own has for its two headings. */
+export function largeSolutionHeadings(headingSize: number): { titleSize: number; height: number } {
+  const titleSize = Math.max(14, headingSize * 0.6);
+  return { titleSize, height: headingSize + titleSize * 1.5 + SPACE_BELOW_HEADING };
+}
+
 /** The solutions of a page below its heading: one, two below each other, or two by two. */
-export function solutionLayout({ width, height }: Size, perPage: number): SolutionLayout {
+export function solutionLayout({ width, height }: Size, perPage: number, headingSize: number): SolutionLayout {
+  if (perPage === 1) {
+    const cell = { width, height: height - largeSolutionHeadings(headingSize).height };
+    return { columns: 1, rows: 1, cell, side: Math.min(cell.width, cell.height) };
+  }
   const columns = perPage === 4 ? 2 : 1;
   const rows = perPage / columns;
   const cell = { width: width / columns, height: (height - SOLUTIONS_HEADING_HEIGHT) / rows };

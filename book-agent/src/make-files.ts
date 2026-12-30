@@ -166,7 +166,7 @@ function searchLists(settings: WordSearchSettings | NumberSearchSettings, conten
 }
 
 function createSearches(
-  { kind, puzzles, wordsPerPuzzle, gridSize, difficulty, seed, shape }: WordSearchSettings | NumberSearchSettings, lists: readonly PuzzleWords[],
+  { kind, puzzles, wordsPerPuzzle, gridSize, difficulty, seed, shape, layoutVersion }: WordSearchSettings | NumberSearchSettings, lists: readonly PuzzleWords[],
   onProgress: OnProgress,
 ): { title: string; puzzle: ReturnType<typeof createWordSearch> }[] {
   checkListCount(lists, puzzles);
@@ -174,7 +174,7 @@ function createSearches(
     forPuzzle(index, () => {
       checkWordCount(words, wordsPerPuzzle);
       const create = kind === 'number-search' ? createNumberSearch : createWordSearch;
-      const puzzle = create({ words, size: gridSize, difficulty, seed: seed + index, shape });
+      const puzzle = create({ words, size: gridSize, difficulty, seed: seed + index, shape, isBalanced: layoutVersion !== undefined });
       onProgress(index + 1, puzzles);
       return { title, puzzle };
     }),

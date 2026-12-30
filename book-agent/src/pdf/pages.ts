@@ -1,6 +1,6 @@
 import type { PDFDocument, PDFPage } from '@cantoo/pdf-lib';
 import type { TitleText } from '../book.ts';
-import { addPage, BLACK, drawCentered, drawParagraph, fitLineSize, fitTextSize, type Box, type Fonts } from './canvas.ts';
+import { addPage, balanceText, BLACK, drawCentered, drawParagraph, fitLineSize, fitTextSize, type Box, type Fonts } from './canvas.ts';
 import { BLEED, inches, interiorPageSize } from '../kdp/rules.ts';
 import { printArea, type Margins } from './layout.ts';
 
@@ -17,16 +17,17 @@ export function startPage(layout: Layout): { page: PDFPage; area: Box } {
   return { page, area: { x, y: cut + outsideMargin, ...printArea(layout) } };
 }
 
-export function drawTitlePage(layout: Layout, { author }: { author: string }, { title, subtitle }: TitleText): void {
+export function drawTitlePage(layout: Layout, { author, layoutVersion }: { author: string; layoutVersion?: 2 | undefined }, { title, subtitle }: TitleText): void {
   const { page, area } = startPage(layout);
   const { regular } = layout.fonts;
   const titleFont = layout.fonts.headingFor(title);
   const titleBox = { ...area, y: area.y + area.height * 0.5, height: area.height * 0.3 };
   const titleSize = fitTextSize(title, titleFont, titleBox, 44, 20);
-  const titleBottom = drawParagraph(page, title, titleBox, { font: titleFont, size: titleSize });
+  const balance: typeof balanceText = layoutVersion ? balanceText : (text) => text;
+  const titleBottom = drawParagraph(page, balance(title, titleFont, titleSize, area.width), titleBox, { font: titleFont, size: titleSize });
   if (subtitle) {
     const subtitleBox = { ...area, y: titleBottom - 130, height: 110 };
-    drawParagraph(page, subtitle, subtitleBox, { font: regular, size: 18 });
+    drawParagraph(page, balance(subtitle, regular, 18, area.width), subtitleBox, { font: regular, size: 18 });
   }
   drawCentered(page, author, area.x + area.width / 2, area.y + 40, { font: regular, size: 16 });
 }
