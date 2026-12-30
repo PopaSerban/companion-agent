@@ -52,6 +52,7 @@ const MAX_LAYOUTS = 200;
 const MAX_FILL_REPAIRS = 200;
 /** Long words fit in few places, so an even mix of directions can take several tries. */
 const BALANCE_TRIES = 40;
+const MAX_BALANCE_FAILURES = 5;
 
 /**
  * Builds a grid in which every word can be found in exactly one place and
@@ -68,9 +69,13 @@ export function createNumberSearch(options: WordSearchOptions): WordSearch {
 
 function createGrid({ words, size, difficulty, seed, shape, isBalanced = false }: WordSearchOptions, signs: Signs): WordSearch {
   const random = createRandom(seed);
+  // Each stands for many tries. A tight grid then takes any mix of directions, or soon turns out to be too small.
+  let failures = 0;
   for (let attempt = 0; attempt < MAX_LAYOUTS; attempt++) {
-    const place = () => placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], signs, random, isBalanced);
-    const layout = isBalanced ? mostEven(place) : place();
+    const tryBalance = isBalanced && failures < MAX_BALANCE_FAILURES;
+    const place = () => placeWords(words, emptyGrid(size, shape), DIRECTIONS[difficulty], signs, random, tryBalance);
+    const layout = tryBalance ? mostEven(place) : place();
+    if (tryBalance && !layout) failures++;
     const rows = layout && fillGrid(layout.grid, words, signs, random);
     if (rows) return { rows, placements: layout.placements };
   }
